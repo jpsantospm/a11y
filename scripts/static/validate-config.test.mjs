@@ -42,8 +42,8 @@ test('fill needs value or valueEnv, not both', () => {
 });
 
 test('env names must look like env names (no secrets inline)', () => {
-  const c = example(); c.flows[0].auth.passwordEnv = 'hunter2 secret';
-  has(validateConfig(c), 'passwordEnv');
+  const c = example(); c.flows[0].steps[3].valueEnv = 'hunter2 secret';
+  has(validateConfig(c), 'valueEnv');
 });
 
 test('duplicate flow ids are reported', () => {
@@ -58,9 +58,9 @@ test('a flow without a scan is reported', () => {
 
 test('target below the EU minimum is reported', () => {
   const c = example(); c.target = { wcag: '2.0', level: 'AA' };
-  has(validateConfig(c), 'below what market EU requires');
+  has(validateConfig(c), 'working floor for market EU');
   c.target = { wcag: '2.1', level: 'A' };
-  has(validateConfig(c), 'below what market EU requires');
+  has(validateConfig(c), 'working floor for market EU');
 });
 
 test('WCAG 2.1 AA meets the EU minimum', () => {
@@ -90,26 +90,71 @@ test('Full needs markets, flows and stack.app; Middle needs flows and stack.app 
   assert.deepEqual(validateConfig(m), []);
   delete m.flows;
   has(validateConfig(m), 'flows');
-  const l = example(); l.triage = { ...l.triage, audience: ['staff'], euConsumers: false, track: 'full' }; delete l.stack.app;
+  const l = example(); l.triage = { ...l.triage, audience: ['staff'], track: 'full' }; delete l.stack.app;
   has(validateConfig(l), 'app');
 });
 
-test('the pr block is optional', () => {
-  assert.equal(example().pr, undefined);
-  const c = example(); c.pr = { maxLines: 600 };
-  assert.deepEqual(validateConfig(c), []);
+test('removed fields are rejected: pr, flows[].auth, triage.euConsumers', () => {
+  const a = example(); a.pr = { maxLines: 600 }; has(validateConfig(a), 'pr');
+  const b = example(); b.flows[0].auth = { userEnv: 'A', passwordEnv: 'B' }; has(validateConfig(b), 'auth');
+  const c = example(); c.triage.euConsumers = true; has(validateConfig(c), 'euConsumers');
+});
+
+test('HU counts as an EU member', () => {
+  const c = example(); c.markets = ['HU']; c.target = { wcag: '2.0', level: 'AA' };
+  has(validateConfig(c), 'market HU');
+});
+
+test('the floor message is not worded as legal', () => {
+  const c = example(); c.target = { wcag: '2.0', level: 'AA' };
+  const msg = validateConfig(c).join('\n');
+  assert.match(msg, /working floor: WCAG 2\.1 AA|working floor for market EU: WCAG 2\.1 AA/);
+  assert.match(msg, /EN 301 549 v3\.2\.1/);
+  assert.doesNotMatch(msg, /legal|requires/i);
 });
 
 test('EU member codes imply the EU minimum', () => {
   const c = example(); c.markets = ['PT']; c.target = { wcag: '2.0', level: 'AA' };
-  has(validateConfig(c), 'market PT requires');
+  has(validateConfig(c), 'market PT');
 });
 
-test('the track may be stronger than the triage says, never weaker', () => {
-  const c = light(); c.triage = { ...c.triage, audience: ['public'], track: 'light' };
-  has(validateConfig(c), 'weaker');
-  const s = example(); s.triage = { ...s.triage, audience: ['staff'], euConsumers: false, track: 'full' };
+test('the track may be stronger than the triage says', () => {
+  const s = example(); s.triage = { ...s.triage, audience: ['staff'], track: 'full' };
   assert.deepEqual(validateConfig(s), []);
+});
+
+test('a weaker track needs triage.override with who and why', () => {
+  const c = light(); c.triage = { ...c.triage, audience: ['public'], track: 'light' };
+  has(validateConfig(c), 'triage.override');
+  c.triage.override = { track: 'light', by: 'Ana', reason: 'Pilot with 5 users, public launch is next year', on: '2026-11-25' };
+  assert.deepEqual(validateConfig(c), []);
+});
+
+test('a public body can never override to a weaker track', () => {
+  const c = light(); c.triage = { ...c.triage, operator: 'public-body', track: 'light',
+    override: { track: 'light', by: 'Ana', reason: 'x', on: '2026-11-25' } };
+  has(validateConfig(c), 'public body');
+});
+
+test('flows[].after must name an existing flow', () => {
+  const c = example(); c.flows[1].after = 'nope';
+  has(validateConfig(c), '/flows/1/after');
+});
+
+test('flows[].after cycles are reported', () => {
+  const c = example(); c.flows[0].after = 'update-profile'; c.flows[1].after = 'sign-in';
+  has(validateConfig(c), 'cycle');
+  const d = example(); d.flows[0].after = 'sign-in';
+  has(validateConfig(d), 'cycle');
+});
+
+test('widths on flows and steps, stack.lint tools', () => {
+  const c = example(); c.flows[0].widths = [1280]; c.flows[0].steps[1].widths = [320];
+  assert.deepEqual(validateConfig(c), []);
+  c.stack.lint.tool = 'html-validate';
+  assert.deepEqual(validateConfig(c), []);
+  c.stack.lint.tool = 'stylelint';
+  assert.ok(validateConfig(c).length > 0);
 });
 
 test('locator nth is accepted', () => {

@@ -36,6 +36,37 @@ export function detectStack(dir) {
     '.eslintrc.json', '.eslintrc.js', '.eslintrc.cjs', '.eslintrc.yml', '.eslintrc.yaml', '.eslintrc']);
   if (esl || has('eslint')) lint = { tool: 'eslint', ...(esl && { config: esl }) };
 
+  if (lint.tool === 'none' && (has('html-validate') || first(dir, ['.htmlvalidate.json', '.htmlvalidate.js', '.htmlvalidate.cjs']))) {
+    lint = { tool: 'html-validate', ...(first(dir, ['.htmlvalidate.json', '.htmlvalidate.js', '.htmlvalidate.cjs']) && { config: first(dir, ['.htmlvalidate.json', '.htmlvalidate.js', '.htmlvalidate.cjs']) }) };
+  }
+
+  // PHP: composer.json, framework hints, Pest. Read only.
+  let php;
+  try {
+    const composer = JSON.parse(readFileSync(join(dir, 'composer.json'), 'utf8'));
+    const req = { ...composer.require, ...composer['require-dev'] };
+    const hasReq = (re) => Object.keys(req).some((k) => re.test(k));
+    const phpFramework = hasReq(/^laravel\/framework$/) ? 'laravel'
+      : hasReq(/^symfony\/(framework-bundle|symfony)$/) ? 'symfony'
+      : hasReq(/^drupal\/(core|core-recommended)$/) ? 'drupal'
+      : (hasReq(/^johnpbloch\/wordpress/) || existsSync(join(dir, 'wp-config.php')) || existsSync(join(dir, 'wp-content'))) ? 'wordpress'
+      : 'plain';
+    php = { framework: phpFramework, pest: hasReq(/^pestphp\/pest/) };
+  } catch { /* no composer.json */ }
+
+  // Which a11y linters are already in place, which stacks setup should propose one for.
+  const eslintText = esl ? (() => { try { return readFileSync(join(dir, esl), 'utf8'); } catch { return ''; } })() : '';
+  const installed = (...names) => has(...names) || names.some((n) => eslintText.includes(n));
+  const stackIds = [];
+  if (framework === 'react') stackIds.push(['react', installed('eslint-plugin-jsx-a11y')]);
+  if (framework === 'vue') stackIds.push(['vue', installed('eslint-plugin-vuejs-accessibility')]);
+  if (framework === 'angular') stackIds.push(['angular', installed('@angular-eslint/eslint-plugin-template', 'html-validate-angular')]);
+  if (framework === 'svelte') stackIds.push(['svelte', installed('eslint-plugin-svelte')]);
+  if ((framework === 'html' || framework === 'other') && !php) stackIds.push(['vanilla', installed('html-validate')]);
+  if (php) stackIds.push(['php', false]); // server-rendered: the walk lints the rendered HTML, never "installed" here
+  const recommend = stackIds.filter(([, ok]) => !ok).map(([id]) => id);
+  const present = stackIds.filter(([, ok]) => ok).map(([id]) => id);
+
   let ci = 'none';
   if (existsSync(join(dir, '.github/workflows'))) ci = 'github-actions';
   else if (existsSync(join(dir, '.gitlab-ci.yml'))) ci = 'gitlab';
@@ -47,7 +78,7 @@ export function detectStack(dir) {
   if (name) stack.app = { start: name === 'start' ? 'npm start' : `npm run ${name}` };
   else unknown.push('app.start');
   unknown.push('app.baseUrl'); // a port in a script is a guess; setup always asks
-  return { stack, unknown };
+  return { stack, unknown, recommend, present, ...(php && { php }) };
 }
 
 if (import.meta.url === pathToFileURL(process.argv[1] ?? '').href) {

@@ -1,7 +1,7 @@
 import { test, expect } from '@playwright/test';
 test('customer can sign in', async ({ page }) => {
   await page.goto('/sign-in');
-  await page.getByPlaceholder('Email').fill('a@b.test');
+  await page.getByRole('textbox').fill('a@b.test');
   await expect(page).toHaveURL(/sign-in/);
 });
 test('customer can check out', async ({ page }) => {

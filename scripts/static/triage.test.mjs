@@ -1,14 +1,25 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { decideTrack, isTriageStale } from './triage.mjs';
+import { decideTrack, isTriageStale, deriveEuConsumers } from './triage.mjs';
 
-const t = (o) => decideTrack({ audience: ['public'], operator: 'private', euConsumers: true, resold: false, ...o });
+const t = (o) => decideTrack({ audience: ['public'], operator: 'private', markets: ['EU'], resold: false, ...o });
 
 test('public audience, private operator -> full', () => {
   assert.equal(t({}).track, 'full');
 });
-test('public audience, not offered to EU consumers -> still full', () => {
-  assert.equal(t({ euConsumers: false }).track, 'full');
+test('public audience, no EU market -> still full, no EAA reason', () => {
+  const r = t({ markets: ['US'] });
+  assert.equal(r.track, 'full');
+  assert.ok(!r.reasons.some((x) => /European Accessibility Act/.test(x)));
+});
+test('euConsumers is derived from markets and audience', () => {
+  assert.equal(deriveEuConsumers(['EU'], ['public']), true);
+  assert.equal(deriveEuConsumers(['HU'], ['public']), true);
+  assert.equal(deriveEuConsumers(['PT'], ['business', 'public']), true);
+  assert.equal(deriveEuConsumers(['PT'], ['business']), false);
+  assert.equal(deriveEuConsumers(['US', 'GB'], ['public']), false);
+  assert.equal(deriveEuConsumers([], ['public']), false);
+  assert.ok(t({}).reasons.some((x) => /European Accessibility Act/.test(x)));
 });
 test('business only -> middle', () => {
   assert.equal(t({ audience: ['business'] }).track, 'middle');
@@ -71,7 +82,7 @@ const cli = (...args) => {
 };
 
 test('CLI: prints JSON with track, reasons, stale', () => {
-  const r = cli('--audience', 'public,business', '--operator', 'private', '--eu-consumers', 'yes');
+  const r = cli('--audience', 'public,business', '--operator', 'private', '--markets', 'PT,ES');
   assert.equal(r.code, 0);
   const j = JSON.parse(r.out);
   assert.equal(j.track, 'full');
