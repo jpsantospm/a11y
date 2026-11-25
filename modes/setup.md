@@ -9,7 +9,7 @@ Run once per project. Done when `a11y.config.json` validates, `ACCESSIBILITY.md`
    - "Do consumers in the EU use it?"
    - Only if business customers are the sole audience: "Do they resell it or put their own brand on it for consumers?"
 
-   Run `decideTrack` from `scripts/static/triage.mjs` (`node -e "import('<skill>/scripts/static/triage.mjs').then(m=>console.log(m.decideTrack({...})))"`). Show the track and its reasons in two lines. The person may pick a stronger track, never a weaker one. On Light, show the warning in `references/triage.md`.
+   Run `node <skill>/scripts/static/triage.mjs --audience <public,business,staff> --operator <private|public-body> --eu-consumers <yes|no> [--resold yes]` (it prints JSON: `track`, `reasons`). Show the track and its reasons in two lines. The person may pick a stronger track, never a weaker one. On Light, show the warning in `references/triage.md`.
 3. **Ask only for the rest** (never what step 1 found):
    - "Which countries or regions is it offered in?" → `markets`; derive `target` (`references/law/eu.md`).
    - "How do you start the app locally?" and "What address does it run on?" (`baseUrl` is always asked.)

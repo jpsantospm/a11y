@@ -62,3 +62,33 @@ test('missing or invalid date is stale', () => {
   assert.equal(isTriageStale(undefined, '2026-11-25'), true);
   assert.equal(isTriageStale('nope', '2026-11-25'), true);
 });
+
+import { spawnSync } from 'node:child_process';
+import { fileURLToPath } from 'node:url';
+const cli = (...args) => {
+  const r = spawnSync(process.execPath, [fileURLToPath(new URL('./triage.mjs', import.meta.url)), ...args], { encoding: 'utf8' });
+  return { code: r.status, out: r.stdout, err: r.stderr };
+};
+
+test('CLI: prints JSON with track, reasons, stale', () => {
+  const r = cli('--audience', 'public,business', '--operator', 'private', '--eu-consumers', 'yes');
+  assert.equal(r.code, 0);
+  const j = JSON.parse(r.out);
+  assert.equal(j.track, 'full');
+  assert.ok(j.reasons.length > 0);
+  assert.equal(j.stale, null);
+});
+test('CLI: --resold yes makes business-only full', () => {
+  const j = JSON.parse(cli('--audience', 'business', '--operator', 'private', '--resold', 'yes').out);
+  assert.equal(j.track, 'full');
+});
+test('CLI: --decided-on reports stale', () => {
+  const j = JSON.parse(cli('--audience', 'staff', '--operator', 'private', '--decided-on', '2020-01-01').out);
+  assert.equal(j.track, 'light');
+  assert.equal(j.stale, true);
+});
+test('CLI: invalid input exits 1 with a message', () => {
+  const r = cli('--audience', 'martians', '--operator', 'private');
+  assert.equal(r.code, 1);
+  assert.match(r.err, /audience/);
+});
