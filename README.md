@@ -35,7 +35,7 @@ npx skills add jpsantos7/a11y
 |---|---|
 | `SKILL.md` | The entry point the agent reads |
 | `modes/` | One file per mode, loaded only when that mode runs |
-| `schema/` | The JSON Schema and an example of `a11y.config.json` |
+| `schema/` | The JSON Schema of `a11y.config.json`, a full example and a Light-track example |
 | `docs/decisions.md` | The design decisions the kit is built on |
 | `references/` | Plain-language references: practical answer first, official sources and a "last checked" date underneath |
 | `references/law/` | The EU core, plus one file per country |
