@@ -2,7 +2,7 @@
 
 Automated checks cover only part of the problem. Automation finds only part of the problem (see `../findings.md`). Only a person using the product the way a disabled user would can find the rest: wrong reading order, unclear announcements, focus that gets lost, controls that don't work by voice.
 
-**What you must do:** before a release that changes a flow, run the manual pass in `templates/manual-pass.md` on the minimum set below. **What happens if you don't:** the kit can only say "automated checks passed", never "this works with a screen reader".
+**What to do:** before a release that changes a flow, run the manual pass in `templates/manual-pass.md` on the minimum set below. **What happens if you don't:** the kit can only say "automated checks passed", never "this works with a screen reader".
 
 A simulation (a browser extension, a speech log, an AI that "pretends to be a screen reader") is not a real screen reader. It is fine for a quick look, and it does not count as a manual pass.
 
@@ -15,7 +15,7 @@ A simulation (a browser extension, a speech log, an AI that "pretends to be a sc
 | iOS | VoiceOver | Safari | [voiceover-ios.md](voiceover-ios.md) |
 | Android | TalkBack | Chrome | [talkback.md](talkback.md) |
 
-Add these when the audience or a contract asks for them:
+The four guides above are final. These five are **drafts**: add them when the audience or a contract asks for them, and check the commands on your own setup.
 
 | Tool | Browser | Guide |
 |---|---|---|

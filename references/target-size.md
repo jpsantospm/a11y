@@ -20,7 +20,7 @@
 ## Practical notes
 
 - The clickable area counts, not only the visible icon: pad the element rather than shrinking the hit area.
-- Check at 320, 390 and 1280 px.
+- Check at 320 and 1280 px (the default widths).
 - A text link in a sentence is exempt; a row of icon buttons is not.
 - Also see 2.5.7 Dragging Movements: give a non-drag alternative (AA in 2.2).
 

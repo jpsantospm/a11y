@@ -1,32 +1,33 @@
 # Failure-baseline gate (the ratchet)
 
-**Do this:** put known failures in a checked-in file. A new failure fails the build; a baseline entry that no longer reproduces also fails until someone removes it. The list can only shrink. Ship the gate **before** fixing anything.
+**Do this:** put known failures in a checked-in file. A new `required` failure fails the build; a baseline entry that no longer reproduces also fails until someone removes it. The list can only shrink. Ship the gate **before** fixing anything.
 
 **If you don't:** fixes regress silently, or you must fix everything before any protection starts.
 
+Commands, flags and exit codes: `scripts/gate/README.md`. This file says why and what.
+
 ## Rules
 
-- Each entry: rule, flow, checkpoint, target, severity, reason, date added, ticket.
-- Seed the file from the first audit; new projects start empty.
+- Each entry: id, flow, checkpoint, rule, target, severity, reason, date added, ticket.
+- The file holds only what the gate itself finds (axe, dialog, rendered HTML, lint). **Manual findings never go in it**: the gate could not reproduce them, so they would be stale at once. They live in the audit and `plan.md`, with evidence `manual`, and are closed there.
+- Seed the file from the first audit (the gate shows a summary first; `--seed`); new projects start empty.
 - Each fix PR deletes its own entries.
-- If a tool produces no valid report, the gate **fails**. Never pass silently. Pin tool versions.
-- Only `required` and `recommended` findings fail it; `optional` and `needs-human` do not.
+- Only a new `required` finding or a stale entry fails the gate. `recommended`, `optional` and `needs-human` never do (a "recommended" that blocks a merge is "required" under another name).
+- If a tool produces no valid report, or the walk or a flow fails, the gate **fails** (exit 2). Never pass silently. Pin tool versions.
 
-## Suite
+## What it runs
 
-Per flow × account state × width, against a mock backend: axe with WCAG A/AA tags; a **partial** aria snapshot (landmarks, headings, main controls' role and name, not the whole page); a dialog keyboard check (open, Esc closes, focus returns).
+Per flow × width, against a mock backend where there is one: axe with WCAG A/AA tags, the dialog keyboard check on scans marked `"dialog": true`, html-validate on the rendered HTML, and the project's lint report. Heuristic checks (focus visibility, contrast estimates, order, reflow, zoom, spacing) stay out of the gate; they are noisy. Run them with `walk`.
 
-Keep heuristic checks (focus visibility, contrast estimates) out of the gate; they are noisy.
-
-A separately built login or identity-provider page gets the same suite only when it changes.
+A separately built login or identity-provider page gets the same checks only when it changes.
 
 ## Where
 
-One blocking job on hosted Linux (mock backend, app, Playwright Chromium) plus a local command. No new pre-commit hook.
+One blocking job on hosted Linux plus a local command; the kit folder is committed in the project so CI can run it. No new pre-commit hook. CI template: `scripts/gate/ci/github-actions.yml`.
 
 ## Lint
 
-An a11y lint plugin for your framework at its strict preset, with a component mapping so rules apply to wrappers. Leave vendored component folders unlinted; browser tests cover them.
+An a11y lint rule set for the stack in its own config, run only by the gate: [stacks.md](stacks.md).
 
 ## Not proposed
 
@@ -35,19 +36,16 @@ An a11y lint plugin for your framework at its strict preset, with a component ma
 | axe in jsdom unit tests | No layout, so contrast is skipped; duplicates route tests |
 | Virtual screen reader | A simulation |
 | Screen-reader CI job | Slow, flaky, costly; see [screen-reader-automation.md](screen-reader-automation.md) |
+| Aria snapshots | Not part of the kit |
+
+## Manual passes
+
+Before a release: [manual/README.md](manual/README.md). Failures found there go to the audit and plan, not to this file.
 
 ## Definition of done for UI changes
 
 The lines live in `templates/dod.md`; `gate` writes them to `<docs.dir>/dod.md`.
 
-## Manual rhythm
-
-Per release: NVDA on key flows (JAWS if available), iOS VoiceOver on the same flows. Log who, which flows, and tickets for failures.
-
-## Cost
-
-One Linux CI job. Minutes **not measured**: depends on routes × states × widths.
-
-Sources: [Playwright aria snapshots](https://playwright.dev/docs/aria-snapshots) · [axe-core](https://github.com/dequelabs/axe-core)
+Sources: [axe-core](https://github.com/dequelabs/axe-core) · [html-validate](https://html-validate.org/)
 
 Last checked: 2026-11-25

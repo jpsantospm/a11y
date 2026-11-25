@@ -5,7 +5,7 @@ description: Project-level web accessibility, from setup to release. Use to set 
 
 # a11y
 
-A kit that gets a web project accessible and keeps it so: triage, audit, browser walk, CI gate, per-change check, release pass. Decisions it rests on: `docs/decisions.md`. Paths below are relative to this folder (`<skill>`); project files live at the project root.
+A kit that gets a web project accessible and keeps it so: triage, audit, browser walk, CI gate, per-change check, release pass. Why it is built this way, and where each rule lives: `docs/decisions.md`. Paths below are relative to this folder (`<skill>`); project files live at the project root.
 
 ## Plain `a11y`
 
@@ -21,22 +21,23 @@ Load the mode file only when it runs. `a11y <mode>` runs it directly. A mode the
 
 | Mode | When | File |
 |---|---|---|
-| `setup` | Once per project: triage, stack, config, lint | `modes/setup.md` |
-| `audit` | After setup: static audit, walk plan, summary | `modes/audit.md` |
+| `setup` | Once per project: about eight questions, config, the stack's lint | `modes/setup.md` |
+| `audit` | After setup: static audit, walk plan, summary, draft statement (Full) | `modes/audit.md` |
 | `walk <chunk>` | Walk chosen flows in a real browser | `modes/walk.md` |
 | `gate` | CI job, known-failures baseline, definition of done | `modes/gate.md` |
-| `check` | One UI card or PR | `modes/check.md` |
-| `release` | Manual assistive-tech pass and statement date | `modes/release.md` |
+| `check` | One UI card or PR: lint, touched flows, verdict | `modes/check.md` |
+| `release` | Manual assistive-tech pass and statement review | `modes/release.md` |
 
 ## Always
 
 - **Show before writing.** Before writing committed files, list them (path, one line, committed or git-ignored) and wait for OK; the person may drop items.
 - **Say only what ran.** Name the checks, flows, states and widths you ran, and what you did not reach. "axe clean" and "Lighthouse 100" are not conformance; automated checks cover only part of the problem (`references/findings.md`).
 - **A bare "is it accessible? yes or no" gets an honest answer:** what was checked (checks, flows, widths), what was not, and no yes/no claim. Say what would be needed for a stronger statement (a walk, a manual screen-reader pass).
-- **Criteria, not conventions.** A finding is `required` only if it cites a WCAG criterion at the target or the task it blocks. Format: `references/findings.md`.
+- **Criteria, not conventions.** A finding is `required` only if it cites a WCAG criterion at the target or the task it blocks. Format and severity: `references/findings.md`.
 - **Verify, then fix.** Confirm a violation is real (locate the node, read the accessibility tree, try the keyboard) before changing code; re-run the same check afterwards.
 - **Remove ARIA before adding it.** Prefer the native element.
 - **Project words.** Write outputs in the languages in `project.languages` (`default`, `audit`, `proposal`, `statement`, `github`) and with the vocabulary of `glossaryFile` (else the UI's screen names). Templates are English; translate when filling.
-- **Few questions, short outputs.** One question at a time, a short summary on top, a "read more" link to the file for detail.
+- **Few questions, short outputs.** Ask what only the person knows, and only when a mode needs it; a short summary on top, a "read more" link to the file for detail.
 - **Read `ACCESSIBILITY.md` first** when it exists and the work touches UI. After an audit, walk or fix, update it; a change that closes or opens a gap also updates the statement.
 - **Keep raw output out of git.** `docs.rawOutput` goes in `.gitignore`.
+- **Law is guidance.** Law files say "guidance, not legal advice"; word the kit's own choices as recommendations, and "to verify" for anything unconfirmed.

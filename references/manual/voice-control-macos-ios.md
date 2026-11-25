@@ -1,5 +1,7 @@
 # Voice Control (macOS, iOS and iPadOS)
 
+> **Draft.** Not yet checked against a real session. Verify the commands on your own setup before relying on them; the four minimum guides in [README.md](README.md) are final.
+
 Apple's voice-command feature for people who can't use hands or touch. Use it with **Safari**. Official: [Use Voice Control on iPhone](https://support.apple.com/guide/iphone/control-iphone-with-your-voice-iph2c21a3c88/ios), [on Mac](https://support.apple.com/guide/mac-help/use-voice-control-mchl2a1a6b9b/mac).
 
 ## Turn on and off

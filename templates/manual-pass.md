@@ -1,4 +1,4 @@
-<!-- Filled by the `release` mode of the a11y skill: one copy per tester and platform, per release. Fill the placeholders in the project's language (`languages.audit`). Commands per tool: references/manual/. -->
+<!-- Filled by the `release` mode of the a11y skill: one copy per tester and platform, per release. Fill the placeholders in the project's language (`project.languages.audit`). Commands per tool: references/manual/. -->
 
 # Manual pass: {{release}} on {{platform}}
 
@@ -17,7 +17,7 @@ Do the steps in this order for each flow and each state listed. Tick when it pas
 ### {{flow_name}}: {{state}}
 
 1. **Automated**: `walk` and lint ran for this build. Result: {{automated_result}}
-   - [ ] No new required or recommended findings
+   - [ ] No new required findings
 2. **Keyboard only** (no screen reader)
    - [ ] Tab / Shift+Tab reach every control, in a sensible order
    - [ ] Focus is always visible
@@ -49,7 +49,7 @@ What the reader said, word for word, for each element that matters. Add rows as 
 
 #### Findings
 
-| Finding | Where (flow, step) | Severity (required / recommended / optional) | WCAG criterion or task blocked | Ticket |
+| Finding (evidence: manual) | Where (flow, step) | Severity (required / recommended / optional) | WCAG criterion or task blocked | Ticket |
 |---|---|---|---|---|
 | {{finding}} | {{where}} | {{severity}} | {{criterion}} | {{ticket}} |
 
@@ -58,13 +58,13 @@ What the reader said, word for word, for each element that matters. Add rows as 
 ## Result
 
 - [ ] Pass: no required findings open
-- [ ] Pass with known failures: all are in `known-failures.json` with a reason and a ticket
+- [ ] Pass with open findings: each is in the audit and `plan.md` (evidence `manual`) with a ticket. They are not added to `known-failures.json`, which holds only what the gate finds
 - [ ] Fail
 
 ## Release log entry
 
-One line per pass, added to `{{docs_dir}}/manual-log.md`:
+One line per pass, added to `ACCESSIBILITY.md` (§ 2, last manual pass); the findings go to the audit in `{{docs.dir}}`:
 
 ```
-{{date}} | {{release}} | {{platform}} | {{reader}} {{version}} + {{browser}} | {{tester}} | {{pass|pass-with-known-failures|fail}} | {{n_required}} required, {{n_recommended}} recommended | flows: {{flow_ids}}
+{{date}} | {{release}} | {{platform}} | {{reader}} {{version}} + {{browser}} | {{tester}} | {{pass|pass-with-open-findings|fail}} | {{n_required}} required, {{n_recommended}} recommended | flows: {{flow_ids}}
 ```

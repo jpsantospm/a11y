@@ -20,7 +20,7 @@ Section layout adapted from [mgifford/ACCESSIBILITY.md](https://github.com/mgiff
 
 ### templates/audit.md
 
-Findings table and the Block / Approve verdict adapted from [jakubkrehel/skills](https://github.com/jakubkrehel/skills), `skills/better-accessibility/reporting.md` @ `672ae44`. MIT.
+Findings table, and the idea of a Block / Approve verdict (reworded as OK to merge / fix first, in `modes/check.md` only), adapted from [jakubkrehel/skills](https://github.com/jakubkrehel/skills), `skills/better-accessibility/reporting.md` @ `672ae44`. MIT.
 
 > MIT License
 >

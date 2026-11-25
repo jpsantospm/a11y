@@ -1,6 +1,6 @@
 <!--
 Filled by: `audit` (first version), updated by `walk` and `check`.
-Config fields: flows (id, priority, walkedOn), widths, docs.dir, pr.maxLines, pr.maxFiles, gate.knownFailures.
+Config fields: flows (id, priority, walkedOn), widths, docs.dir, gate.knownFailures.
 Track: Full and Middle = all sections. Light = skip "Backlog with dates" and keep the fix order short.
 -->
 # Accessibility plan: {{project.name}}
@@ -29,7 +29,7 @@ A flow with no date is not in the plan.
 1. {{Group of findings, e.g. "forms and labels"}}: {{n}} findings, {{required / recommended}}, about {{size}}. Ticket: {{link}}.
 2. {{Group}}.
 
-Rules: required before recommended; blocked tasks before everything; each fix card stays within {{pr.maxLines}} lines and {{pr.maxFiles}} files. Fixed findings are removed from `{{gate.knownFailures}}` in the same pull request.
+Rules: required before recommended; blocked tasks before everything. Fixed findings are removed from `{{gate.knownFailures}}` in the same change (gate findings only). Manual findings (evidence `manual`) are listed here and closed here.
 
 ## 3a. Needs a person
 

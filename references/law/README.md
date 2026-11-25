@@ -1,5 +1,7 @@
 # Law files
 
+This is guidance, not legal advice; check with a lawyer for your case.
+
 Plain-language legal references. Each answers first ("what you must do, what happens if you don't"), then gives detail, clause numbers and links to official sources.
 
 | File | Holds |

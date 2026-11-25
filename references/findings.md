@@ -6,14 +6,34 @@
 
 ## Severity (the order every report uses)
 
+The rule lives in one place, `severityFor` in `scripts/findings.mjs`; walk, lint and gate all go through it. This table explains it.
+
 | Level | Meaning |
 |---|---|
-| **required** | Fails a WCAG A/AA criterion at the target level, or blocks a task, or a law asks for it |
-| **recommended** | Best practice or AAA, or makes the task noticeably harder |
+| **required** | Fails a WCAG A/AA criterion at the project's target, or blocks a task, or a law asks for it |
+| **recommended** | Best practice or AAA, a criterion above the target (for example a 2.2 rule when the target is 2.1), or makes the task noticeably harder |
 | **optional** | Nice to have |
 | **needs-human** | A check that cannot decide alone (never claim a contrast ratio from a screenshot) |
 
-Axe impact (critical … minor) is input, not the verdict: judge by who is blocked from what.
+Axe impact (critical … minor) is input, not the verdict: judge by who is blocked from what. A check that cites no criterion (best practice) is never `required`. Only `required` fails the gate (`failure-baseline-gate.md`).
+
+## Sources and evidence
+
+| `source` | Comes from |
+|---|---|
+| `axe`, `dialog`, `keyboard`, `order`, `label`, `structure`, `contrast`, `reflow`, `zoom`, `spacing` | The walk, at each scan |
+| `lint` | An ESLint or html-validate report on source files. Error → `required`, warning → `recommended`. WCAG criteria only where known |
+| `rendered-html` | html-validate run by the walk on each scan's rendered HTML (Accessibility and Document rule groups). Error → `required`, warning → `recommended`; the HTML is saved next to `findings.json` |
+| `manual` | Entered by a person in the audit or plan, never by a tool. Never goes in `known-failures.json` |
+
+| `evidence` | Meaning |
+|---|---|
+| `browser` | Seen in the walk |
+| `code` | Read in source only (lint, reading the code) |
+| `mock-data` | Seen against mock data: markup is reliable; copy and empty/error states need a recheck on real data |
+| `manual` | Found by a person (screen-reader pass, keyboard, review) |
+
+Ids are stable: axe ids use a normalised target; lint ids are file + rule + occurrence. The same finding at several widths is one finding at the narrowest width.
 
 ## Criteria, not conventions
 
@@ -25,7 +45,7 @@ A finding is *required* only if it cites a WCAG criterion at the target level or
 2. **What:** one line, in the user's terms.
 3. **Criterion:** number and name, for example 1.4.3 Contrast (Minimum).
 4. **Impact:** "affects [who], blocks [what]": for example "affects screen-reader users, blocks completing the form because the error is never announced".
-5. **Evidence:** `browser`, `code` or `mock-data`.
+5. **Evidence:** `browser`, `code`, `mock-data` or `manual`.
 6. **Fix pattern:** the smallest change, before and after if it helps.
 7. **Verify:** how to confirm, by re-running the same check that found it.
 
@@ -43,7 +63,7 @@ Say what you ran, on which pages, states and widths, and what you did not reach.
 
 ## The limits of automation
 
-In a 2017 UK government test, the best single automated tool found 41% of known barriers, and 29% were missed by every tool tested. It was a synthetic page built with 143 known barriers, so read it as an indication, not a rate. Use this line rather than a round percentage. Other files say "automation finds only part; see findings.md" and do not repeat the figures.
+In a 2017 UK government test, the best single automated tool found 41% of known barriers, and 29% were missed by every tool tested. It was a synthetic page built with 143 known barriers, so read it as an indication, not a rate. This is the only place the figures are kept; every other file (and the scripts) says "automation finds only part" and links here.
 
 Sources: [WCAG 2.2](https://www.w3.org/TR/WCAG22/) · [GDS: what we found when we tested tools on the world's least accessible webpage](https://accessibility.blog.gov.uk/2017/02/24/what-we-found-when-we-tested-tools-on-the-worlds-least-accessible-webpage)
 

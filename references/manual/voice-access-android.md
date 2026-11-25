@@ -1,5 +1,7 @@
 # Voice Access (Android)
 
+> **Draft.** Not yet checked against a real session. Verify the commands on your own setup before relying on them; the four minimum guides in [README.md](README.md) are final.
+
 Google's voice-command feature. Use it with **Chrome**. Official: [Get started with Voice Access spoken commands](https://support.google.com/accessibility/android/answer/6151848).
 
 ## Turn on and off
