@@ -1,0 +1,52 @@
+# a11y gate: GitHub Actions job template. Fill the <PLACEHOLDERS>, then save as .github/workflows/a11y.yml.
+# Other CI systems come later; the steps below (install, browser, start app, lint to JSON, gate) port directly.
+# Pin the action versions to a full commit SHA once you have checked them (tags shown for readability).
+name: a11y
+on:
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  gate:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    env:
+      # Secret values for flows with `auth` (names come from a11y.config.json); never hard-code them.
+      A11Y_USER: ${{ secrets.A11Y_USER }}
+      A11Y_PASSWORD: ${{ secrets.A11Y_PASSWORD }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version-file: .nvmrc   # if the project has no .nvmrc, replace this line with: node-version: 20
+          cache: npm
+      - run: npm ci
+      - run: npx playwright install --with-deps chromium
+
+      # Lint to JSON. <LINT_COMMAND> = your a11y lint run, e.g. `npx eslint . -f json -o eslint-report.json`.
+      # `|| true`: lint exit codes are not the verdict; the gate compares with known-failures.
+      - run: <LINT_COMMAND> || true
+
+      # Start the mock backend (config stack.mockBackend.start) if the project has one, then the app (stack.app.start).
+      - name: Start app
+        run: |
+          (<MOCK_BACKEND_START>) > .a11y-mock.log 2>&1 &
+          (<APP_START>) > .a11y-app.log 2>&1 &
+          npx --yes wait-on@8 --timeout 120000 <BASE_URL>   # config stack.app.baseUrl
+
+      - name: Gate
+        run: node <PATH_TO_SKILL>/scripts/gate/gate.mjs --config a11y.config.json --flows main --lint eslint-report.json
+
+      - name: Upload raw output
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: a11y-raw-output
+          path: |
+            .a11y/
+            eslint-report.json
+            .a11y-app.log
+            .a11y-mock.log
+          if-no-files-found: ignore
