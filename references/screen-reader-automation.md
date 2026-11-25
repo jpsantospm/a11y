@@ -1,6 +1,6 @@
 # Screen-reader automation
 
-**Do this:** automate what is cheap and stable (lint, axe, aria snapshots). Test real screen readers by hand before each release. Treat any automated screen-reader run as a smoke test, never as proof.
+**Do this:** automate what is cheap and stable (lint, axe). Test real screen readers by hand before each release. Treat any automated screen-reader run as a smoke test, never as proof.
 
 **If you don't:** live-region and focus regressions show up only after release.
 
@@ -37,11 +37,10 @@ iOS VoiceOver on Mobile Safari · macOS/iOS Voice Control (axe covers only the n
 
 ## Layered recommendation
 
-1. Lint + axe on every PR.
-2. Aria snapshots of a few structural contracts (`h1`, landmarks, form labels, dialog name).
-3. Skip the virtual reader unless you want component-level name checks.
-4. At most one small non-blocking real-reader job (NVDA + Chromium on Windows first).
-5. A manual checklist for the rest.
+1. Lint + axe on every PR (the kit's gate).
+2. Skip the virtual reader unless you want component-level name checks.
+3. At most one small non-blocking real-reader job (NVDA + Chromium on Windows first). The kit does not ship one.
+4. A manual checklist for the rest (`manual/README.md`).
 
 A team may drop the real-reader job to save cost and run a manual NVDA pass before each release instead. The risk is that regressions surface only then.
 

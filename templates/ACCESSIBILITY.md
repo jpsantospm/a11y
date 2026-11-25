@@ -1,7 +1,7 @@
 <!--
 Filled by: `setup` (first version), refreshed by `audit`, `gate`, `release`.
 Config fields: project.name, project.languages.default, triage.track, markets, target, flows, widths,
-  stack.ci, people.*, docs.statement, docs.dir, gate.*, pr.*.
+  stack.ci, people.*, docs.statement, docs.dir, gate.*.
 Track: Full = all sections. Middle = drop § 9 (no statement on this track).
   Light = drop § 9; § 8 may point to an internal channel and adds the staff-accommodation note.
 Section layout adapted from mgifford/ACCESSIBILITY.md (MIT, 1dec2d3); wording is ours.
@@ -26,10 +26,10 @@ This file tells contributors and coding agents what accessibility means in this 
 | | |
 |---|---|
 | Last audit | {{audit file link and date}} |
-| Open findings | required {{n}} · recommended {{n}} · optional {{n}} · needs-human {{n}} |
+| Open findings | required {{n}} · recommended {{n}} · optional {{n}} · needs-human {{n}} (manual findings from the audit and plan count as open) |
 | Flows walked | {{n of n}}: {{walked flow ids}} |
 | Flows not walked | {{flow ids, or "none"}} |
-| Last manual assistive-technology pass | {{date or "never"}} |
+| Last manual assistive-technology pass | {{date or "never"}} (one line per pass is logged here by `release`) |
 
 Automated checks find only part of the problem (see `references/findings.md`). "No findings" never means "accessible".
 
@@ -41,8 +41,7 @@ Automated checks find only part of the problem (see `references/findings.md`). "
 
 ## 4. Gates and definition of done
 
-- CI gate: {{what runs, where; known failures in `gate.knownFailures`}}. It fails on a new required or recommended finding and on a stale entry in the known-failures file.
-- Pull-request size: at most {{pr.maxLines}} lines and {{pr.maxFiles}} files.
+- CI gate: {{what runs, where; known failures in `gate.knownFailures`}}. It fails on a new required finding and on a stale entry in the known-failures file. Recommended findings never fail it.
 - Definition of done for any UI change: `{{docs.dir}}/dod.md` (written by `gate`).
 
 ## 5. What contributors and coding agents check
@@ -59,6 +58,8 @@ Automated checks find only part of the problem (see `references/findings.md`). "
 
 ## 6. Supported browsers and assistive technology
 
+Editors: the ESLint extension (and, for VS Code, the free Deque axe Linter) show a11y rules while typing; see `references/stacks.md` in the kit.
+
 | Platform | Browser | Assistive technology | Who tests |
 |---|---|---|---|
 | {{macOS}} | {{Safari}} | {{VoiceOver}} | {{people.atTesters name}} |
@@ -69,7 +70,7 @@ Pass details: `{{docs.dir}}/manual-pass-<release>-<platform>.md` (written by `re
 
 ## 7. Known gaps
 
-The accepted list is the file named in `gate.knownFailures`. Each entry has a reason, a date and a ticket. The list only shrinks.
+The accepted list is the file named in `gate.knownFailures`: only what the gate finds. Each entry has a reason, a date and a ticket. The list only shrinks. Manual findings are tracked in the audit and `{{docs.dir}}/plan.md`.
 
 ## 8. How to report a barrier
 

@@ -1,5 +1,7 @@
 # JAWS (Windows)
 
+> **Draft.** Not yet checked against a real session. Verify the commands on your own setup before relying on them; the four minimum guides in [README.md](README.md) are final.
+
 Paid screen reader from Freedom Scientific. Many organisations and public-sector users have it. Use it with **Chrome** or **Edge**. Official: [Freedom Scientific JAWS documentation](https://support.freedomscientific.com/Downloads/JAWS) (keystroke list: "JAWS Keystrokes"). A free 40-minute evaluation mode exists (restart the computer to get another session) ([JAWS FAQ](https://www.freedomscientific.com/training/jaws/frequently-asked-questions/)).
 
 ## Turn on and off

@@ -1,5 +1,7 @@
 # Primary sources: how to check legal facts
 
+This is guidance, not legal advice; check with a lawyer for your case.
+
 **In short.** Legal facts come from the official text, with the date you read it. Summaries, trackers and blog posts help you find the text; they are not the answer.
 
 ## Rules
@@ -12,7 +14,7 @@
 
 ## Practical notes
 
-- **EUR-Lex blocks scripted fetches.** Read it in a real browser.
+- **EUR-Lex sometimes blocks scripted fetches.** The `/legal-content/EN/TXT/HTML/?uri=CELEX:…` page worked on 2026-11-25; if it is blocked, read it in a real browser.
 - **ELI and CELEX links are stable.** CELEX numbers: year + type letter (L = directive) + number, e.g. `32019L0882` is Directive 2019/882. URL pattern: `https://eur-lex.europa.eu/legal-content/EN/TXT/?uri=CELEX:32019L0882`. ELI pattern: `https://eur-lex.europa.eu/eli/dec_impl/2021/1339/oj`.
 - **The ETSI PDF of EN 301 549 was not readable** in earlier work. An identical national adoption was used instead (Accessibility Standards Canada, CAN/ASC EN 301 549:2024, reproduced verbatim at a11y.canada.ca). Say so when citing.
 - Status pages of public bodies (ETSI, the European Commission's AccessibleEU, national disability authorities) are good for dates; trackers are secondary.

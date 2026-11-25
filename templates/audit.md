@@ -3,21 +3,20 @@ Filled by: `audit` (saved as docs/accessibility/audit-YYYY-MM-DD.md), findings a
 Config fields: project.name, project.languages.audit, triage.track, markets, target, flows, widths, docs.dir.
 Track: Full = legal/compliance checklist in § 4. Middle = replace § 4 with the one contracts-and-tenders line.
   Light = no § 4; keep the staff-accommodation line in the TL;DR.
-Findings table and the Block/Approve verdict adapted from jakubkrehel/skills better-accessibility reporting.md (MIT, 672ae44).
+Findings table adapted from jakubkrehel/skills better-accessibility reporting.md (MIT, 672ae44). No Block/Approve verdict here: a per-PR verdict belongs to `check`.
 -->
 # Accessibility audit: {{project.name}}, {{YYYY-MM-DD}}
 
 ## TL;DR
 
-- **Compliant?** {{No / Partly / Not known. One sentence on why, against WCAG {{target.wcag}} {{target.level}}. A source-only audit (no walk yet): "Not claimed: only the source was read."}}
+- **Compliant?** {{Not compliant / Partially compliant / Not claimed. One sentence on why, against WCAG {{target.wcag}} {{target.level}}. A source-only audit (no walk yet): "Not claimed: only the source was read."}}
 - **What non-compliance can entail:** {{Full: fines and a published decision, complaints to the regulator, lost customers, in the markets named. Middle: contracts and tenders may require EN 301 549. Light: an employer must adapt work for a disabled employee, so this tool must be fixable.}}
 - **What first:** {{the 1 to 3 fixes or steps that matter most, in plain words}}.
-- **Verdict:** {{Block (a required finding remains) | Approve (none remain; the rest is work to do) | none, for a source-only audit}}.
 - Counts: required {{n}} · recommended {{n}} · optional {{n}} · needs-human {{n}}. Walked {{n of n}} flows.
 
 ## 1. How to read this
 
-Severity order: **required** (fails a WCAG A/AA criterion, blocks a task, or a law asks for it) → **recommended** → **optional** → **needs-human** (a check that cannot decide alone). Evidence: `browser` (seen in the walk), `code` (read in source only), `mock-data` (recheck on real data).
+Severity order: **required** (fails a WCAG A/AA criterion, blocks a task, or a law asks for it) → **recommended** → **optional** → **needs-human** (a check that cannot decide alone). Evidence: `browser` (seen in the walk), `code` (read in source only), `mock-data` (recheck on real data), `manual` (found by a person). A finding entered by hand is `manual` and stays in this audit and the plan: it never goes in `known-failures.json`.
 
 ## 2. Findings
 
@@ -25,25 +24,25 @@ Group by severity, one row per root cause, listing every place it appears. `Wher
 
 ### Required
 
-| Severity | Where | Problem | Fix | Why (criterion, user impact) |
-|---|---|---|---|---|
-| required | {{flow / checkpoint or path:line}} | {{what is wrong}} | {{what to change}} | {{WCAG x.x.x, who is affected}} |
+| Severity | Evidence | Where | Problem | Fix | Why (criterion, user impact) |
+|---|---|---|---|---|---|
+| required | {{browser / code / mock-data / manual}} | {{flow / checkpoint or path:line}} | {{what is wrong}} | {{what to change}} | {{WCAG x.x.x, who is affected}} |
 
 ### Recommended
 
-| Severity | Where | Problem | Fix | Why |
-|---|---|---|---|---|
+| Severity | Evidence | Where | Problem | Fix | Why |
+|---|---|---|---|---|---|
 
 ### Optional
 
-| Severity | Where | Problem | Fix | Why |
-|---|---|---|---|---|
+| Severity | Evidence | Where | Problem | Fix | Why |
+|---|---|---|---|---|---|
 
 ### Needs human
 
-| Severity | Where | Problem | Fix | Why |
-|---|---|---|---|---|
-| needs-human | {{where}} | {{what could not be decided}} | {{who checks and how}} | {{why a tool cannot tell}} |
+| Severity | Evidence | Where | Problem | Fix | Why |
+|---|---|---|---|---|---|
+| needs-human | {{evidence}} | {{where}} | {{what could not be decided}} | {{who checks and how}} | {{why a tool cannot tell}} |
 
 ## 3. Static checks
 
@@ -55,14 +54,14 @@ Group by severity, one row per root cause, listing every place it appears. `Wher
 **Full**
 - [ ] Which law applies to us and since when ({{markets}}): {{answer, link to references/law/}}
 - [ ] Are we in scope, or exempt (for example a microenterprise)? {{answer and who confirmed}}
-- [ ] Accessibility statement published, with a feedback channel: {{yes / no}}
+- [ ] Accessibility statement published, with a feedback channel: {{yes / no; if no, the draft is in `docs/accessibility/statement.md`}}
 - [ ] The information duty (terms or an equivalent document, in writing and orally): {{status}}
 - [ ] Procedures to keep the service compliant, and how we tell the authority of non-conformity: {{status}}
 - [ ] Support channel that gives accessibility information: {{status}}
 - [ ] Who handles complaints, and the regulator's route if we fail: {{named}}
 - [ ] Legal files last checked: {{date}} (warn if older than 6 months)
 
-**Middle** (replaces the list above): Check contracts and tenders: EN 301 549 is often required in them. {{Result.}}
+**Middle** (replaces the list above): Check contracts and tenders: EN 301 549 is often required in them. {{Result.}} Does any contract or tender ask for an accessibility statement? {{answer; if yes, a draft statement is written}}
 
 ## 5. What we did not check
 
@@ -71,6 +70,7 @@ Group by severity, one row per root cause, listing every place it appears. `Wher
 - Not covered by automation: screen-reader use, voice control, cognitive load, content quality (alt text, reading level), real data, third-party screens: {{list}}
 - Screen-reader and voice-control pass: {{done on date / not done}}
 - Widths run: {{widths}}; zoom 200% and text spacing at the widest width (at least 1280).
+- Legal reading: this is guidance, not legal advice.
 - Anything else: {{list}}
 
 Automated checks find only part of the problem; see `references/findings.md`.

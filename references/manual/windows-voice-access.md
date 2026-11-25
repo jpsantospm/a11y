@@ -1,5 +1,7 @@
 # Voice access (Windows 11)
 
+> **Draft.** Not yet checked against a real session. Verify the commands on your own setup before relying on them; the four minimum guides in [README.md](README.md) are final.
+
 Microsoft's built-in voice control. Use it with **Edge** or Chrome. Official: [Use voice access to control your PC & author text with your voice](https://support.microsoft.com/en-us/topic/use-voice-access-to-control-your-pc-author-text-with-your-voice-4dcd23ee-f1b9-4fd1-bacc-862ab611f55d), plus its "Voice access command list".
 
 ## Turn on and off

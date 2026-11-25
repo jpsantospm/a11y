@@ -1,6 +1,8 @@
 # EU law: what a product must do
 
-**In short.** If you sell a service to consumers in the EU (a web shop, a subscription, banking, e-books, passenger transport and similar), the European Accessibility Act (EAA) has applied to you since **28 June 2025**. Your product must be accessible, you must publish how it meets the requirements, and you must tell the national authority if it doesn't. The technical yardstick is EN 301 549, which for the web means **WCAG 2.1 AA today**: the reference used today is EN 301 549 v3.2.1 (WCAG 2.1 AA). Public bodies follow a separate directive and cover their intranets too. Staff tools are not under the EAA, but employers must still adapt work for a disabled employee.
+This is guidance, not legal advice; check with a lawyer for your case.
+
+**In short.** If you sell a service to consumers in the EU (a web shop, a subscription, banking, e-books, passenger transport and similar), the European Accessibility Act (EAA) has applied to you since **28 June 2025**. Your product must be accessible, you must publish how it meets the requirements, and you must tell the national authority if it doesn't. The Act itself names no technical standard version. The technical yardstick used in practice is EN 301 549, which for the web means WCAG 2.1 AA today (v3.2.1). Public bodies follow a separate directive and cover their intranets too. Staff tools are not under the EAA, but employers must still adapt work for a disabled employee.
 
 Which rules apply to you is decided by the **service provider** (the business that sells the service), not by the team that builds the app. Questions about exemptions are legal questions: pass them to the provider.
 
@@ -8,20 +10,20 @@ Which rules apply to you is decided by the **service provider** (the business th
 
 ### Who it applies to
 
-- **Services in scope** include e-commerce services (Art. 3(23)): for example an online subscription sale needs accessible identification, security, payment and accessibility information. Electronic communications services are in scope too, but calls that are only "a minor ancillary feature" of another service are not (Directive (EU) 2018/1972 Art. 2(5)). Whether a feature is that minor is a legal judgement for the provider.
-- **Since 28 June 2025** for services: Member States apply the measures from that date (Art. 31(2) of Directive 2019/882; read on EUR-Lex CELEX:32019L0882, 2026-11-25). The obligation itself is Art. 4(5).
-- **Microenterprise exemption:** services provided by a microenterprise are exempt. A microenterprise has **fewer than 10 staff and turnover or balance sheet of €2 million or less**. The provider must confirm it applies. Build the accessible product anyway if you can: it costs little and customers and contracts often ask for it.
-- **Transitional periods** (for example contracts signed before the date, self-service terminals): not in the sources checked for this kit. **To verify** on EUR-Lex (Directive 2019/882 Art. 32) before telling anyone how long they have.
+- **Services in scope** include e-commerce services (defined in Art. 3(30)): for example an online subscription sale needs accessible identification, security, payment and accessibility information. Electronic communications services are in scope too, but calls that are only "a minor ancillary feature" of another service are not (Directive (EU) 2018/1972 Art. 2(5)). Whether a feature is that minor is a legal judgement for the provider.
+- **Since 28 June 2025** for services: Member States apply the measures from that date (Art. 31(2) of Directive 2019/882; read on EUR-Lex CELEX:32019L0882, 2026-11-25). The obligation for services is Art. 4(3) with Annex I, Sections III and IV (Art. 4(1) makes it subject to Art. 14).
+- **Microenterprise exemption (Art. 4(5)):** microenterprises providing services are exempt from the service requirements of Art. 4(3) (Annex I, Sections III and IV) and the obligations that follow from them. A microenterprise (Art. 3(23)) employs **fewer than 10 persons and has annual turnover or annual balance sheet total of no more than €2 million**. The provider must confirm it applies. Build the accessible product anyway if you can: it costs little and customers and contracts often ask for it.
+- **Transitional periods (Art. 32):** service contracts agreed before 28 June 2025 may continue without alteration until they expire, but no longer than five years from that date. Until 28 June 2030, service providers may keep using products they lawfully used before that date for similar services. Member States may let older self-service terminals run to the end of their useful life (at most 20 years). Whether your case qualifies is a question for the provider's lawyer.
 
 ### What must be done
 
-- Services meet the accessibility requirements in Annex I, sections III and IV (Art. 4(5)). Section III includes (d): support services give accessibility and assistive-technology information. Section IV covers electronic communications, including (a) real-time text.
-- **Tell users how the service meets the requirements** (Annex V): how it meets them, how it works, and (3) how compliance is monitored. Put it in the general terms and conditions **or an equivalent document**, available in writing and orally, in an accessible form.
-- **Procedures** keep the service compliant as it changes (Art. 13).
-- **If the service is not compliant, inform the competent authorities immediately**, with details and the corrective measures (Art. 13(4)).
-- **Fundamental alteration or disproportionate burden** (Art. 14): a provider may claim it only with a written assessment, kept **5 years**, and a notification to the authority. Listing a feature as "not yet available, here is a workaround" is a statement of fact, not an Art. 14 claim.
+- Services meet the accessibility requirements in Annex I, Section III (all services) and Section IV (additional ones for specific services), Art. 4(3). Section III includes (d): support services give accessibility and assistive-technology information. Section IV covers electronic communications, including (a) real-time text.
+- **Tell users how the service meets the requirements.** Art. 13(2) and Annex V(1): a general description, what is needed to understand how it works, and how the Annex I requirements are met, in the general terms and conditions **or an equivalent document**. Art. 13(2): public, in written and oral format, including in an accessible form, kept while the service runs.
+- **Procedures** keep the service compliant as it changes (Art. 13(3)); Annex V(3): information showing that the service delivery process and its monitoring ensure compliance.
+- **If the service is not compliant:** take the corrective measures, and **immediately inform the competent national authorities** of the Member States where the service is provided, with details (Art. 13(4)). On a reasoned request, provide information and cooperate (Art. 13(5)).
+- **Fundamental alteration or disproportionate burden** (Art. 14): a provider may rely on it only after a documented assessment (criteria in Annex VI), kept **5 years** (Art. 14(3)), renewed when the service changes and at least every five years (Art. 14(5)), with a notification to the authority (Art. 14(8); not for microenterprises). Listing a feature as "not yet available, here is a workaround" is a statement of fact, not an Art. 14 claim.
 
-There is **no official template** for a private-sector accessibility statement in the EU. Design it from the list above and from EN 301 549 clause 12.
+There is **no official template** for a private-sector accessibility statement in the EU. Annex V says what the information must cover; the kit's statement template is built from that and from EN 301 549 clause 12. Whether the statement counts as the "equivalent document" is for the provider's lawyer.
 
 ### Who checks and what it costs
 
@@ -35,7 +37,7 @@ Anything beyond the directive (extra statement content, complaint channels, cons
 
 The reference used today is EN 301 549 v3.2.1 (WCAG 2.1 AA). v4.1.1 (WCAG 2.2 AA) is published but not yet cited in the Official Journal. Status, expected date and what changes in v4.1.1: [../en-301-549.md](../en-301-549.md); that file is the only place the status is kept.
 
-What the kit does meanwhile: it aims at **WCAG 2.2 AA (v4.1.1)** and treats **WCAG 2.1 AA (v3.2.1)** as the legal floor. Because 2.2 AA includes everything in 2.1 AA, one checklist covers both.
+What the kit does meanwhile: it aims at **WCAG 2.2 AA (v4.1.1)**, and uses **WCAG 2.1 AA (EN 301 549 v3.2.1, the version used in practice today)** as its working floor. That is the kit's choice, not a legal finding: the Act names no version. Because 2.2 AA includes everything in 2.1 AA (apart from the removed 4.1.1), one checklist covers both.
 
 ## Public sector (Directive (EU) 2016/2102)
 
@@ -70,7 +72,7 @@ If the user says "worldwide", ask **which markets** they actually sell to. If th
 
 ## Sources
 
-- Directive (EU) 2019/882 (EAA): [CELEX 32019L0882](https://eur-lex.europa.eu/legal-content/EN/TXT/?uri=CELEX:32019L0882), read in a browser 2026-11-24.
+- Directive (EU) 2019/882 (EAA): [CELEX 32019L0882](https://eur-lex.europa.eu/legal-content/EN/TXT/HTML/?uri=CELEX:32019L0882), Art. 3, 4, 13, 14, 31, 32 and Annex V re-read in full on 2026-11-25.
 - Directive (EU) 2016/2102: [CELEX 32016L2102](https://eur-lex.europa.eu/legal-content/EN/TXT/HTML/?uri=CELEX:32016L2102), 2026-11-25.
 - Directive 2000/78/EC: [CELEX 32000L0078](https://eur-lex.europa.eu/legal-content/EN/TXT/HTML/?uri=CELEX:32000L0078), 2026-11-25.
 - Directive (EU) 2018/1972 Art. 2(5).

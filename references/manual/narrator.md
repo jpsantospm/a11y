@@ -1,5 +1,7 @@
 # Narrator (Windows)
 
+> **Draft.** Not yet checked against a real session. Verify the commands on your own setup before relying on them; the four minimum guides in [README.md](README.md) are final.
+
 Built into Windows. Use it with **Edge**. Official: [Complete guide to Narrator](https://support.microsoft.com/en-us/windows/complete-guide-to-narrator-e4397a0d-ef4f-b386-d8ae-c172f109bdb1).
 
 ## Turn on and off

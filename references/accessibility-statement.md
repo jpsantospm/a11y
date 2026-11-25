@@ -1,17 +1,20 @@
 # Accessibility statement for private-sector services
 
+This is guidance, not legal advice; check with a lawyer for your case.
+
 **Do this:** publish a statement as a page in the product, early, marked "partially conformant", with known gaps in plain language and a way to reach support. Keep its text in the repo and update it in the same PR that closes a gap.
 
-**If you don't:** a service in scope of the European Accessibility Act (EAA) fails its information duty. Check the legal basis for your case (see the law references).
+**If you don't:** a service in scope of the European Accessibility Act (EAA) may fail its information duty (Art. 13(2), Annex V). Whether a page like this meets it is for the provider's lawyer; see the law references.
 
 There is **no official private-sector statement template** in the EU. The public-sector model (Web Accessibility Directive) does not apply, so the content is designed from what the law and the standard require.
 
 ## What the EAA requires (services)
 
 Directive (EU) 2019/882:
-- Information on how the service meets the accessibility requirements, in the terms and conditions or an equivalent document (Annex V).
-- Available in writing and orally, accessibly, for as long as the service runs.
-- Procedures that keep the service compliant as it changes (Annex V(3)).
+- Information on how the service meets the accessibility requirements, in the terms and conditions or an equivalent document (Art. 13(2), Annex V(1)).
+- Public, in written and oral format, including in an accessible form, kept for as long as the service runs (Art. 13(2)).
+- Procedures that keep the service compliant as it changes (Art. 13(3)); information showing how delivery and its monitoring ensure compliance (Annex V(3)).
+- If the service is not compliant: corrective measures and telling the competent authorities (Art. 13(4)).
 - Support services, where they exist, give accessibility and assistive-technology compatibility information in accessible modes (Annex I III(d)).
 
 ## Standard clauses (EN 301 549)
@@ -27,14 +30,16 @@ Clauses 12.2, 12.3, 3.2.6 and 4.2.11 are v4.1.1 clauses: **required once v4.1.1 
 
 ## Required vs good practice
 
-| Required | Good practice |
+The template marks each section **[required]** or **[good practice]**, so good practice can be cut without breaking the core. The kit marks as required only three things:
+
+| Required (the kit's reading of Art. 13 and Annex V) | Good practice |
 |---|---|
-| Information duty | Per-criterion status |
-| Support channel and feedback route | Dated known-issues list |
-| "How we keep it compliant" | Complaints paragraph |
+| Conformance status (partially conformant, against which standard, last reviewed) | Scope, per-criterion status, dated known-issues list |
+| Contact and feedback route | Features list, privacy sentence, "where this is documented" |
+| Enforcement procedure (where to complain if we don't reply) | How we keep it compliant (the law asks for the procedure; how it is described here is up to the provider) |
 | | 12.2, 12.3, 3.2.6, 4.2.11 (required once v4.1.1 is cited; recommended now) |
 
-Mark each item, so good practice can be cut without breaking compliance.
+The enforcement-procedure section follows the public-sector statement model; for a private service it is the kit's recommendation, and the country file says who to name.
 
 ## How to write it
 

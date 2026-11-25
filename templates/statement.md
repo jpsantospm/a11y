@@ -1,14 +1,14 @@
 <!--
-Filled by: `release` (and `audit` the first time). Page lives in the product, text in the project's own locale files.
+Filled by: `audit` drafts it (Full; Middle only if a contract or tender asks), into docs/accessibility/statement.md; `release` updates "Last reviewed" and the lines that changed. Page lives in the product, text in the project's own locale files; publishing it is a normal product change.
 Config fields: project.name, project.languages.statement, target, markets, flows, docs.statement, people.accountOwner.
-Track: Full = write it. Middle and Light = never (owner's decision).
+Track: Full = write it. Middle = only if a contract or tender asks. Light = never.
 Language: the agent translates this template into project.languages.statement.
-Every item is marked [required] or [good practice] so the team can cut good practice without breaking compliance.
+Only three sections are [required]: conformance status, contact/feedback, enforcement procedure. The rest is [good practice], so the team can cut it. This is a template, not legal advice.
 No conformance claim before the fixes: start as partially conformant.
 -->
 # Accessibility statement for {{project.name}}
 
-## About this statement [required]
+## About this statement [good practice]
 
 This statement covers {{product and address}}. It does not cover {{named exclusions, e.g. other apps, partner sites}}.
 We assessed only the flows we have walked so far: {{walked flow names in plain words}}. Other parts have not been assessed.
@@ -27,11 +27,11 @@ Grouped by what you are trying to do. Each has what we plan to do.
 
 A gap listed here is a statement of fact, not a claim of exemption.
 
-## Accessibility features [required]
+## Accessibility features [good practice]
 
 Only what works today, one line each on how to use it: {{keyboard and screen reader use; zoom to 200% and layout at 320px width; respect for reduced motion, high contrast and text size; language switcher; features for real-time communication, if the product has it}}.
 
-## Privacy [required]
+## Privacy [good practice]
 
 Using accessibility features does not change what we collect. {{Legal wording confirmed by: {{person}}.}}
 
@@ -39,16 +39,16 @@ Using accessibility features does not change what we collect. {{Legal wording co
 
 Tell us about a barrier or ask for help: {{mailto link with "Accessibility" as the subject, or form}}. {{Reply time, or leave out if none is promised.}} The same help entry is in {{consistent place, e.g. footer, account page}} on every page.
 
-## If you are not satisfied [good practice]
+## If you are not satisfied [required]
 
 Write to us first at {{contact}}. If the reply does not solve it, you can complain to {{enforcement body and link for the country: {{country}}}}.
 <!-- Enforcement procedure per country: placeholder. Fill from references/law/<country>.md; if there is no file for the country, say so and ask. -->
 
-## How we keep it compliant [required]
+## How we keep it compliant [good practice]
 
 {{What runs on every change (automated check, known-failures list), the manual screen-reader pass before each release, and the date of the last review.}} {{Where the law asks us to tell the authority about non-conformity: who does it.}}
 
-## Where this is documented
+## Where this is documented [good practice]
 
 {{Link from the terms and conditions, if the law allows an equivalent document and the terms link here.}}
 

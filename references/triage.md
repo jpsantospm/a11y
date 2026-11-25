@@ -1,21 +1,21 @@
 # Triage: which track?
 
-Three short questions at setup pick how much of the kit applies. The strongest track that fits wins.
+A few short questions at setup pick how much of the kit applies. The strongest track that fits wins.
 
-## The three questions
+## Setup questions (the one batch)
 
-Ask them one at a time, in the project's `audit` language. Plain words.
+`setup` asks at most about eight, in one batch, in the project's `audit` language, in plain words. This section owns them; `modes/setup.md` links here. Skip any the person already answered.
 
-1. **Who uses it?** (pick all that apply)
-   - a) The general public or consumers
-   - b) Business customers (other companies)
-   - c) Our own staff only
-2. **Who runs it?**
-   - a) A private company
-   - b) A public body (government, a municipality, a state school or hospital, or a body they fund or control)
-3. **Is it offered to consumers in the EU?** (yes / no)
+1. **Who uses it?** (pick all that apply) a) the general public or consumers · b) business customers (other companies) · c) our own staff only.
+2. **Who runs it?** a) a private company · b) a public body (government, a municipality, a state school or hospital, or a body they fund or control).
+3. **Only when 1 is "business customers" and nothing else:** do those customers resell it or put their own brand on it for consumers? (yes / no). That is `resold`.
+4. **Which countries or regions is it offered in?** → `markets`. Optional on Middle and Light.
+5. **What address does the app run on, and how do you start it?** (the start command is detected when there is a `dev` or `start` script).
+6. **"These are the main flows. Right?"** One confirmation of the drafted list (three to five things people most need to do, from routes and E2E test titles).
 
-Ask a follow-up only when 1 is "business customers" and nothing else: **Do those customers resell it or put their own brand on it for consumers?** (yes / no). That is `resold`.
+Deferred, not asked in setup: data state and env var names per flow → `walk`; testers and readers → `release`; the statement page and, on Middle, "Does any contract or tender ask for a statement?" → `audit`; CI now → `gate`.
+
+Consumers in the EU are **not asked**: `triage.euConsumers` is derived (true when `markets` has `EU` or an EU member-state code and the audience includes `public`).
 
 ## Answers to track
 
@@ -29,20 +29,20 @@ Evaluate top to bottom; the first row that matches wins.
 | Private | business only, or business + staff | no | **Middle** |
 | Private | staff only | n/a | **Light** |
 
-- Question 3 does not change the track. It decides whether the EU consumer rules are listed as a reason (the European Accessibility Act) and which markets go in `markets`.
+- `euConsumers` (derived) does not change the track. It adds a reason (the European Accessibility Act may apply).
 - An internal tool of a public body is **Full**, not Light. Directive 2016/2102 Art. 1(4)(g) leaves out only intranet and extranet content published before 23 Sep 2019 and not substantially revised since.
 
 ## What each track switches on
 
 | Mode | Full | Middle | Light |
 |---|---|---|---|
-| `setup` | All questions; markets; people; statement language | Same, markets optional, no statement questions | Short: stack, lint, people |
-| `audit` | Full audit and legal checklist | Full audit; legal checklist cut to "check contracts and tenders" | Recommendations only, no legal checklist |
+| `setup` | The batch above, with markets | Same, markets optional | Stack, lint, base URL, flows; no markets |
+| `audit` | Full audit, legal checklist, drafts the statement | Full audit; legal checklist cut to "check contracts and tenders"; drafts a statement only if a contract or tender asks | Recommendations only, no legal checklist |
 | `walk` | All flows, all widths | All flows, all widths | Optional; main flows only if asked |
-| `gate` | CI job, known failures, definition of done | Same, minus the statement line | Lint-only gate (`--lint-only`, light CI template) |
+| `gate` | CI job, known failures, definition of done | Same, minus the statement line | Lint-only gate (`--lint-only`), same CI template without the walk block |
 | `check` | Lint plus the flows a change touches | Same | Lint only |
-| `release` | Manual screen-reader pass; statement date updated | Manual pass; no statement update | Not offered |
-| Statement | Yes | No (owner's decision, even with a public site) | No |
+| `release` | Manual screen-reader pass; statement review date and changed lines updated | Manual pass; statement only if one exists | Not offered |
+| Statement | Yes | Only if a contract or tender asks (the person decides; offered, never required by the kit) | No |
 
 ## Light track warning
 
@@ -54,17 +54,16 @@ Show this whenever Light is chosen, and put it at the top of the audit:
 
 - The audience, the operator or the markets change.
 - A tool built for staff is opened to customers, or sold or white-labelled.
-- `triage.decidedOn` is over 12 months old (`isTriageStale` in `scripts/static/triage.mjs`). Say so and ask, don't silently reuse it.
+- `triage.decidedOn` is over 12 months old (`isTriageStale` in `scripts/static/triage.mjs`). Say so and ask for a one-line confirm of the answers ("still true?"); don't silently reuse them.
+
+## Changing the track
+
+- **Stronger:** always allowed.
+- **Weaker:** allowed as a recorded override, `triage.override = { track, by, reason, on }` (who decided, why, when), except when the operator is a public body, which never gets a weaker track. `triage.track` stays the computed one; modes use the override when present.
 
 ## How it is stored
 
-In `a11y.config.json`:
-
-```json
-"triage": { "audience": ["public"], "operator": "private", "euConsumers": true, "track": "full", "decidedOn": "2026-11-25" }
-```
-
-`track` is the result of `decideTrack({ audience, operator, euConsumers, resold })`. Modes read `triage.track`; they never re-derive it. The user may pick a stronger track than the answers give, never a weaker one.
+`triage` in `a11y.config.json` (shape: `schema/`). `track` is the result of `decideTrack({ audience, operator, resold })`. Modes read `triage.track` (and `triage.override`); they never re-derive it.
 
 Sources: Directive 2000/78/EC Art. 5 and recital 20; Directive 2016/2102 Art. 1(4)(g) and recitals 34, 38 (checked on EUR-Lex 2026-11-25).
 
