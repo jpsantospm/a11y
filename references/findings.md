@@ -43,7 +43,7 @@ Say what you ran, on which pages, states and widths, and what you did not reach.
 
 ## The limits of automation
 
-In a 2017 UK government test, the best single automated tool found 41% of known barriers, and 29% were missed by every tool tested. It was a synthetic page built with 143 known barriers, so read it as an indication, not a rate. Use this line rather than a round percentage.
+In a 2017 UK government test, the best single automated tool found 41% of known barriers, and 29% were missed by every tool tested. It was a synthetic page built with 143 known barriers, so read it as an indication, not a rate. Use this line rather than a round percentage. Other files say "automation finds only part; see findings.md" and do not repeat the figures.
 
 Sources: [WCAG 2.2](https://www.w3.org/TR/WCAG22/) · [GDS: what we found when we tested tools on the world's least accessible webpage](https://accessibility.blog.gov.uk/2017/02/24/what-we-found-when-we-tested-tools-on-the-worlds-least-accessible-webpage)
 

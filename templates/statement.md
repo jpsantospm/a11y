@@ -1,7 +1,7 @@
 <!--
 Filled by: `release` (and `audit` the first time). Page lives in the product, text in the project's own locale files.
 Config fields: project.name, project.languages.statement, target, markets, flows, docs.statement, people.accountOwner.
-Track: Full = write it. Middle = write it if the product has a public site; otherwise skip. Light = never.
+Track: Full = write it. Middle and Light = never (owner's decision).
 Language: the agent translates this template into project.languages.statement.
 Every item is marked [required] or [good practice] so the team can cut good practice without breaking compliance.
 No conformance claim before the fixes: start as partially conformant.
@@ -29,7 +29,7 @@ A gap listed here is a statement of fact, not a claim of exemption.
 
 ## Accessibility features [required]
 
-Only what works today, one line each on how to use it: {{keyboard and screen reader use; zoom to 200% and layout at 320px width; respect for reduced motion, high contrast and text size; language switcher; features in calls, if any}}.
+Only what works today, one line each on how to use it: {{keyboard and screen reader use; zoom to 200% and layout at 320px width; respect for reduced motion, high contrast and text size; language switcher; features for real-time communication, if the product has it}}.
 
 ## Privacy [required]
 

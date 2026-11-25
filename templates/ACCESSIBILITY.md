@@ -2,14 +2,14 @@
 Filled by: `setup` (first version), refreshed by `audit`, `gate`, `release`.
 Config fields: project.name, project.languages.default, triage.track, markets, target, flows, widths,
   stack.ci, people.*, docs.statement, docs.dir, gate.*, pr.*.
-Track: Full = all sections. Middle = drop § 9 (public statement) unless the product has a public site.
+Track: Full = all sections. Middle = drop § 9 (no statement on this track).
   Light = drop § 9; § 8 may point to an internal channel and adds the staff-accommodation note.
 Section layout adapted from mgifford/ACCESSIBILITY.md (MIT, 1dec2d3); wording is ours.
 Search the finished file for "{{" before committing.
 -->
 # Accessibility: {{project.name}}
 
-This file tells contributors and coding agents what accessibility means in this project and what to check before changing it. It is not a conformance claim and not legal advice. The public statement (for users and the regulator) is separate: {{docs.statement, or "none (Light track)"}}.
+This file tells contributors and coding agents what accessibility means in this project and what to check before changing it. It is not a conformance claim and not legal advice. The public statement (for users and the regulator) is separate: {{docs.statement, or "none (Middle and Light tracks)"}}.
 
 ## 1. Target and track
 
@@ -31,7 +31,7 @@ This file tells contributors and coding agents what accessibility means in this 
 | Flows not walked | {{flow ids, or "none"}} |
 | Last manual assistive-technology pass | {{date or "never"}} |
 
-Automated checks find only part of the problems (in a 2017 UK government test, the best single tool found 41% of known barriers and 29% were missed by every tool tested). "No findings" never means "accessible".
+Automated checks find only part of the problem (see `references/findings.md`). "No findings" never means "accessible".
 
 ## 3. Scope
 
@@ -43,7 +43,7 @@ Automated checks find only part of the problems (in a 2017 UK government test, t
 
 - CI gate: {{what runs, where; known failures in `gate.knownFailures`}}. It fails on a new required or recommended finding and on a stale entry in the known-failures file.
 - Pull-request size: at most {{pr.maxLines}} lines and {{pr.maxFiles}} files.
-- Definition of done for any UI change: {{docs.dir}}/dod.md. Short form: focus returns, status is announced, works at 320px, page title, author checked with a screen reader, new flow added to the config, "does this change the statement?".
+- Definition of done for any UI change: `{{docs.dir}}/dod.md` (written by `gate`).
 
 ## 5. What contributors and coding agents check
 
@@ -65,7 +65,7 @@ Automated checks find only part of the problems (in a 2017 UK government test, t
 | {{Windows}} | {{Firefox}} | {{NVDA}} | {{name}} |
 | {{iOS}} | {{Safari}} | {{VoiceOver}} | {{name}} |
 
-Pass details: {{docs.dir}}/manual-pass-YYYY-MM-DD.md (written by `release`).
+Pass details: `{{docs.dir}}/manual-pass-<release>-<platform>.md` (written by `release`).
 
 ## 7. Known gaps
 

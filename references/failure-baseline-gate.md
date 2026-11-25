@@ -18,7 +18,7 @@ Per flow × account state × width, against a mock backend: axe with WCAG A/AA t
 
 Keep heuristic checks (focus visibility, contrast estimates) out of the gate; they are noisy.
 
-A separate sign-in theme gets the same suite only when its path changes.
+A separately built login or identity-provider page gets the same suite only when it changes.
 
 ## Where
 
@@ -38,13 +38,7 @@ An a11y lint plugin for your framework at its strict preset, with a component ma
 
 ## Definition of done for UI changes
 
-- Focus returns when a dialog or panel closes.
-- Status changes are announced.
-- Reflow works at 320 px.
-- The page has a specific title.
-- A short screen-reader check when the change touches dialogs, calls, forms or live updates.
-- A new route or state is added to the test list.
-- Does this change the accessibility statement? If so, update it in the same PR.
+The lines live in `templates/dod.md`; `gate` writes them to `<docs.dir>/dod.md`.
 
 ## Manual rhythm
 

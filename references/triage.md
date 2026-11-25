@@ -36,13 +36,13 @@ Evaluate top to bottom; the first row that matches wins.
 
 | Mode | Full | Middle | Light |
 |---|---|---|---|
-| `setup` | All questions; markets; people; statement language | Same, markets optional | Short: stack, lint, people |
+| `setup` | All questions; markets; people; statement language | Same, markets optional, no statement questions | Short: stack, lint, people |
 | `audit` | Full audit and legal checklist | Full audit; legal checklist cut to "check contracts and tenders" | Recommendations only, no legal checklist |
 | `walk` | All flows, all widths | All flows, all widths | Optional; main flows only if asked |
-| `gate` | CI job, known failures, definition of done | Same | Lint gate only |
+| `gate` | CI job, known failures, definition of done | Same, minus the statement line | Lint-only gate (`--lint-only`, light CI template) |
 | `check` | Lint plus the flows a change touches | Same | Lint only |
-| `release` | Manual screen-reader pass; statement date updated | Manual pass; no statement | Not offered |
-| Statement | Yes | No | No |
+| `release` | Manual screen-reader pass; statement date updated | Manual pass; no statement update | Not offered |
+| Statement | Yes | No (owner's decision, even with a public site) | No |
 
 ## Light track warning
 
