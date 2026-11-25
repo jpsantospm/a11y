@@ -41,6 +41,17 @@ test('fill with a missing env var names the variable, not a value', async () => 
   assert.equal(filled, 'secret');
 });
 
+test('severity follows the target', () => {
+  const t21 = { wcag: '2.1', level: 'AA' };
+  assert.equal(severityFromAxe({ tags: ['wcag22aa'] }, { target: t21 }), 'recommended');
+  assert.equal(severityFromAxe({ tags: ['wcag21aa'] }, { target: t21 }), 'required');
+  assert.equal(severityFromAxe({ tags: ['wcag21aa'] }, { target: { wcag: '2.0', level: 'AA' } }), 'recommended');
+  assert.equal(severityFromAxe({ tags: ['wcag2aa'] }, { target: { wcag: '2.2', level: 'A' } }), 'recommended');
+  assert.equal(severityFromAxe({ tags: ['wcag2a'] }, { target: { wcag: '2.2', level: 'A' } }), 'required');
+  assert.equal(severityFromAxe({ tags: ['wcag22aa'] }, { target: { wcag: '2.2', level: 'AA' } }), 'required');
+  assert.equal(severityFromAxe({ tags: ['wcag22aa'] }), 'required'); // default 2.2 AA
+});
+
 test('severity from axe tags and result kind', () => {
   assert.equal(severityFromAxe({ tags: ['wcag2aa', 'wcag143'] }), 'required');
   assert.equal(severityFromAxe({ tags: ['wcag22aa'] }), 'required');

@@ -43,6 +43,7 @@
         },
         "operator": { "enum": ["private", "public-body"] },
         "euConsumers": { "type": "boolean" },
+        "resold": { "type": "boolean", "description": "Asked only when business customers are the sole audience: do they resell or white-label it to consumers (B2B2C)? Yes means Full." },
         "track": { "enum": ["full", "middle", "light"] },
         "decidedOn": { "type": "string", "format": "date" }
       }

@@ -5,7 +5,6 @@ import AxeBuilder from '@axe-core/playwright';
 import { fingerprint } from './fingerprint.mjs';
 
 export const AXE_TAGS = ['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa', 'wcag22aa'];
-const REQUIRED_TAGS = new Set(AXE_TAGS);
 
 // ---------- pure helpers ----------
 
@@ -14,11 +13,27 @@ export function wcagFromTags(tags = []) {
   return tags.filter((t) => /^wcag\d{3,}$/.test(t)).map((t) => `${t[4]}.${t[5]}.${t.slice(6)}`);
 }
 
-/** Severity rules of docs/decisions.md applied to an axe result. `incomplete` = axe could not decide. */
-export function severityFromAxe({ tags = [] }, { incomplete = false } = {}) {
+const VERSION_RANK = { 2: 0, 21: 1, 22: 2 }; // axe tag version digits
+const TARGET_RANK = { '2.0': 0, '2.1': 1, '2.2': 2 };
+const LEVEL_RANK = { a: 0, aa: 1, aaa: 2 };
+export const DEFAULT_TARGET = { wcag: '2.2', level: 'AA' };
+
+/** Is an axe tag such as `wcag21aa` within the project's target (version and level)? */
+function tagWithinTarget(tag, target) {
+  const m = /^wcag(2|21|22)(a|aa|aaa)$/.exec(tag);
+  if (!m) return false;
+  const tv = TARGET_RANK[target.wcag] ?? 2;
+  return VERSION_RANK[m[1]] <= tv && LEVEL_RANK[m[2]] <= (LEVEL_RANK[String(target.level).toLowerCase()] ?? 1);
+}
+
+/**
+ * Severity rules of docs/decisions.md applied to an axe result. `incomplete` = axe could not decide.
+ * Criteria above the project's `target` (default 2.2 AA) are `recommended`, not `required`.
+ */
+export function severityFromAxe({ tags = [] }, { incomplete = false, target = DEFAULT_TARGET } = {}) {
   if (incomplete) return 'needs-human';
-  if (tags.some((t) => REQUIRED_TAGS.has(t))) return 'required';
-  return 'recommended'; // AAA or best practice
+  if (tags.some((t) => tagWithinTarget(t, target))) return 'required';
+  return 'recommended'; // AAA, above the target, or best practice
 }
 
 export function makeFinding(ctx, f) {
@@ -200,7 +215,7 @@ export async function checkAxe(page, ctx) {
   const out = [];
   for (const v of violations) {
     for (const n of v.nodes.slice(0, 10)) {
-      out.push(makeFinding(ctx, { source: 'axe', rule: v.id, wcag: wcagFromTags(v.tags), severity: severityFromAxe(v), impact: v.impact, target: n.target.join(' '), message: v.help }));
+      out.push(makeFinding(ctx, { source: 'axe', rule: v.id, wcag: wcagFromTags(v.tags), severity: severityFromAxe(v, { target: ctx.target }), impact: v.impact, target: n.target.join(' '), message: v.help }));
     }
   }
   for (const v of incomplete) {
