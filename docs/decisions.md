@@ -10,7 +10,7 @@ Why the kit is built the way it is, and the decisions taken with their dates. Ea
 | How each config field gets filled | `references/config.md` |
 | Tracks, setup questions, overrides | `references/triage.md` |
 | Severity | `scripts/findings.mjs` (`severityFor`); explained in `references/findings.md` |
-| Findings format, sources, evidence values, the 41% line | `references/findings.md` |
+| Findings format, sources, evidence values, the GDS 2017 figures | `references/findings.md` |
 | Gate rules, flags, exit codes | `scripts/gate/README.md`; why in `references/failure-baseline-gate.md` |
 | Linters per stack | `references/stacks.md` |
 | Law | `references/law/`; EN 301 549 status only in `references/en-301-549.md` |

@@ -19,7 +19,7 @@ Run by `scripts/walk` at every `scan`, after the page settles (network idle plus
 | Check | What it looks at | WCAG |
 |---|---|---|
 | axe | rules, nodes, impact (includes `document-title`, 2.4.2) | many |
-| Rendered HTML | html-validate on the page as rendered (Accessibility and Document rules) | various |
+| Rendered HTML | html-validate on the page as rendered (the `html-validate:a11y` preset, plus `heading-level` as a warning) | various |
 | Structure | one visible `h1`, no skipped heading levels, a `main` landmark, a skip link when there is navigation | 1.3.1, 2.4.1, 2.4.6 |
 | Labels | fields with no accessible name, placeholder-only names, labels pointing nowhere | 1.3.1, 3.3.2, 4.1.2 |
 | Dialog (`"dialog": true`) | focus inside, Esc closes, focus returns (runs first at that scan) | 2.1.2, 2.4.3 |

@@ -22,14 +22,14 @@ Everything below is as of 2026-11; tools are pre-1.0 and change fast.
 
 ## Guidepup facts (v0.40.0, 2026-11)
 
-- Drives the real reader (VoiceOver through AppleScript). VoiceOver start takes about 25 s, up to 70 s, per test. Its own example config uses 5 retries, one worker, headed browsers.
+- Drives the real reader (NVDA on Windows, Orca on Linux, VoiceOver on macOS). Its Playwright README examples use a 5-minute test timeout and 2 retries. VoiceOver start-up time and flakiness figures: to verify on your own runner (not confirmed in Guidepup's docs).
 - The spoken log is text queued for speech; it does not prove a person heard it. Assert with `toContain`, not equality.
-- CI needs a hosted macOS runner, pinned OS and tool versions; a `-latest` label can change macOS under you. macOS minutes cost about 10× Linux on GitHub.
-- Never disable SIP on a developer laptop.
+- CI needs a hosted macOS runner, pinned OS and tool versions; a `-latest` label can change macOS under you. On GitHub-hosted runners the macOS rate ($0.062/min) is about 10× the Linux 2-core rate ($0.006/min), per the page below on 2026-11-25.
+- Guidepup's setup guide says disabling System Integrity Protection has "serious security implications"; the kit recommends not doing it on a developer laptop.
 
 ## Which reader first
 
-WebAIM survey #11 (July–August 2026, 1 780 responses, self-selected screen-reader users): primary desktop reader JAWS 55.0%, NVDA 32.9%, VoiceOver 6.5%, Orca 1.4%. In Europe JAWS and NVDA are about equal (42.8% vs 42.3%). On mobile VoiceOver is 72.2%. This says nothing about one product's audience.
+WebAIM survey #11 (July–August 2026, 1 780 responses, self-selected screen-reader users): primary desktop reader JAWS 55.0%, NVDA 32.9%, VoiceOver 6.5%, Orca 1.4%. In Europe JAWS and NVDA are about equal (42.8% vs 42.3%). Of respondents who commonly use a mobile reader, 72.2% use VoiceOver. This says nothing about one product's audience.
 
 ## Stays manual
 
@@ -44,6 +44,6 @@ iOS VoiceOver on Mobile Safari · macOS/iOS Voice Control (axe covers only the n
 
 A team may drop the real-reader job to save cost and run a manual NVDA pass before each release instead. The risk is that regressions surface only then.
 
-Sources: [Guidepup](https://github.com/guidepup/guidepup) · [Playwright aria snapshots](https://playwright.dev/docs/aria-snapshots) · [WebAIM survey #11](https://webaim.org/projects/screenreadersurvey11/) · [W3C AT Driver](https://github.com/w3c/at-driver) · [GitHub Actions minute multipliers](https://docs.github.com/en/billing/reference/actions-minute-multipliers)
+Sources: [Guidepup](https://github.com/guidepup/guidepup) · [Playwright aria snapshots](https://playwright.dev/docs/aria-snapshots) · [WebAIM survey #11](https://webaim.org/projects/screenreadersurvey11/) · [W3C AT Driver](https://github.com/w3c/at-driver) · [GitHub Actions runner pricing](https://docs.github.com/en/billing/reference/actions-minute-multipliers) · [Guidepup setup](https://github.com/guidepup/setup) · [Guidepup Playwright](https://github.com/guidepup/guidepup-playwright)
 
 Last checked: 2026-11-25

@@ -16,7 +16,7 @@ This is guidance, not legal advice; check with a lawyer for your case.
 
 - **EUR-Lex sometimes blocks scripted fetches.** The `/legal-content/EN/TXT/HTML/?uri=CELEX:…` page worked on 2026-11-25; if it is blocked, read it in a real browser.
 - **ELI and CELEX links are stable.** CELEX numbers: year + type letter (L = directive) + number, e.g. `32019L0882` is Directive 2019/882. URL pattern: `https://eur-lex.europa.eu/legal-content/EN/TXT/?uri=CELEX:32019L0882`. ELI pattern: `https://eur-lex.europa.eu/eli/dec_impl/2021/1339/oj`.
-- **The ETSI PDF of EN 301 549 was not readable** in earlier work. An identical national adoption was used instead (Accessibility Standards Canada, CAN/ASC EN 301 549:2024, reproduced verbatim at a11y.canada.ca). Say so when citing.
+- **The ETSI PDFs of EN 301 549 v3.2.1 and v4.1.1 were downloadable and readable with `pdftotext` on 2026-11-25** (clause numbers in the kit were checked there). If a PDF is ever unreadable, say which copy you used instead.
 - Status pages of public bodies (ETSI, the European Commission's AccessibleEU, national disability authorities) are good for dates; trackers are secondary.
 - National law: compare the consolidated text with the Official Journal text for rectifications (a cross-reference can be off by one letter).
 
@@ -30,7 +30,7 @@ This is guidance, not legal advice; check with a lawyer for your case.
 | Employers | [Directive 2000/78/EC](https://eur-lex.europa.eu/legal-content/EN/TXT/HTML/?uri=CELEX:32000L0078) | 2026-11-25 |
 | EN 301 549 v3.2.1 citation | [Implementing Decision (EU) 2021/1339](https://eur-lex.europa.eu/eli/dec_impl/2021/1339/oj) | 2026-11-25 |
 | EN 301 549 v4.1.1 | [ETSI PDF](https://www.etsi.org/deliver/etsi_en/301500_301599/301549/04.01.01_60/en_301549v040101p.pdf) | 2026-11-25 |
-| v4.1.1 status | [AccessibleEU, 7 Sep 2026](https://accessible-eu-centre.ec.europa.eu/content-corner/news/european-accessibility-standard-en-301-549-has-been-updated-2026-09-07_en); ETSI press release 17 Nov 2026; NDA Ireland | 2026-11-24 |
+| v4.1.1 status | [AccessibleEU, 7 Sep 2026](https://accessible-eu-centre.ec.europa.eu/content-corner/news/european-accessibility-standard-en-301-549-has-been-updated-2026-09-07_en); (ETSI press release 17 Nov 2026 and NDA Ireland were not re-read on 2026-11-25: to verify) | 2026-11-25 |
 | Portugal | DL 82/2022 and DL 433/82 on [dgsl.pt](https://www.dgsl.pt); Diário da República; pgdlisboa.pt; Portaria 220/2023 on anacom.pt; [IDiPD form](https://idipd.mtsss.gov.pt/formulario-de-queixa-e-reclamacao-sobre-acessibilidade-a-produtos-e-servicos) | 2026-11-24 |
 
 To re-check in January 2027: whether EUR-Lex or the Commission's list of harmonised standards now cites EN 301 549 v4.1.1 "in support of Directive (EU) 2019/882".

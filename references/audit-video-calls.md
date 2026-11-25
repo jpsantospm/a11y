@@ -30,7 +30,7 @@ Where focus lands after each screen swap, and ring visibility on a dark backgrou
 | Admission, participant away/back, phase change, end are silent | 4.1.3 |
 | Warning toasts vanish after about 5 s | 2.2.1 |
 | No "who is speaking" or remote-muted indicator | EN 301 549 6.5.5 |
-| Remote audio autoplays with no volume or mute | 1.4.2 |
+| Remote audio autoplays with no volume or mute | 1.4.2 (applies to audio that plays automatically for more than 3 seconds) |
 | Focus drops on every screen swap | 2.4.3 |
 | Blocked devices shown in one call type, silent in another | 3.3.1, 4.1.3 |
 | Transcription helps only one side | usability; see [rtt-vs-captions.md](rtt-vs-captions.md) |
@@ -41,7 +41,7 @@ Good patterns: countdown as `role=timer aria-live=off`; outcome as `role=status`
 
 ## EN 301 549 clause 6 (confirm in a live call)
 
-6.2 real-time text · 6.5.2–6.5.4 video at least 320×240, 20 fps, audio/video sync within ±100 ms · 6.1.1 wideband audio 100–7 000 Hz.
+6.2 real-time text · 6.5.2–6.5.4 video: at least QVGA (320×240), at least 20 fps, voice within 100 ms before or after the video · 6.1.2 voice capture and presentation at least 250–7 000 Hz (6.1.1 asks the documentation to name the specification, covering 100–7 000 Hz).
 
 ## Needs a human
 

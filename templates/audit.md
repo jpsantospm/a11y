@@ -10,7 +10,7 @@ Findings table adapted from jakubkrehel/skills better-accessibility reporting.md
 ## TL;DR
 
 - **Compliant?** {{Not compliant / Partially compliant / Not claimed. One sentence on why, against WCAG {{target.wcag}} {{target.level}}. A source-only audit (no walk yet): "Not claimed: only the source was read."}}
-- **What non-compliance can entail:** {{Full: fines and a published decision, complaints to the regulator, lost customers, in the markets named. Middle: contracts and tenders may require EN 301 549. Light: an employer must adapt work for a disabled employee, so this tool must be fixable.}}
+- **What non-compliance can entail:** {{Full: fines and a published decision, complaints to the regulator, lost customers, in the markets named. Middle: contracts and tenders may require EN 301 549. Light: employers must take appropriate measures for a disabled employee where needed in a particular case, unless it is a disproportionate burden (Directive 2000/78/EC Art. 5); the kit recommends keeping this tool fixable.}}
 - **What first:** {{the 1 to 3 fixes or steps that matter most, in plain words}}.
 - Counts: required {{n}} · recommended {{n}} · optional {{n}} · needs-human {{n}}. Walked {{n of n}} flows.
 
@@ -61,7 +61,7 @@ Group by severity, one row per root cause, listing every place it appears. `Wher
 - [ ] Who handles complaints, and the regulator's route if we fail: {{named}}
 - [ ] Legal files last checked: {{date}} (warn if older than 6 months)
 
-**Middle** (replaces the list above): Check contracts and tenders: EN 301 549 is often required in them. {{Result.}} Does any contract or tender ask for an accessibility statement? {{answer; if yes, a draft statement is written}}
+**Middle** (replaces the list above): Check contracts and tenders: a contract or tender may require EN 301 549 (read its text). {{Result.}} Does any contract or tender ask for an accessibility statement? {{answer; if yes, a draft statement is written}}
 
 ## 5. What we did not check
 

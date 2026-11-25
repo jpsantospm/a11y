@@ -19,7 +19,7 @@ Directive (EU) 2019/882:
 
 ## Standard clauses (EN 301 549)
 
-Clauses 12.2, 12.3, 3.2.6 and 4.2.11 are v4.1.1 clauses: **required once v4.1.1 is cited; recommended now** (status: [en-301-549.md](en-301-549.md)).
+Clauses 12.2, 12.3 and 4.2.11 are EN 301 549 v4.1.1 clauses, and 3.2.6 is a WCAG 2.2 criterion (Level A). Meeting v4.1.1 gives a presumption of conformity only once it is cited in the Official Journal (EAA Art. 15); until then the kit recommends them (status: [en-301-549.md](en-301-549.md)).
 
 | Item | Clause |
 |---|---|
@@ -37,7 +37,7 @@ The template marks each section **[required]** or **[good practice]**, so good p
 | Conformance status (partially conformant, against which standard, last reviewed) | Scope, per-criterion status, dated known-issues list |
 | Contact and feedback route | Features list, privacy sentence, "where this is documented" |
 | Enforcement procedure (where to complain if we don't reply) | How we keep it compliant (the law asks for the procedure; how it is described here is up to the provider) |
-| | 12.2, 12.3, 3.2.6, 4.2.11 (required once v4.1.1 is cited; recommended now) |
+| | 12.2, 12.3, 3.2.6, 4.2.11 (the kit recommends them now) |
 
 The enforcement-procedure section follows the public-sector statement model; for a private service it is the kit's recommendation, and the country file says who to name.
 
@@ -52,7 +52,7 @@ The enforcement-procedure section follows the public-sector statement model; for
 7. Complaints paragraph: contact the company first, then the supervising authority.
 8. A "Help and accessibility" entry in one consistent place on every page, plus a footer link on sign-in pages. It leads to the contact channel and the statement.
 9. Features section: only what works today.
-10. Build it even if a microenterprise exemption might apply: it is cheap and 3.2.6 asks for consistent help. Only the legal-basis sentence depends on the legal answer.
+10. Build it even if a microenterprise exemption might apply: it is cheap, and WCAG 3.2.6 (Consistent Help) asks for help in a consistent place. Only the legal-basis sentence depends on the legal answer.
 
 ## Questions for the owner (not for the accessibility expert)
 

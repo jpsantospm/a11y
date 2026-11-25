@@ -9,7 +9,7 @@ Built into Windows. Use it with **Edge**. Official: [Complete guide to Narrator]
 - Windows logo key+Control+Enter toggles Narrator. ([Appendix B](https://support.microsoft.com/en-us/accessibility/windows/narrator/appendix-b-narrator-keyboard-commands-and-touch-gestures)).
 - Or Settings → Accessibility → Narrator.
 - The **Narrator key** is **Caps Lock or Insert** by default (Microsoft's guide). Below, Narrator = either.
-- Narrator key+Shift+S turns speech off and on, so you can mute it while keeping the caption (guide).
+- Muting speech while keeping the caption: *to verify* in the [Narrator guide](https://support.microsoft.com/en-us/windows/complete-guide-to-narrator-e4397a0d-ef4f-b386-d8ae-c172f109bdb1) (the Appendix B page read on 2026-11-25 does not list a key for it).
 
 ## Commands for a web check (scan mode)
 
