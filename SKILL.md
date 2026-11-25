@@ -1,8 +1,41 @@
 ---
 name: a11y
-description: Web accessibility for a whole project, from setup to release. Not ready yet (v0.1 in progress).
+description: Project-level web accessibility, from setup to release. Use to set up accessibility for a project, audit it, walk its flows in a browser, add an a11y CI gate, write or update an accessibility statement, work out WCAG/EAA/EN 301 549 obligations, or check a UI change or PR for accessibility. Not for fixing one element.
 ---
 
 # a11y
 
-Not ready yet. The modes are being written; see `README.md`.
+A kit that gets a web project accessible and keeps it so: triage, audit, browser walk, CI gate, per-change check, release pass. Decisions it rests on: `docs/decisions.md`. Paths below are relative to this folder (`<skill>`); project files live at the project root.
+
+## Plain `a11y`
+
+1. No `a11y.config.json` → say so in one line and propose `setup`.
+2. Otherwise read the config and `ACCESSIBILITY.md` (and the latest audit and plan in `docs.dir`). Run `node <skill>/scripts/static/validate-config.mjs`.
+3. Say where the project stands in at most 6 lines: track, target, flows walked vs planned, gate on or off, last review date.
+4. Warn when `triage.decidedOn` is over 12 months old (`references/triage.md`), or when a `Last checked` date in a law file for one of the project's `markets` is over 6 months old (`references/law/`).
+5. Propose the one next step (a mode below) and wait.
+
+## Modes
+
+Load the mode file only when it runs. `a11y <mode>` runs it directly. A mode the track does not offer (`references/triage.md`) is declined in one line.
+
+| Mode | When | File |
+|---|---|---|
+| `setup` | Once per project: triage, stack, config, lint | `modes/setup.md` |
+| `audit` | After setup: static audit, walk plan, summary | `modes/audit.md` |
+| `walk <chunk>` | Walk chosen flows in a real browser | `modes/walk.md` |
+| `gate` | CI job, known-failures baseline, definition of done | `modes/gate.md` |
+| `check` | One UI card or PR | `modes/check.md` |
+| `release` | Manual assistive-tech pass and statement date | `modes/release.md` |
+
+## Always
+
+- **Show before writing.** Before writing committed files, list them (path, one line, committed or git-ignored) and wait for OK; the person may drop items.
+- **Say only what ran.** Name the checks, flows, states and widths you ran, and what you did not reach. "axe clean" and "Lighthouse 100" are not conformance; automated checks cover only part of the problem (`references/findings.md`).
+- **Criteria, not conventions.** A finding is `required` only if it cites a WCAG criterion at the target or the task it blocks. Format: `references/findings.md`.
+- **Verify, then fix.** Confirm a violation is real (locate the node, read the accessibility tree, try the keyboard) before changing code; re-run the same check afterwards.
+- **Remove ARIA before adding it.** Prefer the native element.
+- **Project words.** Write outputs in the languages in `project.languages` and with the vocabulary of `glossaryFile` (else the UI's screen names). Templates are English; translate when filling.
+- **Few questions, short outputs.** One question at a time, a short summary on top, a "read more" link to the file for detail.
+- **Read `ACCESSIBILITY.md` first** when it exists and the work touches UI. After an audit, walk or fix, update it; a change that closes or opens a gap also updates the statement.
+- **Keep raw output out of git.** `docs.rawOutput` goes in `.gitignore`.

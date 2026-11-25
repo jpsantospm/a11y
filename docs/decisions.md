@@ -128,6 +128,7 @@ Every check (walk, lint, gate) produces findings in one shape:
 - The gate fails on a **new** finding (not in the file) with severity `required` or `recommended`, and on a **stale** entry (in the file but not found any more: remove it, so the list only shrinks). `optional` and `needs-human` never fail the gate.
 - Legacy projects seed the file from the first audit; new projects start empty.
 - If a tool produces no valid report, the gate fails: it never passes silently. Tool versions are pinned.
+- Aria snapshots live at `<dir of gate.knownFailures>/aria/<flow>.aria.yml`, and `--seed` also writes `static` (lint) entries.
 - No screen-reader CI, no paid tools.
 
 ## How the kit behaves
