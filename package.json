@@ -1,0 +1,15 @@
+{
+  "name": "a11y",
+  "version": "0.1.0",
+  "private": true,
+  "description": "Agent skill for project-level web accessibility",
+  "license": "MIT",
+  "type": "module",
+  "engines": {
+    "node": ">=20"
+  },
+  "scripts": {
+    "test": "node --test"
+  },
+  "devDependencies": {}
+}
