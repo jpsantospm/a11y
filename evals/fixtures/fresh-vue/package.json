@@ -1,0 +1,7 @@
+{
+  "name": "booking-widget",
+  "private": true,
+  "scripts": { "dev": "vite", "serve": "vite preview" },
+  "dependencies": { "vue": "^3.5.0", "vue-router": "^4.4.0" },
+  "devDependencies": { "cypress": "^13.15.0", "vite": "^5.4.0", "eslint": "^9.0.0", "eslint-plugin-vuejs-accessibility": "^2.4.0" }
+}

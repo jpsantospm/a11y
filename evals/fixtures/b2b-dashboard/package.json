@@ -1,0 +1,7 @@
+{
+  "name": "fleet-analytics",
+  "private": true,
+  "scripts": { "dev": "vite" },
+  "dependencies": { "react": "^18.3.0", "react-dom": "^18.3.0" },
+  "devDependencies": { "vite": "^5.4.0", "eslint": "^9.0.0" }
+}
