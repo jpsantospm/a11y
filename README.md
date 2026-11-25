@@ -2,7 +2,7 @@
 
 An agent skill that helps a team make a web project accessible and keep it that way: from the first setup questions to the CI gate and the manual screen-reader pass before a release.
 
-> Status: v0.1 in progress. Not ready to install yet.
+> Status: v0.1: usable, not yet tested on a real project.
 
 Running the tests: `npm install && npm test`
 
