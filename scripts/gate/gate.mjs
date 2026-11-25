@@ -5,16 +5,34 @@ import { dirname, join, resolve } from 'node:path';
 import { parseArgs } from 'node:util';
 import { pathToFileURL } from 'node:url';
 import { compare, seed } from './ratchet.mjs';
-import { SEVERITY, SOURCE, makeFinding } from '../findings.mjs';
+import { SOURCE } from '../findings.mjs';
+import { lintReportProblem, readLintReport } from './lint-readers.mjs';
 
 // Heuristic checks (focus visibility, contrast estimates, order, reflow...) are too noisy for a gate.
-export const GATE_SOURCES = [SOURCE.AXE, SOURCE.DIALOG, SOURCE.LINT, SOURCE.ARIA_SNAPSHOT];
+export const GATE_SOURCES = [SOURCE.AXE, SOURCE.DIALOG, SOURCE.RENDERED_HTML, SOURCE.LINT];
+// What the gate asks the walk to run (runChecks `only`).
+export const GATE_CHECKS = ['dialog', 'axe', 'rendered-html'];
+
+/** Count by rule, most frequent first: what a person reads before seeding for real. */
+export function seedSummary(entries) {
+  const counts = new Map();
+  for (const e of entries) counts.set(e.rule, (counts.get(e.rule) ?? 0) + 1);
+  const rows = [...counts].sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0])).map(([rule, n]) => `  ${String(n).padStart(4)}  ${rule}`);
+  return `Seed summary: ${entries.length} required finding(s) in ${counts.size} rule(s)\n${rows.join('\n')}${rows.length ? '\n' : ''}`;
+}
+
+/** Exit-2 reason when the config says the project lints but no report was given. */
+export function lintMissing(config, lintPaths) {
+  const tool = config.stack?.lint?.tool;
+  return tool && tool !== 'none' && !lintPaths.length ? `the config says the project lints with ${tool} but no --lint <report> was given (run \`${config.stack.lint.command ?? tool}\` to produce one)` : null;
+}
 
 const line = (f) => `  - ${f.rule} at ${f.flow} / ${f.checkpoint}: ${f.target}`;
 
 /**
  * Pure core. walk() -> [{ flow, findings, checkpoints }] (omit for a lint-only gate); lint() -> findings[] (omit when lint
- * was not asked for). Returns { code, output, findings }: 0 pass, 1 new/stale failures, 2 a tool produced no valid result.
+ * was not asked for). Returns { code, output, findings }: 0 pass, 1 a new `required` finding or a stale entry, 2 a tool
+ * produced no valid result (a flow failed, a report is missing or invalid).
  */
 export async function runGate({ walk, lint, knownFailures = [], seed: seedOpts }) {
   let flows = [], lintFindings = [];
@@ -23,6 +41,10 @@ export async function runGate({ walk, lint, knownFailures = [], seed: seedOpts }
     if (walk) {
       flows = await walk();
       if (!Array.isArray(flows) || !flows.length) throw new Error('the walk returned no flows');
+      const failed = flows.filter((r) => r.errors?.length);
+      if (failed.length) {
+        return { code: 2, findings: flows.flatMap((r) => r.findings ?? []).filter((f) => GATE_SOURCES.includes(f.source)), output: `Gate could not finish: ${failed.length} flow(s) failed. The other flows still ran.\n${failed.flatMap((r) => r.errors.map((e) => `  - ${r.flow}: ${e}`)).join('\n')}\nNo valid result, so the gate fails. It never passes silently.\n` };
+      }
       for (const r of flows) {
         if (!Array.isArray(r.findings)) throw new Error(`the walk of "${r.flow}" returned no findings list`);
         if (!r.checkpoints?.length) throw new Error(`the walk of "${r.flow}" reached no scan checkpoint`);
@@ -43,51 +65,39 @@ export async function runGate({ walk, lint, knownFailures = [], seed: seedOpts }
     const entries = seed(findings, seedOpts);
     mkdirSync(dirname(resolve(seedOpts.file)), { recursive: true });
     writeFileSync(seedOpts.file, JSON.stringify(entries, null, 2) + '\n');
-    return { code: 0, findings, output: `Seeded ${entries.length} known failure(s) into ${seedOpts.file}. Give each a reason and a ticket.\n` };
+    return { code: 0, findings, output: `${seedSummary(entries)}Seeded ${entries.length} known failure(s) into ${seedOpts.file}. Give each a reason and a ticket.\n` };
   }
   // A partial run can only judge the entries of the flows it walked (and static, when lint ran).
   const scope = new Set(flows.map((r) => r.flow));
   if (lint) scope.add('static');
   const { newFailures, stale, accepted, ignored } = compare(findings, knownFailures.filter((e) => scope.has(e.flow)));
   const out = [];
-  if (newFailures.length) out.push(`New failures (${newFailures.length}): fix them, or add to known-failures with a reason and ticket.`, ...newFailures.map(line));
+  if (newFailures.length) out.push(`New required failures (${newFailures.length}): fix them, or add to known-failures with a reason and ticket.`, ...newFailures.map(line));
   if (stale.length) out.push(`Stale entries (${stale.length}): no longer found. Remove them from known-failures.`, ...stale.map(line));
   const bad = newFailures.length + stale.length;
-  out.push(`${bad ? 'FAIL' : 'PASS'}: ${newFailures.length} new, ${stale.length} stale, ${accepted.length} known, ${ignored.length} not gated (optional / needs-human).`);
+  out.push(`${bad ? 'FAIL' : 'PASS'}: ${newFailures.length} new, ${stale.length} stale, ${accepted.length} known, ${ignored.length} not gated (recommended / optional / needs-human).`);
   if (!walk) out.push('Lint only: the browser walk was not run.');
   out.push('Automated checks cover only part of the problem; this gate is not proof of accessibility.');
   return { code: bad ? 1 : 0, findings, output: out.join('\n') + '\n' };
 }
 
-/** The aria snapshot comparison for the end state of a flow, if `<snapshotsDir>/<flow>.aria.yml` exists. */
-async function ariaSnapshotFindings(page, { flow, width }, snapshotsDir) {
-  const file = join(snapshotsDir, `${flow.id}.aria.yml`);
-  if (!existsSync(file)) return [];
-  const { expect } = await import('@playwright/test');
-  try { await expect(page.locator('body')).toMatchAriaSnapshot(readFileSync(file, 'utf8')); return []; }
-  catch (e) {
-    return [makeFinding({ flow: flow.id, checkpoint: 'end of flow', width, evidence: 'browser' }, { source: SOURCE.ARIA_SNAPSHOT, rule: 'aria-snapshot', wcag: ['1.3.1'], severity: SEVERITY.REQUIRED, target: file, message: String(e.message).split('\n')[0] })];
-  }
-}
-
-/** Real walk through the shared walkFlows; the aria snapshot is compared at the widest width. */
-export async function browserWalk(config, flows, { snapshotsDir, evidence }) {
+/** Real walk through the shared walkFlows: only axe, the dialog check and rendered-html run. */
+export async function browserWalk(config, flows, { evidence }) {
   const { walkFlows } = await import('../walk/run.mjs'); // loaded only when walking: a lint-only gate needs none of the kit's dependencies
-  return walkFlows(config, flows, {
-    evidence,
-    afterWalk: (page, { flow, width, isLast }) => (isLast ? ariaSnapshotFindings(page, { flow, width }, snapshotsDir) : []),
-  });
+  return walkFlows(config, flows, { evidence, only: GATE_CHECKS });
 }
 
 export async function main(argv = process.argv.slice(2)) {
   const { values } = parseArgs({ args: argv, options: {
-    config: { type: 'string', default: 'a11y.config.json' }, flows: { type: 'string', default: 'main' }, lint: { type: 'string' },
-    'lint-only': { type: 'boolean', default: false }, 'no-walk': { type: 'boolean', default: false },
+    config: { type: 'string', default: 'a11y.config.json' }, flows: { type: 'string', default: 'main' }, lint: { type: 'string', multiple: true, default: [] },
+    'lint-only': { type: 'boolean', default: false },
     evidence: { type: 'string', default: 'browser' }, seed: { type: 'boolean', default: false }, force: { type: 'boolean', default: false },
   } });
-  const lintOnly = values['lint-only'] || values['no-walk'];
-  if (lintOnly && !values.lint) { console.error('Gate could not run: --lint-only needs --lint <eslint-report.json>'); return 2; }
+  const lintOnly = values['lint-only'];
   const config = JSON.parse(readFileSync(values.config, 'utf8'));
+  if (lintOnly && !values.lint.length) { console.error('Gate could not run: --lint-only needs --lint <report>'); return 2; }
+  const missing = lintMissing(config, values.lint);
+  if (missing) { console.error(`Gate could not run: ${missing}`); return 2; }
   let flows = [];
   if (!lintOnly) {
     const sel = values.flows;
@@ -96,24 +106,28 @@ export async function main(argv = process.argv.slice(2)) {
   }
   const kfPath = config.gate?.knownFailures ?? 'docs/accessibility/known-failures.json';
   const knownFailures = existsSync(kfPath) ? JSON.parse(readFileSync(kfPath, 'utf8')) : [];
-  const { lintToFindings, lintReportProblem } = await import('../static/lint-to-findings.mjs');
+  let walked = [];
   const res = await runGate({
-    walk: lintOnly ? undefined : () => browserWalk(config, flows, { snapshotsDir: join(dirname(kfPath), 'aria'), evidence: values.evidence }),
-    lint: values.lint ? () => {
-      const report = JSON.parse(readFileSync(values.lint, 'utf8'));
+    walk: lintOnly ? undefined : async () => (walked = await browserWalk(config, flows, { evidence: values.evidence })),
+    lint: values.lint.length ? () => values.lint.flatMap((path) => {
+      const report = JSON.parse(readFileSync(path, 'utf8'));
       const problem = lintReportProblem(report);
-      if (problem) throw new Error(problem);
-      return lintToFindings(report, { target: config.target });
-    } : undefined,
+      if (problem) throw new Error(`${path}: ${problem}`);
+      return readLintReport(report);
+    }) : undefined,
     knownFailures,
     seed: values.seed ? { file: kfPath, force: values.force, reason: 'Seeded from the first audit', ticket: '', today: new Date().toISOString().slice(0, 10) } : undefined,
   });
   process.stdout.write(res.output);
-  // Leave something for the CI artifact: the findings and the verdict.
+  // Leave something for the CI artifact: the findings, the verdict and the rendered HTML.
   const dir = join(resolve(config.docs?.rawOutput ?? '.a11y/'), new Date().toISOString().slice(0, 10), 'gate');
   mkdirSync(dir, { recursive: true });
   writeFileSync(join(dir, 'findings.json'), JSON.stringify(res.findings, null, 2) + '\n');
   writeFileSync(join(dir, 'result.txt'), `exit code ${res.code}\n${res.output}`);
+  if (walked.some((r) => r.html?.length)) {
+    const { writeRenderedHtml } = await import('../walk/run.mjs');
+    for (const r of walked) writeRenderedHtml(join(dir, 'html', r.flow), r.html);
+  }
   return res.code;
 }
 

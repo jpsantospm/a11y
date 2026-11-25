@@ -8,7 +8,7 @@ import { runChecks, planChecks } from './checks.mjs';
 import { SEVERITIES, DEFAULT_TARGET } from '../findings.mjs';
 import { runStep, describeStep } from './steps.mjs';
 
-export const DEFAULT_WIDTHS = [320, 390, 1280];
+export const DEFAULT_WIDTHS = [320, 1280];
 export const viewportFor = (width) => ({ width, height: width <= 390 ? 800 : 900 });
 
 const NEVER_CHECKED = [
@@ -20,24 +20,38 @@ const NEVER_CHECKED = [
   'Anything behind a step this walk did not reach',
 ];
 
-/** Walk one flow at one width. Returns { findings, checkpoints, ran, skipped }. */
-export async function walkFlow(page, flow, { baseUrl = '', width, target, evidence = 'browser', env = process.env, plan, log = () => {} } = {}) {
+const slug = (x) => String(x).toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '') || 'scan';
+const runsAt = (item, width) => !item.widths || item.widths.includes(width);
+
+/**
+ * Walk one flow at one width. Steps whose `widths` exclude this width are skipped. `only` limits the checks (see
+ * runChecks). Returns { findings, checkpoints, ran, skipped, html: [{ name, content }] }. A failing step throws an
+ * error that carries what was found so far in `partial`.
+ */
+export async function walkFlow(page, flow, { baseUrl = '', width, target, evidence = 'browser', env = process.env, plan, only, scan = true, log = () => {} } = {}) {
   if (width) await page.setViewportSize(viewportFor(width));
   const w = page.viewportSize().width;
   const state = {};
-  const findings = [], checkpoints = [], ran = new Set(), skipped = new Set();
-  for (const step of flow.steps) {
-    log(`  ${describeStep(step).text}`);
-    const scan = await runStep(page, step, { baseUrl, env, state });
-    if (!scan) continue;
-    const ctx = { flow: flow.id, checkpoint: scan.scan, width: w, evidence, target };
-    const r = await runChecks(page, ctx, { dialog: !!scan.dialog, opener: state.lastClick, plan });
-    findings.push(...r.findings);
-    checkpoints.push(scan.scan);
-    r.ran.forEach((x) => ran.add(x));
-    r.skipped.forEach((x) => skipped.add(x));
+  const findings = [], checkpoints = [], html = [], ran = new Set(), skipped = new Set();
+  try {
+    for (const step of flow.steps) {
+      if (!runsAt(step, w)) continue;
+      log(`  ${describeStep(step).text}`);
+      const hit = await runStep(page, step, { baseUrl, env, state });
+      if (!hit || !scan) continue;
+      const ctx = { flow: flow.id, checkpoint: hit.scan, width: w, evidence, target };
+      const r = await runChecks(page, ctx, { dialog: !!hit.dialog, opener: state.lastClick, plan, only });
+      findings.push(...r.findings);
+      checkpoints.push(hit.scan);
+      if (r.html !== undefined) html.push({ name: `${slug(hit.scan)}-${w}.html`, content: r.html });
+      r.ran.forEach((x) => ran.add(x));
+      r.skipped.forEach((x) => skipped.add(x));
+    }
+  } catch (e) {
+    e.partial = { findings, checkpoints, ran: [...ran], skipped: [...skipped], html };
+    throw e;
   }
-  return { findings, checkpoints, ran: [...ran], skipped: [...skipped] };
+  return { findings, checkpoints, ran: [...ran], skipped: [...skipped], html };
 }
 
 /** One finding per id; the first seen wins (widths run narrowest first). */
@@ -51,7 +65,7 @@ export function countBySeverity(findings) {
   return Object.fromEntries(SEVERITIES.map((s) => [s, findings.filter((f) => f.severity === s).length]));
 }
 
-export function summarize(findings, { flow, date, widths, checkpoints = [], skipped = [], evidence = 'browser' }) {
+export function summarize(findings, { flow, date, widths, checkpoints = [], skipped = [], evidence = 'browser', errors = [] }) {
   const counts = countBySeverity(findings);
   const order = (f) => SEVERITIES.indexOf(f.severity);
   const top = [...findings].sort((a, b) => order(a) - order(b)).slice(0, 10);
@@ -60,6 +74,7 @@ export function summarize(findings, { flow, date, widths, checkpoints = [], skip
     '',
     `Widths: ${widths.join(', ')} px. Checkpoints: ${checkpoints.join('; ') || 'none'}. Evidence: ${evidence}${evidence === 'mock-data' ? ' (recheck on real data)' : ''}.`,
     '',
+    ...(errors.length ? ['## Errors', '', 'The flow did not finish. What was found before the error is kept below.', '', ...errors.map((e) => `- ${e}`), ''] : []),
     '## Counts',
     '',
     ...SEVERITIES.map((s) => `- ${s}: ${counts[s]}`),
@@ -79,48 +94,71 @@ export function summarize(findings, { flow, date, widths, checkpoints = [], skip
   return lines.join('\n');
 }
 
-/** Names of the environment variables a flow needs (auth and fill steps) that are not set. Names only, never values. */
+/** Names of the environment variables the flows' fill steps need (`valueEnv`) that are not set. Names only, never values. */
 export function missingEnv(flows, env = process.env) {
   const names = new Set();
   for (const f of flows) {
-    if (f.auth) [f.auth.userEnv, f.auth.passwordEnv].forEach((n) => n && names.add(n));
     for (const s of f.steps) if (s.valueEnv) names.add(s.valueEnv);
   }
   return [...names].filter((n) => env[n] === undefined).sort();
 }
 
 /**
- * Walk flows at every width, narrowest first, one fresh browser context per flow x width.
- * `afterWalk(page, { flow, width, isLast })` may return extra findings (the gate's aria snapshot).
- * Returns [{ flow, findings (one per id), checkpoints, skipped, widths }]. `skipped` = skipped at every width.
+ * Walk flows at every width, narrowest first, one fresh browser context per flow x width. A flow with `after` starts
+ * from the Playwright storageState of that setup flow, run once per width. `widths` on a flow or step limits where it runs.
+ * A flow that fails records its error and keeps its findings; the run goes on.
+ * Returns [{ flow, findings (one per id), checkpoints, skipped, widths, html, errors }]. `skipped` = skipped at every width.
  */
-export async function walkFlows(config, flows, { widths, baseUrl, evidence = 'browser', env = process.env, log = () => {}, afterWalk } = {}) {
-  widths = [...(widths ?? config.widths ?? DEFAULT_WIDTHS)].sort((a, b) => a - b);
+export async function walkFlows(config, flows, { widths, baseUrl, evidence = 'browser', env = process.env, log = () => {}, only } = {}) {
+  const defaults = [...(widths ?? config.widths ?? DEFAULT_WIDTHS)].sort((a, b) => a - b);
   baseUrl ??= config.stack?.app?.baseUrl ?? '';
-  const missing = missingEnv(flows, env);
+  const known = config.flows ?? flows;
+  const setups = new Map();
+  for (const f of flows) if (f.after && !known.some((k) => k.id === f.after)) throw new Error(`Flow "${f.id}" runs after "${f.after}", which is not in the config`);
+  const missing = missingEnv([...flows, ...flows.filter((f) => f.after).map((f) => known.find((k) => k.id === f.after))], env);
   if (missing.length) throw new Error(`Environment variables not set: ${missing.join(', ')}`);
   const target = config.target ?? DEFAULT_TARGET;
-  const plan = planChecks(widths);
   const { chromium } = await import('@playwright/test');
   const browser = await chromium.launch();
+  const storageFor = async (setupId, width) => {
+    const key = `${setupId}@${width}`;
+    if (!setups.has(key)) {
+      setups.set(key, (async () => {
+        const context = await browser.newContext({ viewport: viewportFor(width) });
+        try {
+          const page = await context.newPage();
+          await walkFlow(page, known.find((k) => k.id === setupId), { baseUrl, width, target, evidence, env, scan: false, log });
+          return await context.storageState();
+        } finally { await context.close(); }
+      })());
+    }
+    return setups.get(key);
+  };
   try {
     const results = [];
     for (const flow of flows) {
       log(`Flow ${flow.id}`);
-      const all = [], checkpoints = new Set();
+      const flowWidths = (flow.widths ?? defaults).slice().sort((a, b) => a - b);
+      const plan = planChecks(flowWidths);
+      const all = [], html = [], errors = [], checkpoints = new Set();
       let skippedEverywhere = null;
-      for (const width of widths) {
+      for (const width of flowWidths) {
         log(` ${width}px`);
-        const context = await browser.newContext({ viewport: viewportFor(width) });
-        const page = await context.newPage();
+        let context;
         try {
-          const r = await walkFlow(page, flow, { baseUrl, width, target, evidence, env, plan, log });
-          all.push(...r.findings); r.checkpoints.forEach((c) => checkpoints.add(c));
+          const storageState = flow.after ? await storageFor(flow.after, width) : undefined;
+          context = await browser.newContext({ viewport: viewportFor(width), ...(storageState ? { storageState } : {}) });
+          const page = await context.newPage();
+          const r = await walkFlow(page, flow, { baseUrl, width, target, evidence, env, plan, only, log });
+          all.push(...r.findings); html.push(...r.html); r.checkpoints.forEach((c) => checkpoints.add(c));
           skippedEverywhere = skippedEverywhere ? skippedEverywhere.filter((x) => r.skipped.includes(x)) : r.skipped;
-          if (afterWalk) all.push(...await afterWalk(page, { flow, width, isLast: width === widths[widths.length - 1] }) ?? []);
-        } finally { await context.close(); }
+        } catch (e) {
+          errors.push(`${width}px: ${String(e.message).split('\n')[0]}`);
+          if (e.partial) { all.push(...e.partial.findings); html.push(...e.partial.html); e.partial.checkpoints.forEach((c) => checkpoints.add(c)); }
+          log(`  failed: ${String(e.message).split('\n')[0]}`);
+        } finally { await context?.close(); }
       }
-      results.push({ flow: flow.id, findings: dedupe(all), checkpoints: [...checkpoints], skipped: skippedEverywhere ?? [], widths });
+      results.push({ flow: flow.id, findings: dedupe(all), checkpoints: [...checkpoints], skipped: skippedEverywhere ?? [], widths: flowWidths, html, errors });
     }
     return results;
   } finally { await browser.close(); }
@@ -143,11 +181,20 @@ export async function main(argv = process.argv.slice(2)) {
     const dir = join(raw, date, r.flow);
     mkdirSync(dir, { recursive: true });
     writeFileSync(join(dir, 'findings.json'), JSON.stringify(r.findings, null, 2) + '\n');
-    writeFileSync(join(dir, 'summary.md'), summarize(r.findings, { flow: r.flow, date, widths: r.widths, checkpoints: r.checkpoints, skipped: r.skipped, evidence: values.evidence }));
-    console.log(` wrote ${dir} (${r.findings.length} findings)`);
+    writeFileSync(join(dir, 'summary.md'), summarize(r.findings, { flow: r.flow, date, widths: r.widths, checkpoints: r.checkpoints, skipped: r.skipped, evidence: values.evidence, errors: r.errors }));
+    writeRenderedHtml(dir, r.html);
+    console.log(` wrote ${dir} (${r.findings.length} findings${r.errors.length ? `, ${r.errors.length} error(s)` : ''})`);
   }
+  return results.some((r) => r.errors.length) ? 1 : 0;
+}
+
+/** The rendered HTML of each scan, next to findings.json (html-validate findings point into it). */
+export function writeRenderedHtml(dir, html = []) {
+  if (!html.length) return;
+  mkdirSync(join(dir, 'html'), { recursive: true });
+  for (const h of html) writeFileSync(join(dir, 'html', h.name), h.content);
 }
 
 if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {
-  main().catch((e) => { console.error(e.message); process.exit(1); });
+  main().then((c) => process.exit(c), (e) => { console.error(e.message); process.exit(1); });
 }

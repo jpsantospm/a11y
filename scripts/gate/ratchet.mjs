@@ -1,12 +1,12 @@
-// Known-failures ratchet (docs/decisions.md § Gate). Pure functions, no I/O.
+// Known-failures ratchet. Only `required` findings gate; the file can only shrink. Pure functions, no I/O.
 import { SEVERITY } from '../findings.mjs';
 
-export const FAILING = [SEVERITY.REQUIRED, SEVERITY.RECOMMENDED];
+export const FAILING = [SEVERITY.REQUIRED];
 
 /**
  * @returns {{ newFailures: object[], stale: object[], accepted: object[], ignored: object[] }}
- * newFailures: required/recommended findings not in the file. stale: file entries with no matching
- * required/recommended finding. accepted: findings the file covers. ignored: optional/needs-human.
+ * newFailures: required findings not in the file. stale: file entries with no matching required finding.
+ * accepted: findings the file covers. ignored: recommended, optional and needs-human (never fail).
  */
 export function compare(findings, knownFailures) {
   const known = new Map(knownFailures.map((e) => [e.id, e]));
@@ -23,7 +23,7 @@ export function compare(findings, knownFailures) {
   return { newFailures, stale, accepted, ignored };
 }
 
-/** known-failures entries for the current required/recommended findings (legacy projects, after the first audit). */
+/** known-failures entries for the current required findings (legacy projects, after the first audit). */
 export function seed(findings, { reason, ticket = '', today }) {
   const out = new Map();
   for (const f of findings) {

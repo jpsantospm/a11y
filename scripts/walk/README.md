@@ -6,11 +6,19 @@ Walks the flows in `a11y.config.json` in a real browser and writes findings in t
 node scripts/walk/run.mjs --config a11y.config.json --flow sign-in[,other] [--widths 320,1280] [--evidence mock-data]
 ```
 
-Output: `<docs.rawOutput>/<YYYY-MM-DD>/<flow>/findings.json` and `summary.md` (counts by severity, top items, what was not checked). Widths run narrowest first; a finding seen at several widths is kept once (the narrowest). Values for `fill` come from `valueEnv` and are never printed.
+Output: `<docs.rawOutput>/<YYYY-MM-DD>/<flow>/findings.json`, `summary.md` (counts by severity, top items, errors, what was not checked) and `html/` (the rendered HTML of each scan, which the `rendered-html` findings point into). Widths default to `[320, 1280]` and run narrowest first; a finding seen at several widths is kept once (the narrowest). Values for `fill` come from `valueEnv` and are never printed; before walking, every `valueEnv` of the flows (and of their `after` setup flows) must be set (the names are listed if not).
+
+## Flows, widths, setup flows
+
+- `flows[].widths` and `steps[].widths` limit where a flow or a step runs.
+- `flows[].after` is the id of a setup flow (for example a sign-in). It runs once per width in its own browser context; its Playwright `storageState` (cookies, local storage) starts the flow's context. Scans in a setup flow are skipped.
+- A flow that fails (a locator that never matches, a page that does not load) records its error in `summary.md` and keeps the findings it already has; the run goes on with the next flow. `run.mjs` exits 1 if any flow failed; the gate exits 2.
 
 ## What runs at each `scan`
 
-axe (WCAG 2.0 to 2.2 A/AA tags), structure (headings, landmarks, skip link), tab walk (focus indicator, off-screen focus, keyboard trap), DOM order vs visual order, inputs with no accessible name, non-text contrast of controls (from rendered colours). Reflow runs at 320 px (else the narrowest width up to 400); zoom 200% and text spacing at the widest width, from 1280 px. Before walking, every environment variable named in a flow's `auth` or `valueEnv` must be set (the names are listed if not). Locators are strict: one that matches several elements fails; add `"nth": 0` to pick one on purpose. With `"dialog": true` the dialog check also runs: focus inside, Esc closes, focus returns to the opener (the check re-opens the dialog afterwards). Anything the check cannot decide is `needs-human`.
+Before each scan the walk waits for the network to go idle and for one animation frame. Then, in this order: the dialog check (only with `"dialog": true`: focus inside, Esc closes, focus returns to the opener; it re-opens the dialog afterwards), axe (WCAG 2.0 to 2.2 A/AA tags), `rendered-html` (html-validate on `page.content()`, Accessibility and Document rule groups only; error → `required`, warning → `recommended`), structure (headings, landmarks, skip link), tab walk (focus indicator, off-screen focus, keyboard trap), DOM order vs visual order, inputs with no accessible name, non-text contrast of controls (from rendered colours). Reflow runs at 320 px (else the narrowest width up to 400); zoom 200% and text spacing at the widest width, from 1280 px. Focus and scroll position are restored after each scan. Locators are strict: one that matches several elements fails; add `"nth": 0` to pick one on purpose.
+
+Severity has one path (`severityFor` in `scripts/findings.mjs`): `required` when a cited WCAG criterion is within the project's target, otherwise `recommended`. Best-practice checks cite no criterion, so they are `recommended`. Anything a check cannot decide is `needs-human`. `runChecks(page, ctx, { only })` takes a list of check names (`dialog`, `axe`, `rendered-html`, `structure`, `keyboard`, `labels`, `contrast`, `reflow`, `zoom`, `spacing`); the gate uses it to run three of them.
 
 ## In an existing Playwright suite
 
@@ -24,7 +32,7 @@ test('settings', async ({ page }) => {
 });
 ```
 
-Keep `flow` and `checkpoint` stable: finding ids are built from them. Pass `{ dialog: true, opener }` (a Locator) after opening a dialog.
+Keep `flow` and `checkpoint` stable: finding ids are built from them. Pass `{ dialog: true, opener }` (a Locator) after opening a dialog. With one viewport, reflow runs when it is 400 wide or narrower, zoom and text spacing when it is 1280 or wider.
 
 ## Tests
 

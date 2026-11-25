@@ -8,7 +8,7 @@ import { runChecks } from './checks.mjs';
  *
  * Options: `flow`, `checkpoint` (name the finding ids come from, keep them stable), `evidence`
  * ('browser' | 'mock-data'), `dialog: true` with `opener` (a Locator) for the dialog check.
- * One viewport only: reflow runs when it is 400 wide or narrower, zoom and text spacing when it is 1280 or wider.
+ *
  */
 export async function a11yScan(page, { flow, checkpoint, evidence = 'browser', dialog = false, opener, target } = {}) {
   if (!flow || !checkpoint) throw new Error('a11yScan needs { flow, checkpoint }');
