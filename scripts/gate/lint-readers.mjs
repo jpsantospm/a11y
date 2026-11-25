@@ -59,13 +59,13 @@ export function detectFormat(report) {
 }
 
 /**
- * A report we can trust: a non-empty list of per-file results with filePath and messages. An empty list means the
- * linter checked nothing (wrong glob or ignores). For ESLint, a "Definition for rule" error means a plugin is missing.
+ * A report we can trust: a list of per-file results with filePath and messages. An empty list `[]` is valid and clean:
+ * html-validate prints it when nothing is wrong, and ESLint fails by itself when no file matches. For ESLint, a
+ * "Definition for rule" error means a plugin is missing.
  * Returns an error message, or null when the report is usable.
  */
 export function lintReportProblem(report) {
   if (!Array.isArray(report)) return 'the lint report is not a list of file results (expected `eslint -f json` or `html-validate -f json` output)';
-  if (!report.length) return 'the lint report is empty: the linter checked no files (check the command and the ignores)';
   if (report.some((f) => typeof f?.filePath !== 'string' || !Array.isArray(f.messages))) return 'the lint report is not ESLint or html-validate JSON (file results need filePath and messages)';
   const missing = messagesOf(report).find((m) => /Definition for rule '/.test(m.message ?? ''));
   if (missing) return `a lint plugin is not loaded in the eslint config (${missing.message})`;

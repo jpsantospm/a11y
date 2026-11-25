@@ -7,7 +7,7 @@ For one UI card or pull request. Short output. Done when every item has a result
 3. **Lint on the changed files.** Run the stack's lint (`stack.lint.command`, a11y rules) and report findings in changed files only.
 4. **Flows.** From the config, find the flows whose routes or components the change touches (ask "Does this touch `<flow>`?" only when unsure). A new or changed flow without a config entry and a `scan`: draft the entry, ask to add it.
    - **With a gate:** run it once on the touched flows, `node <skill>/scripts/gate/gate.mjs --config a11y.config.json --flows <touched> --lint <report>` (Light: `--lint-only`). A fix deletes its own known-failures entries. Do not walk the same flows again; a **full walk only if the person asks** (`modes/walk.md`).
-   - **Without a gate:** walk them, `node <skill>/scripts/walk/run.mjs --flow <ids>`, as `modes/walk.md` steps 2–5. Light: lint only, no walk.
+   - **Without a gate:** walk them, `node <skill>/scripts/walk/run.mjs --config a11y.config.json --flow <ids>`, as `modes/walk.md` steps 2–5. Light: lint only, no walk.
    Recurring failure patterns: `references/common-spa-failures.md`.
 5. **Definition of done.** Go through `<docs.dir>/dod.md` (the copy `gate` wrote; else `templates/dod.md`): each line ticked, or why not applicable.
 6. **Does this change the statement?** Answer yes or no. Yes (closes or opens a gap, adds or removes a feature): update `ACCESSIBILITY.md` and, on Full, the statement in the same change. List files, wait for OK.

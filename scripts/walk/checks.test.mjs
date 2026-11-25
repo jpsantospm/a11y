@@ -124,14 +124,15 @@ test('best-practice checks cite no criterion and are recommended; A/AA criteria 
   assert.equal(has(await withPage('<body><input placeholder="Email"></body>', (p) => checkLabels(p, ctx)), 'placeholder-only-label').severity, 'recommended');
 });
 
-test('rendered-html: html-validate on the page, Accessibility and Document groups only', async (t) => {
+test('rendered-html: html-validate on the page, a11y preset plus heading-level', async (t) => {
   if (skip) return t.skip(skip);
-  const html = '<!DOCTYPE html><html lang="en"><head><title>t</title></head><body><main><h1>x</h1><img src="a.png"><div id="a"></div><div id="a"></div><p style="color:red">hi</p></main></body></html>';
+  const html = '<!DOCTYPE html><html lang="en"><head><title>t</title></head><body><main><h1>x</h1><h3>skipped</h3><img src="a.png"><div id="a"></div><div id="a"></div><p style="color:red">hi</p></main></body></html>';
   const r = await withPage(html, (p) => runChecks(p, { flow: 'f', checkpoint: 'c' }, { only: ['rendered-html'] }), { width: 1280, height: 800 });
   assert.deepEqual(r.ran, ['rendered-html']);
   assert.match(r.html, /<img/);
   const rules = r.findings.map((f) => f.rule);
   assert.ok(rules.includes('wcag/h37') && rules.includes('no-dup-id'));
+  assert.equal(r.findings.find((f) => f.rule === 'heading-level').severity, 'recommended');
   assert.ok(!rules.includes('no-inline-style'));
   const h37 = r.findings.find((f) => f.rule === 'wcag/h37');
   assert.equal(h37.source, 'rendered-html');
