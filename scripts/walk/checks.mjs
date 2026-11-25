@@ -44,7 +44,8 @@ export async function structure(page) {
     const headings = [...document.querySelectorAll('h1,h2,h3,h4,h5,h6,[role=heading]')].map((h) => ({ level: +(h.getAttribute('aria-level') || h.tagName[1] || 0), text: name(h), visible: vis(h) }));
     const lm = 'header,nav,main,aside,footer,form[aria-label],form[aria-labelledby],section[aria-label],section[aria-labelledby],[role=banner],[role=navigation],[role=main],[role=complementary],[role=contentinfo],[role=region],[role=search]';
     const landmarks = [...document.querySelectorAll(lm)].map((e) => ({ tag: e.tagName.toLowerCase(), role: e.getAttribute('role'), label: e.getAttribute('aria-label') || '', visible: vis(e) }));
-    const skip = [...document.querySelectorAll('a[href^="#"]')].filter((a) => /skip|bypass|jump to|main content|saltar|ir para|conte[uú]do/i.test(a.textContent)).map((a) => a.textContent.trim());
+    const isMainTarget = (t) => !!t && (t.matches('main,[role=main],h1') || !!t.closest('main,[role=main]') || !!t.querySelector('main,[role=main]'));
+    const skip = [...document.querySelectorAll('a[href^="#"]')].filter((a) => { const id = decodeURIComponent(a.getAttribute('href').slice(1)); return id && isMainTarget(document.getElementById(id)); }).map((a) => a.textContent.trim());
     return { title: document.title, lang: document.documentElement.lang, headings, landmarks, skipLinks: skip, h1Count: headings.filter((h) => h.level === 1 && h.visible).length };
   });
 }
