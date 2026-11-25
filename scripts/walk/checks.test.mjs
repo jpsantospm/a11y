@@ -1,0 +1,98 @@
+import test, { before, after } from 'node:test';
+import assert from 'node:assert/strict';
+import { chromium } from '@playwright/test';
+import { checkAxe, checkLabels, checkKeyboard, checkReflow, checkDialog, checkContrastNonText, runChecks } from './checks.mjs';
+import { a11yScan } from './e2e.mjs';
+
+let browser, skip = false;
+const ctx = { flow: 'f', checkpoint: 'c', width: 1280 };
+before(async () => { try { browser = await chromium.launch(); } catch (e) { skip = `headless Chromium not available: ${e.message.split('\n')[0]}`; } });
+after(async () => { await browser?.close(); });
+
+async function withPage(html, fn, viewport = { width: 1280, height: 800 }) {
+  const context = await browser.newContext({ viewport });
+  try { const page = await context.newPage(); await page.setContent(html); return await fn(page); } finally { await context.close(); }
+}
+const has = (fs, rule) => fs.find((f) => f.rule === rule);
+
+test('axe findings use the findings shape and cite WCAG', async (t) => {
+  if (skip) return t.skip(skip);
+  const fs = await withPage('<html lang="en"><head><title>t</title></head><body><main><h1>x</h1><img src="a.png"></main></body></html>', (p) => checkAxe(p, ctx));
+  const f = has(fs, 'image-alt');
+  assert.ok(f);
+  assert.equal(f.severity, 'required');
+  assert.deepEqual(f.wcag, ['1.1.1']);
+  assert.match(f.id, /^[0-9a-f]{40}$/);
+  assert.equal(f.evidence, 'browser');
+});
+
+test('inputs with no accessible name are required; placeholder-only is recommended', async (t) => {
+  if (skip) return t.skip(skip);
+  const fs = await withPage('<body><input id="a"><input id="b" placeholder="Name"><label for="c">ok</label><input id="c"><label for="ghost">x</label></body>', (p) => checkLabels(p, ctx));
+  assert.equal(has(fs, 'input-no-name')?.target, 'input#a');
+  assert.equal(has(fs, 'input-no-name')?.severity, 'required');
+  assert.equal(has(fs, 'placeholder-only-label')?.severity, 'recommended');
+  assert.ok(has(fs, 'orphan-label'));
+  assert.equal(fs.filter((f) => f.target === 'input#c').length, 0);
+});
+
+test('keyboard: missing focus indicator found, tidy page clean', async (t) => {
+  if (skip) return t.skip(skip);
+  const bad = await withPage('<body><style>button:focus{outline:none}</style><button>One</button></body>', (p) => checkKeyboard(p, ctx));
+  assert.ok(has(bad, 'no-focus-indicator'));
+  const good = await withPage('<body><button>One</button><a href="#x">Two</a></body>', (p) => checkKeyboard(p, ctx));
+  assert.deepEqual(good, []);
+});
+
+test('keyboard trap: focus that cycles between two controls is reported', async (t) => {
+  if (skip) return t.skip(skip);
+  const html = `<body><button id="a">A</button><button id="b">B</button><button id="c">C</button><script>
+    a.addEventListener('keydown',e=>{if(e.key==='Tab'&&e.shiftKey){e.preventDefault();b.focus()}});
+    b.addEventListener('keydown',e=>{if(e.key==='Tab'&&!e.shiftKey){e.preventDefault();a.focus()}});
+  </script></body>`;
+  const fs = await withPage(html, (p) => checkKeyboard(p, ctx));
+  assert.ok(has(fs, 'keyboard-trap'));
+  assert.equal(has(fs, 'keyboard-trap').severity, 'required');
+});
+
+test('DOM order vs visual order: CSS reorder of focusables goes to needs-human', async (t) => {
+  if (skip) return t.skip(skip);
+  const fs = await withPage('<body><div style="display:flex;flex-direction:row-reverse"><button>One</button><button>Two</button></div></body>', (p) => checkKeyboard(p, ctx));
+  assert.equal(has(fs, 'css-reorders-focusables')?.severity, 'needs-human');
+});
+
+test('reflow at 320 and non-text contrast', async (t) => {
+  if (skip) return t.skip(skip);
+  const wide = await withPage('<body><div style="width:900px;height:20px;background:#ccc">w</div></body>', (p) => checkReflow(p, ctx));
+  assert.equal(wide[0]?.rule, 'horizontal-scroll-320');
+  const c = await withPage('<body><input aria-label="a" style="border:1px solid #ddd;background:#fff"><input aria-label="b" style="border:1px solid #444"></body>', (p) => checkContrastNonText(p, ctx));
+  assert.equal(c.filter((f) => f.rule === 'non-text-contrast').length, 1);
+});
+
+const dialogPage = (closeOnEsc, focusIn) => `<body><button id="o">Open</button><div id="d" role="dialog" aria-label="D" hidden><button id="x">Close</button></div><script>
+  const close=()=>{d.hidden=true;o.focus()};
+  o.onclick=()=>{d.hidden=false;${focusIn ? 'x.focus()' : ''}};
+  ${closeOnEsc ? "document.addEventListener('keydown',e=>{if(e.key==='Escape')close()});" : ''}
+</script></body>`;
+
+test('dialog check: good dialog passes; bad ones are named', async (t) => {
+  if (skip) return t.skip(skip);
+  const run = (html) => withPage(html, async (p) => { const o = p.getByRole('button', { name: 'Open' }); await o.click(); return checkDialog(p, ctx, { opener: o }); });
+  assert.equal((await run(dialogPage(true, true))).length, 0);
+  assert.ok(has(await run(dialogPage(true, false)), 'dialog-focus-not-inside'));
+  assert.ok(has(await run(dialogPage(false, true)), 'dialog-esc-does-not-close'));
+  const none = await withPage('<body><p>no dialog</p></body>', (p) => checkDialog(p, ctx, {}));
+  assert.equal(none[0].severity, 'needs-human');
+});
+
+test('runChecks picks checks by width; a11yScan returns findings', async (t) => {
+  if (skip) return t.skip(skip);
+  const html = '<html lang="en"><head><title>t</title></head><body><main><h1>x</h1><p>hi</p></main></body></html>';
+  const narrow = await withPage(html, (p) => runChecks(p, { flow: 'f', checkpoint: 'c' }), { width: 320, height: 640 });
+  assert.ok(narrow.ran.includes('reflow 320') && !narrow.ran.includes('zoom 200%'));
+  const wide = await withPage(html, (p) => runChecks(p, { flow: 'f', checkpoint: 'c' }));
+  assert.ok(wide.ran.includes('zoom 200%') && wide.ran.includes('text spacing') && wide.skipped.length === 1);
+  const fs = await withPage('<body><input></body>', (p) => a11yScan(p, { flow: 'f', checkpoint: 'c', evidence: 'mock-data' }));
+  assert.ok(fs.length > 0 && fs.every((f) => f.evidence === 'mock-data'));
+  await assert.rejects(a11yScan({}, {}), /needs/);
+});
