@@ -4,6 +4,8 @@ An agent skill that helps a team make a web project accessible and keep it that 
 
 > Status: v0.1 in progress. Not ready to install yet.
 
+Running the tests: `npm install && npm test`
+
 ## What it does
 
 One skill, `a11y`. Run it with no argument and it reports where the project stands and suggests the next step. Or call a mode directly:
@@ -39,7 +41,7 @@ npx skills add jpsantos7/a11y
 | `references/law/` | The EU core, plus one file per country |
 | `references/manual/` | Setting up screen readers and voice control on each platform |
 | `templates/` | Files the skill fills in for a project (`ACCESSIBILITY.md`, audit, plan, statement, proposal) |
-| `scripts/static/` | Lint and HTML/CSS checks |
+| `scripts/static/` | Stack detection, triage, config validation, lint config |
 | `scripts/walk/` | The browser walk |
 | `scripts/gate/` | The CI gate and the known-failures ratchet |
 | `evals/` | Tests of the skill itself, run against small sample projects |

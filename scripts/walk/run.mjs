@@ -20,7 +20,7 @@ const NEVER_CHECKED = [
 ];
 
 /** Walk one flow at one width. Returns { findings, checkpoints, ran, skipped }. */
-export async function walkFlow(page, flow, { baseUrl = '', width, evidence = 'browser', env = process.env, log = () => {} } = {}) {
+export async function walkFlow(page, flow, { baseUrl = '', width, target, evidence = 'browser', env = process.env, log = () => {} } = {}) {
   if (width) await page.setViewportSize({ width, height: width <= 390 ? 800 : 900 });
   const w = page.viewportSize().width;
   const state = {};
@@ -29,7 +29,7 @@ export async function walkFlow(page, flow, { baseUrl = '', width, evidence = 'br
     log(`  ${describeStep(step).text}`);
     const scan = await runStep(page, step, { baseUrl, env, state });
     if (!scan) continue;
-    const ctx = { flow: flow.id, checkpoint: scan.scan, width: w, evidence };
+    const ctx = { flow: flow.id, checkpoint: scan.scan, width: w, evidence, target };
     const r = await runChecks(page, ctx, { dialog: !!scan.dialog, opener: state.lastClick });
     findings.push(...r.findings);
     checkpoints.push(scan.scan);
@@ -102,7 +102,7 @@ export async function main(argv = process.argv.slice(2)) {
         const context = await browser.newContext({ viewport: { width, height: width <= 390 ? 800 : 900 } });
         const page = await context.newPage();
         try {
-          const r = await walkFlow(page, flow, { baseUrl, width, evidence: values.evidence, log: console.log });
+          const r = await walkFlow(page, flow, { baseUrl, width, target: config.target, evidence: values.evidence, log: console.log });
           all.push(...r.findings); r.checkpoints.forEach((c) => checkpoints.add(c));
           if (width === widths[widths.length - 1]) r.skipped.forEach((s) => skipped.add(s));
         } finally { await context.close(); }

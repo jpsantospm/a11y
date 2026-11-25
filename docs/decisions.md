@@ -78,14 +78,24 @@ One file at the project root. Setup detects what it can and asks only for the re
 
 - **Steps** use Playwright's user-facing locators: `{ "role", "name", "level" }`, `{ "label" }`, `{ "text" }`, `{ "testId" }`. CSS selectors only as `{ "css": "…" }`, as a last resort. Actions: `goto`, `click`, `fill` (with `value` or `valueEnv`), `press`, `waitFor`, `scan`.
 - **`scan`** is a checkpoint: all checks run on the page as it is at that step ("scan after interaction"). `"dialog": true` adds the dialog keyboard check (focus inside, Esc closes, focus returns). Every flow has at least one scan.
+- **Pinned values:** `triage.audience` is `public | business | staff`; `triage.operator` is `private | public-body`; `target.wcag` is `2.0 | 2.1 | 2.2`; `markets` are `EU` or an ISO 3166-1 alpha-2 code; flow ids are kebab-case; every `*Env` name is UPPER_SNAKE.
+- **`stack.lint.tool`** may be `"none"`. **`stack.app.baseUrl`** is always asked, never guessed.
 - **`widths`** default to 320 (reflow, WCAG 1.4.10), 390 and 1280; zoom 200% and text spacing run at 1280.
 - **`target`** is derived from `markets` (highest WCAG version and level any market asks; EU today = WCAG 2.1 AA via EN 301 549 v3.2.1, kit default 2.2 AA). The user may raise it, never lower it below a market's requirement.
+
+## Target
+
+The kit aims at WCAG 2.2 AA by default. WCAG 2.1 AA (EN 301 549 v3.2.1) is the EU legal floor until v4.1.1 is cited.
 
 ## Triage: three tracks
 
 - **Full**: public or consumer-facing, or any public body (intranets and extranets included). Audit, legal checklist, statement, gates, release pass.
 - **Middle**: business customers only. Audit and gates; the legal checklist is cut to "check contracts and tenders" (EN 301 549 is often required in them).
 - **Light**: a private company's internal tool for its own staff. Recommendations and the lint gate; no statement and no legal checklist. Always says: staff change, and an employer must adapt work for a disabled employee (Directive 2000/78/EC Art. 5), so the tool must be fixable when that happens. Public bodies never get Light.
+- **`resold` is an input**, asked only when business customers are the sole audience: B2B2C or white-label means Full.
+- **`euConsumers` never changes the track.** It adds a reason (the European Accessibility Act may apply) and feeds `markets`.
+- **A user may choose a stronger track, never a weaker one.**
+- **Light track:** the walk is optional and `release` is not offered. **Middle:** no accessibility statement.
 - **Mixed cases:** the strongest track that applies wins. B2B2C (a business resells or white-labels it to consumers) is Full. Questions are asked again when the audience or markets change, or when `triage.decidedOn` is over 12 months old.
 
 ## Findings
@@ -106,6 +116,10 @@ Every check (walk, lint, gate) produces findings in one shape:
 
 - **Severity** (the order every report uses): **required** = fails a WCAG A/AA criterion at the target, or blocks a task, or a law asks for it; **recommended** = best practice or AAA, or makes the task noticeably harder; **optional** = nice to have; **needs-human** = a check that can't decide on its own (never claim a contrast ratio from a screenshot). A finding is only "required" if it cites the criterion or the task it blocks ("criteria, not conventions").
 - **Evidence:** `browser` (seen in the walk), `code` (read in source only), `mock-data` (seen against mock data; recheck on real data).
+- **Lint findings** use `flow: "static"`, `checkpoint` = the file, `target` = `file:line:col`; `width`, `url` and `impact` are null.
+- **Merging:** findings with the same id at several widths become one, keeping the narrowest width.
+- **Which width runs what:** reflow at 320 only; zoom 200% and text spacing at 1280 only. The walk summary lists what was skipped or not checked.
+- **Severity is relative to `target`:** a criterion above the project's target (for example a WCAG 2.2 rule when the target is 2.1) is `recommended`, not `required`. Default target is 2.2 AA.
 - Raw walk output goes to `<docs.rawOutput>/<YYYY-MM-DD>/<flow>/` (`findings.json`, `summary.md`); that folder is git-ignored in the project.
 
 ## Gate

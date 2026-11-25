@@ -2,10 +2,10 @@
 // Rules live in docs/decisions.md § Triage and references/triage.md.
 
 const AUDIENCES = ['public', 'business', 'staff'];
-const OPERATORS = ['private', 'public'];
+const OPERATORS = ['private', 'public-body'];
 
 /**
- * @param {{audience: string[], operator: 'private'|'public', euConsumers?: boolean, resold?: boolean}} a
+ * @param {{audience: string[], operator: 'private'|'public-body', euConsumers?: boolean, resold?: boolean}} a
  * @returns {{track: 'full'|'middle'|'light', reasons: string[]}}
  */
 export function decideTrack({ audience, operator, euConsumers = false, resold = false } = {}) {
@@ -15,7 +15,7 @@ export function decideTrack({ audience, operator, euConsumers = false, resold = 
   if (!OPERATORS.includes(operator)) throw new Error(`operator must be one of: ${OPERATORS.join(', ')}`);
 
   const reasons = [];
-  if (operator === 'public') {
+  if (operator === 'public-body') {
     reasons.push('Run by a public body: Directive 2016/2102 covers its sites and apps, intranets and extranets included. Public bodies never get Light.');
     return { track: 'full', reasons };
   }

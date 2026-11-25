@@ -10,8 +10,8 @@ import { runChecks } from './checks.mjs';
  * ('browser' | 'mock-data'), `dialog: true` with `opener` (a Locator) for the dialog check.
  * Zoom and text spacing only run when the viewport is 1280 wide, reflow when it is 320.
  */
-export async function a11yScan(page, { flow, checkpoint, evidence = 'browser', dialog = false, opener } = {}) {
+export async function a11yScan(page, { flow, checkpoint, evidence = 'browser', dialog = false, opener, target } = {}) {
   if (!flow || !checkpoint) throw new Error('a11yScan needs { flow, checkpoint }');
-  const { findings } = await runChecks(page, { flow, checkpoint, evidence }, { dialog, opener });
+  const { findings } = await runChecks(page, { flow, checkpoint, evidence, target }, { dialog, opener });
   return findings;
 }

@@ -5,7 +5,7 @@
     "glossaryFile": "CONTEXT.md",
     "languages": { "default": "en", "audit": "en", "proposal": "en", "statement": "en", "github": "en" }
   },
-  "triage": { "audience": ["public"], "operator": "private", "euConsumers": true, "track": "full", "decidedOn": "2026-11-25" },
+  "triage": { "audience": ["public"], "operator": "private", "euConsumers": true, "resold": false, "track": "full", "decidedOn": "2026-11-25" },
   "markets": ["EU"],
   "target": { "wcag": "2.2", "level": "AA" },
   "stack": {

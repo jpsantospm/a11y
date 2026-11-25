@@ -31,13 +31,13 @@ test('B2B2C / white-label (resold) -> full', () => {
   assert.ok(r.reasons.some((x) => /resold|white-label/i.test(x)));
 });
 test('public body, public audience -> full', () => {
-  assert.equal(t({ operator: 'public' }).track, 'full');
+  assert.equal(t({ operator: 'public-body' }).track, 'full');
 });
 test('public body, business audience -> full', () => {
-  assert.equal(t({ operator: 'public', audience: ['business'] }).track, 'full');
+  assert.equal(t({ operator: 'public-body', audience: ['business'] }).track, 'full');
 });
 test('internal tool of a public body never gets light', () => {
-  const r = t({ operator: 'public', audience: ['staff'] });
+  const r = t({ operator: 'public-body', audience: ['staff'] });
   assert.equal(r.track, 'full');
   assert.ok(r.reasons.some((x) => /2016\/2102|intranet/i.test(x)));
 });

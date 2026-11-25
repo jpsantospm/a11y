@@ -21,6 +21,7 @@ One file at the project root. Setup fills it in: it **detects** what it can from
 | `triage.audience` | Who uses it: `public`, `business`, `staff` | Asked: "Who uses this product: the public, other businesses, or only your own staff?" | none |
 | `triage.operator` | `private` company or `public-body` | Asked: "Is the operator a public body (government, municipality, school)?" | `private` |
 | `triage.euConsumers` | Whether consumers in the EU use it | Asked: "Do consumers in the EU use it?" | none |
+| `triage.resold` | Optional. Whether business customers resell or white-label it to consumers (B2B2C); `true` makes it Full | Asked only when business customers are the sole audience: "Do they resell it or put their own brand on it for consumers?" | none |
 | `triage.track` | `full`, `middle` or `light` (see `docs/decisions.md`) | Worked out from the answers above; the strongest track that applies wins | none |
 | `triage.decidedOn` | Date the triage was made; asked again after 12 months | Set by the kit | today |
 | `markets` | Where it is offered: `EU` and country codes such as `PT` | Asked: "Which countries or regions is it offered in?" (a hint: `<html lang>` and locale folders) | none |
