@@ -1,7 +1,7 @@
 import test, { before, after } from 'node:test';
 import assert from 'node:assert/strict';
 import { chromium } from '@playwright/test';
-import { checkAxe, checkLabels, checkKeyboard, checkReflow, checkDialog, checkContrastNonText, runChecks } from './checks.mjs';
+import { checkAxe, checkLabels, checkKeyboard, checkReflow, checkDialog, checkContrastNonText, checkStructure, runChecks } from './checks.mjs';
 import { a11yScan } from './e2e.mjs';
 
 let browser, skip = false;
@@ -14,6 +14,13 @@ async function withPage(html, fn, viewport = { width: 1280, height: 800 }) {
   try { const page = await context.newPage(); await page.setContent(html); return await fn(page); } finally { await context.close(); }
 }
 const has = (fs, rule) => fs.find((f) => f.rule === rule);
+
+test('skip links are found by where they point, in any language', async (t) => {
+  if (skip) return t.skip(skip);
+  const run = (html) => withPage(html, (p) => checkStructure(p, ctx));
+  assert.equal(has(await run('<a href="#c">Aller au contenu</a><nav>n</nav><main id="c"><h1>x</h1></main>'), 'no-skip-link'), undefined);
+  assert.ok(has(await run('<a href="#top">Top</a><nav>n</nav><div id="top"></div><main><h1>x</h1></main>'), 'no-skip-link'));
+});
 
 test('axe findings use the findings shape and cite WCAG', async (t) => {
   if (skip) return t.skip(skip);
