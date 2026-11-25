@@ -47,12 +47,12 @@ Last checked for each: 2026-11-25. Tool versions are in each tool's own docs.
 
 ### Vue (`vue`)
 
-- **Linter:** [`eslint-plugin-vuejs-accessibility`](https://github.com/vue-a11y/eslint-plugin-vuejs-accessibility), its `recommended` config, in a gate-only ESLint config as above. Check its docs for flat-config support.
+- **Linter:** [`eslint-plugin-vuejs-accessibility`](https://github.com/vue-a11y/eslint-plugin-vuejs-accessibility), its `flat/recommended` config (present in v2.6.3), in a gate-only ESLint config as above.
 - **Editor:** the ESLint extension.
 
 ### Angular (`angular`)
 
-- **Linter:** [`angular-eslint`](https://github.com/angular-eslint/angular-eslint) template accessibility rules (preset `template-accessibility`: alt text, labels, click-and-key pairs, valid ARIA and more), run on `**/*.html` templates in a gate-only config. Optional second reader: [html-validate](https://html-validate.org/) with [html-validate-angular](https://www.npmjs.com/package/html-validate-angular).
+- **Linter:** [`angular-eslint`](https://github.com/angular-eslint/angular-eslint) template accessibility rules (flat-config preset `angular.configs.templateAccessibility`, named `angular-eslint/template-accessibility`: alt text, labels, click-and-key pairs, valid ARIA and more), run on `**/*.html` templates in a gate-only config. Optional second reader: [html-validate](https://html-validate.org/) with [html-validate-angular](https://www.npmjs.com/package/html-validate-angular).
 - **Editor:** the ESLint extension.
 
 ### Svelte (`svelte`)
@@ -62,36 +62,36 @@ Last checked for each: 2026-11-25. Tool versions are in each tool's own docs.
 
 ### Plain HTML/CSS/JS (`vanilla`)
 
-- **Linter:** [html-validate](https://html-validate.org/) with its accessibility rules (about 24; the preset names are in its docs). No ESLint, no `package.json` needed: `npx --yes html-validate -f json <folder> > html-validate-report.json`. Config in `stack.lint`: `{ "tool": "html-validate", ... }`.
+- **Linter:** [html-validate](https://html-validate.org/) with its Accessibility rule group ([rule list](https://html-validate.org/rules/)). No ESLint, no `package.json` needed: `npx --yes html-validate -f json <folder> > html-validate-report.json`. Config in `stack.lint`: `{ "tool": "html-validate", ... }`.
 - **Editor:** html-validate has an editor extension (see its docs); the ESLint extension adds nothing here.
 - **Serve for the walk:** `npx --yes serve <folder> -l <port>`; no mock backend, no project install in CI.
 
 ### PHP (`php`)
 
-Server-rendered pages: the walk saves the rendered HTML and html-validate lints it (Accessibility and Document rule groups), through the same ratchet. That is the gate's source layer for every PHP framework.
+Server-rendered pages: the walk saves the rendered HTML and html-validate lints it with html-validate's own `html-validate:a11y` preset plus `heading-level` as a warning, through the same ratchet. That is the gate's source layer for every PHP framework.
 
 - **Hybrid by default.** The kit's npm side lives in `tools/a11y/` with its own `package.json`; the PHP project root stays PHP-only. If the team cannot add Node, `npx --yes` with no `package.json`, or the [Playwright Docker image](https://playwright.dev/docs/docker), runs the same walk.
 - **Native extras (add-ons, not the gate):**
   - [Pest 4 browser testing](https://pestphp.com/docs/browser-testing): `assertNoAccessibilityIssues()`, if the project already uses Pest.
-  - [`fortephp/sheath`](https://packagist.org/packages/fortephp/sheath) for Blade templates: try it first; its output format is unverified, so the gate does not read it yet.
-  - [`nielsdeblaauw/twigcs-a11y`](https://packagist.org/packages/nielsdeblaauw/twigcs-a11y) for Twig: stale (last release 2022).
-- **WordPress:** the walk on a local `wp-env` site; the "Accessibility Ready" theme tag needs a manual review (to verify against the theme handbook).
+  - [`fortephp/sheath`](https://packagist.org/packages/fortephp/sheath) for Blade templates: try it first; its output format is not verified by the kit, so the gate does not read it yet.
+  - [`nielsdeblaauw/twigcs-a11y`](https://packagist.org/packages/nielsdeblaauw/twigcs-a11y) for Twig: last release 0.3.0, February 2022.
+- **WordPress:** the walk on a local `wp-env` site; the "Accessibility Ready" theme tag needs a manual review (to verify: [theme handbook](https://make.wordpress.org/themes/handbook/review/accessibility/)).
 - **Drupal:** the walk on a local site; [Editoria11y](https://www.drupal.org/project/editoria11y) (in the `drupal_cms_accessibility_tools` package) checks authored content, not templates.
 - **Laravel:** Pest 4 if present, sheath for Blade, `npx` walk otherwise.
 - **Symfony:** twigcs-a11y for Twig, Panther or Playwright for the walk.
 
 ## Editors, in `ACCESSIBILITY.md` only
 
-The ESLint extension (above) and the [Deque axe Linter](https://marketplace.visualstudio.com/items?itemName=deque-systems.vscode-axe-linter) for VS Code (free, proprietary). The kit does not depend on either.
+The ESLint extension (above) and the [Deque axe Linter](https://marketplace.visualstudio.com/items?itemName=deque-systems.vscode-axe-linter) for VS Code (a free VS Code extension; Deque's own, proprietary). The kit does not depend on either.
 
 ## Not proposed
 
 | Tool | Why |
 |---|---|
-| stylelint-a11y | Abandoned (2020) |
-| codelyzer | Dead (2021) |
-| webhint | Static setup unreliable |
-| pa11y-ci | LGPL-3.0; runs HTML_CodeSniffer, not axe |
-| Deque axe Linter CLI | Paid |
+| stylelint-a11y | Last npm release February 2020 (peer: stylelint ≤ 13) |
+| codelyzer | Last npm release May 2021 (needs TSLint and Angular ≤ 12) |
+| webhint | The kit found its static setup unreliable (its own finding, not from the tool's docs) |
+| pa11y-ci | LGPL-3.0; HTML_CodeSniffer by default (axe-core is an option); runs in a browser against URLs, not a source linter |
+| Deque axe Linter CLI and API | Need an API key from Deque (free trial; pricing: to verify at [deque.com](https://www.deque.com/axe/devtools/linter/)) |
 
 Last checked: 2026-11-25

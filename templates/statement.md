@@ -3,7 +3,7 @@ Filled by: `audit` drafts it (Full; Middle only if a contract or tender asks), i
 Config fields: project.name, project.languages.statement, target, markets, flows, docs.statement, people.accountOwner.
 Track: Full = write it. Middle = only if a contract or tender asks. Light = never.
 Language: the agent translates this template into project.languages.statement.
-Only three sections are [required]: conformance status, contact/feedback, enforcement procedure. The rest is [good practice], so the team can cut it. This is a template, not legal advice.
+Only three sections are [required]: conformance status, contact/feedback, enforcement procedure. The rest is [good practice], so the team can cut it. This is a template, not legal advice; check with a lawyer for your case. [required] marks the kit's reading of Directive (EU) 2019/882 Art. 13 and Annex V (the enforcement section is the kit's recommendation for private services), not a legal finding.
 No conformance claim before the fixes: start as partially conformant.
 -->
 # Accessibility statement for {{project.name}}

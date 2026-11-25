@@ -33,7 +33,7 @@
 | Low-contrast warning text (yellow, orange) | 1.4.3 | axe | ≥ 4.5:1 |
 | Faint radio ring or toggle track | 1.4.11 | script (heuristic) | ≥ 3:1, selected and unselected |
 | Time limit with no warning | 2.2.1 | code | Warn before it lapses; allow extending |
-| Live region created at the moment of the click | 4.1.3 | AT | The region must exist **before** its text changes. axe passes it; real screen readers miss it |
+| Live region created at the moment of the click | 4.1.3 | AT | The region must exist **before** its text changes. Screen readers are not guaranteed to announce a region created mid-flow (Guidepup gotchas, Example 1); the kit's own checks found that axe passes it |
 
 ## Notes
 

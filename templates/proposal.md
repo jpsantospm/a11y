@@ -18,7 +18,7 @@ Status: draft. For: {{who decides}}. Scope: {{what is in; what is out}}.
 - **We ask you to:** {{approve the plan, answer the questions, decide X}}.
 
 ## Risk
-<!-- Full: what the law is, since when, who enforces, the fine range from references/law/, whether decisions are published, what a complaint path looks like. Cite and date. Say what we did not find (for example, no fines found yet). Middle: contracts and tenders may require EN 301 549. Light: staff change; an employer must adapt work for a disabled employee, so the tool must be fixable. -->
+<!-- Full: what the law is, since when, who enforces, the fine range from references/law/, whether decisions are published, what a complaint path looks like. Cite and date. Say what we did not find (for example, no fines found yet). Middle: contracts and tenders may require EN 301 549. Light: staff change; Directive 2000/78/EC Art. 5 asks employers for appropriate measures where needed in a particular case, so the kit recommends keeping the tool fixable. -->
 
 {{Plain paragraph and a few bullets.}}
 

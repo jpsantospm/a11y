@@ -26,7 +26,7 @@ Google's voice-command feature. Use it with **Chrome**. Official: [Get started w
 
 ## What to look for
 
-Same as Voice Control: each control answers to its visible name (WCAG 2.5.3), and icon-only controls are reachable by number and have a sensible accessible name. Check that nothing requires a drag, a long press or a multi-finger gesture without another way (WCAG 2.5.1, 2.5.7).
+Same as Voice Control: each control answers to its visible name (WCAG 2.5.3), and icon-only controls are reachable by number and have a sensible accessible name. Check that nothing requires a drag, or a multi-finger or path-based gesture, without another way (WCAG 2.5.7 Dragging Movements, 2.5.1 Pointer Gestures).
 
 ## Gotchas
 

@@ -23,7 +23,7 @@ Axe impact (critical … minor) is input, not the verdict: judge by who is block
 |---|---|
 | `axe`, `dialog`, `keyboard`, `order`, `label`, `structure`, `contrast`, `reflow`, `zoom`, `spacing` | The walk, at each scan |
 | `lint` | An ESLint or html-validate report on source files. Error → `required`, warning → `recommended`. WCAG criteria only where known |
-| `rendered-html` | html-validate run by the walk on each scan's rendered HTML (Accessibility and Document rule groups). Error → `required`, warning → `recommended`; the HTML is saved next to `findings.json` |
+| `rendered-html` | html-validate run by the walk on each scan's rendered HTML (the `html-validate:a11y` preset plus `heading-level` as a warning). Error → `required`, warning → `recommended`; the HTML is saved next to `findings.json` |
 | `manual` | Entered by a person in the audit or plan, never by a tool. Never goes in `known-failures.json` |
 
 | `evidence` | Meaning |
@@ -63,7 +63,7 @@ Say what you ran, on which pages, states and widths, and what you did not reach.
 
 ## The limits of automation
 
-In a 2017 UK government test, the best single automated tool found 41% of known barriers, and 29% were missed by every tool tested. It was a synthetic page built with 143 known barriers, so read it as an indication, not a rate. This is the only place the figures are kept; every other file (and the scripts) says "automation finds only part" and links here.
+In a 2017 UK government (GDS) test of 10 tools on a page built with 143 known barriers, 29% (42) were missed by every tool. The best single tool found 37% counting only errors and warnings (Tenon), or 41% counting manual-inspection prompts too (Asqatasun). It was a synthetic page, so read it as an indication, not a rate. This is the only place the figures are kept; every other file (and the scripts) says "automation finds only part" and links here.
 
 Sources: [WCAG 2.2](https://www.w3.org/TR/WCAG22/) · [GDS: what we found when we tested tools on the world's least accessible webpage](https://accessibility.blog.gov.uk/2017/02/24/what-we-found-when-we-tested-tools-on-the-worlds-least-accessible-webpage)
 
