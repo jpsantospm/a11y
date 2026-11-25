@@ -1,8 +1,10 @@
 // Walk checks. Each `check*` returns findings in the docs/decisions.md shape.
 // The measuring functions (runAxe, structure, tabWalk, nonTextContrast, reflow, zoom200, textSpacing)
-// are ported from the author's own a11y-walk/lib.mjs (lf-a11y-walk @ 53acc82f5), cleaned of project specifics.
+// are ported from the author's earlier walk prototype, cleaned of project specifics.
 import AxeBuilder from '@axe-core/playwright';
-import { fingerprint } from './fingerprint.mjs';
+import { SEVERITY, SOURCE, DEFAULT_TARGET, tagWithinTarget, severityFor, makeFinding } from '../findings.mjs';
+
+export { DEFAULT_TARGET, makeFinding };
 
 export const AXE_TAGS = ['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa', 'wcag22aa'];
 
@@ -13,48 +15,31 @@ export function wcagFromTags(tags = []) {
   return tags.filter((t) => /^wcag\d{3,}$/.test(t)).map((t) => `${t[4]}.${t[5]}.${t.slice(6)}`);
 }
 
-const VERSION_RANK = { 2: 0, 21: 1, 22: 2 }; // axe tag version digits
-const TARGET_RANK = { '2.0': 0, '2.1': 1, '2.2': 2 };
-const LEVEL_RANK = { a: 0, aa: 1, aaa: 2 };
-export const DEFAULT_TARGET = { wcag: '2.2', level: 'AA' };
-
-/** Is an axe tag such as `wcag21aa` within the project's target (version and level)? */
-function tagWithinTarget(tag, target) {
-  const m = /^wcag(2|21|22)(a|aa|aaa)$/.exec(tag);
-  if (!m) return false;
-  const tv = TARGET_RANK[target.wcag] ?? 2;
-  return VERSION_RANK[m[1]] <= tv && LEVEL_RANK[m[2]] <= (LEVEL_RANK[String(target.level).toLowerCase()] ?? 1);
-}
-
 /**
  * Severity rules of docs/decisions.md applied to an axe result. `incomplete` = axe could not decide.
  * Criteria above the project's `target` (default 2.2 AA) are `recommended`, not `required`.
  */
 export function severityFromAxe({ tags = [] }, { incomplete = false, target = DEFAULT_TARGET } = {}) {
-  if (incomplete) return 'needs-human';
-  if (tags.some((t) => tagWithinTarget(t, target))) return 'required';
-  return 'recommended'; // AAA, above the target, or best practice
-}
-
-export function makeFinding(ctx, f) {
-  const finding = {
-    flow: ctx.flow, checkpoint: ctx.checkpoint, width: ctx.width ?? null,
-    source: f.source, rule: f.rule, wcag: f.wcag ?? [], severity: f.severity, impact: f.impact ?? null,
-    target: f.target ?? 'page', message: f.message, evidence: ctx.evidence ?? 'browser', url: ctx.url ?? null,
-  };
-  return { id: fingerprint(finding), ...finding };
+  if (incomplete) return SEVERITY.NEEDS_HUMAN;
+  if (tags.some((t) => tagWithinTarget(t, target))) return SEVERITY.REQUIRED;
+  return SEVERITY.RECOMMENDED; // AAA, above the target, or best practice
 }
 
 // ---------- measuring (ported) ----------
+
+/** The visibility helper, defined once in the page (window.__a11yVis) and used by the evaluate() blocks below. */
+export const VIS_SRC = `window.__a11yVis = window.__a11yVis || ((e) => { const r = e.getBoundingClientRect(); const s = getComputedStyle(e); return r.width > 0 && r.height > 0 && s.visibility !== 'hidden' && s.display !== 'none'; })`;
+export const ensureVis = (page) => page.evaluate(VIS_SRC);
 
 export async function runAxe(page) {
   const r = await new AxeBuilder({ page }).withTags(AXE_TAGS).analyze();
   return { violations: r.violations, incomplete: r.incomplete };
 }
 
-export function structure(page) {
+export async function structure(page) {
+  await ensureVis(page);
   return page.evaluate(() => {
-    const vis = (e) => { const r = e.getBoundingClientRect(); const s = getComputedStyle(e); return r.width > 0 && r.height > 0 && s.visibility !== 'hidden' && s.display !== 'none'; };
+    const vis = window.__a11yVis;
     const name = (e) => (e.getAttribute('aria-label') || (e.getAttribute('aria-labelledby') && document.getElementById(e.getAttribute('aria-labelledby'))?.textContent) || e.textContent || '').trim().replace(/\s+/g, ' ').slice(0, 60);
     const headings = [...document.querySelectorAll('h1,h2,h3,h4,h5,h6,[role=heading]')].map((h) => ({ level: +(h.getAttribute('aria-level') || h.tagName[1] || 0), text: name(h), visible: vis(h) }));
     const lm = 'header,nav,main,aside,footer,form[aria-label],form[aria-labelledby],section[aria-label],section[aria-labelledby],[role=banner],[role=navigation],[role=main],[role=complementary],[role=contentinfo],[role=region],[role=search]';
@@ -210,32 +195,71 @@ export async function textSpacing(page) {
 
 // ---------- findings ----------
 
+// css-*, sc-*, CSS-module _x1y2z, letter+digit hashes of 5+ characters, short mixed-case hashes (emotion, styled-components)
+const HASHED_CLASS = [/^(?:css|sc|jsx|svelte|emotion|styled|chakra)-[\w-]+$/i, /^_[\w-]{5,}$/, /^(?=[a-z0-9]*\d)(?=[a-z0-9]*[a-z])[a-z0-9]{5,}$/i, /^(?=(?:.*[A-Z]){2})(?=.*[a-z])[A-Za-z]{5,8}$/];
+const UNSTABLE_ID = /^(?::r|radix-|headlessui-|react-|ember|\d)|[0-9a-f]{8,}|\d{3,}/i;
+
+/** A selector without the parts that churn between builds: :nth-child(), hashed class names. */
+export function stableSelector(selector) {
+  return selector
+    .replace(/:nth-(?:last-)?(?:child|of-type)\([^)]*\)/g, '')
+    .replace(/\.((?:[\w-]|\\.)+)/g, (m, cls) => (HASHED_CLASS.some((re) => re.test(cls)) ? '' : m))
+    .replace(/\s+/g, ' ').trim().replace(/^[>+~]\s*/, '');
+}
+
+const IMPLICIT_ROLE = { a: 'link', button: 'button', img: 'img', select: 'combobox', textarea: 'textbox', summary: 'button' };
+
+/**
+ * A target for the finding id that survives CSS and markup churn. Prefers data-testid, a stable id, the name
+ * attribute, then role + accessible name (aria-label or visible text); falls back to axe's selector minus
+ * :nth-child and hashed class names. `node` is an axe node: { target: string[], html: string }.
+ */
+export function stableAxeTarget(node) {
+  const open = /^<([a-z][\w-]*)((?:\s[^>]*)?)>/i.exec(node.html ?? '');
+  if (open) {
+    const tag = open[1].toLowerCase();
+    const attrs = Object.fromEntries([...open[2].matchAll(/([\w:-]+)="([^"]*)"/g)].map((m) => [m[1].toLowerCase(), m[2]]));
+    if (attrs['data-testid']) return `${tag}[data-testid=${attrs['data-testid']}]`;
+    if (attrs.id && !UNSTABLE_ID.test(attrs.id)) return `${tag}#${attrs.id}`;
+    if (attrs.name) return `${tag}[name=${attrs.name}]`;
+    const text = (attrs['aria-label'] ?? (node.html ?? '').replace(/<[^>]*>/g, '').trim()).replace(/\s+/g, ' ');
+    const role = attrs.role ?? IMPLICIT_ROLE[tag];
+    if (role && text && text.length <= 80) return `${role} "${text}"`;
+  }
+  return stableSelector((node.target ?? []).flat().join(' '));
+}
+
 export async function checkAxe(page, ctx) {
   const { violations, incomplete } = await runAxe(page);
   const out = [];
-  for (const v of violations) {
-    for (const n of v.nodes.slice(0, 10)) {
-      out.push(makeFinding(ctx, { source: 'axe', rule: v.id, wcag: wcagFromTags(v.tags), severity: severityFromAxe(v, { target: ctx.target }), impact: v.impact, target: n.target.join(' '), message: v.help }));
-    }
-  }
-  for (const v of incomplete) {
-    for (const n of v.nodes.slice(0, 3)) {
-      out.push(makeFinding(ctx, { source: 'axe', rule: v.id, wcag: wcagFromTags(v.tags), severity: 'needs-human', impact: v.impact, target: n.target.join(' '), message: `axe could not decide: ${v.help}` }));
-    }
-  }
+  const seen = new Map();
+  const add = (v, n, { needsHuman }) => {
+    const stable = stableAxeTarget(n);
+    const key = `${v.id}|${needsHuman ? 'h' : 'v'}|${stable}`;
+    const idx = seen.get(key) ?? 0;
+    seen.set(key, idx + 1);
+    out.push(makeFinding(ctx, {
+      source: SOURCE.AXE, rule: v.id, wcag: wcagFromTags(v.tags), impact: v.impact, target: n.target.join(' '),
+      idTarget: idx ? `${stable}#${idx}` : stable,
+      severity: needsHuman ? SEVERITY.NEEDS_HUMAN : severityFromAxe(v, { target: ctx.target }),
+      message: needsHuman ? `axe could not decide: ${v.help}` : v.help,
+    }));
+  };
+  for (const v of violations) for (const n of v.nodes) add(v, n, { needsHuman: false });
+  for (const v of incomplete) for (const n of v.nodes) add(v, n, { needsHuman: true });
   return out;
 }
 
 export async function checkStructure(page, ctx) {
   const s = await structure(page);
   const out = [];
-  const f = (rule, wcag, severity, message, target = 'page') => out.push(makeFinding(ctx, { source: 'structure', rule, wcag, severity, target, message }));
-  if (s.h1Count === 0) f('no-h1', ['2.4.6'], 'recommended', 'No visible level-1 heading');
-  if (s.h1Count > 1) f('many-h1', ['2.4.6'], 'optional', `${s.h1Count} visible level-1 headings`);
+  const f = (rule, wcag, severity, message, target = 'page') => out.push(makeFinding(ctx, { source: SOURCE.STRUCTURE, rule, wcag, severity, target, message }));
+  if (s.h1Count === 0) f('no-h1', ['2.4.6'], SEVERITY.RECOMMENDED, 'No visible level-1 heading');
+  if (s.h1Count > 1) f('many-h1', ['2.4.6'], SEVERITY.OPTIONAL, `${s.h1Count} visible level-1 headings`);
   const vis = s.headings.filter((h) => h.visible);
-  vis.forEach((h, i) => { if (i > 0 && h.level > vis[i - 1].level + 1) f('heading-skip', ['1.3.1'], 'recommended', `Heading level jumps from h${vis[i - 1].level} to h${h.level}`, `heading "${h.text}"`); });
-  if (!s.landmarks.some((l) => l.tag === 'main' || l.role === 'main')) f('no-main', ['1.3.1', '2.4.1'], 'recommended', 'No main landmark');
-  if (!s.skipLinks.length && s.landmarks.some((l) => l.tag === 'nav' || l.role === 'navigation')) f('no-skip-link', ['2.4.1'], 'recommended', 'Navigation present but no skip link (landmarks may satisfy 2.4.1: confirm by hand)');
+  vis.forEach((h, i) => { if (i > 0 && h.level > vis[i - 1].level + 1) f('heading-skip', ['1.3.1'], SEVERITY.RECOMMENDED, `Heading level jumps from h${vis[i - 1].level} to h${h.level}`, `heading "${h.text}"`); });
+  if (!s.landmarks.some((l) => l.tag === 'main' || l.role === 'main')) f('no-main', ['1.3.1', '2.4.1'], SEVERITY.RECOMMENDED, 'No main landmark');
+  if (!s.skipLinks.length && s.landmarks.some((l) => l.tag === 'nav' || l.role === 'navigation')) f('no-skip-link', ['2.4.1'], SEVERITY.RECOMMENDED, 'Navigation present but no skip link (landmarks may satisfy 2.4.1: confirm by hand)');
   return out;
 }
 
@@ -252,20 +276,20 @@ const where = (s) => `${s.el}${s.name ? ` "${s.name}"` : ''}`;
 export async function checkKeyboard(page, ctx, { maxTabs = 70, stops } = {}) {
   stops = stops ?? await tabWalk(page, maxTabs);
   const out = [];
-  const f = (rule, wcag, severity, target, message, source = 'keyboard') => out.push(makeFinding(ctx, { source, rule, wcag, severity, target, message }));
+  const f = (rule, wcag, severity, target, message, source = SOURCE.KEYBOARD) => out.push(makeFinding(ctx, { source, rule, wcag, severity, target, message }));
   for (const s of stops) {
-    if (s.el && s.indicator === false) f('no-focus-indicator', ['2.4.7'], 'required', where(s), 'Focus moves here but nothing visible changes');
-    if (s.offscreen) f('focus-offscreen', ['2.4.7', '2.4.11'], 'needs-human', where(s), 'Focus lands outside the viewport or hidden: confirm it scrolls into view and is not covered');
+    if (s.el && s.indicator === false) f('no-focus-indicator', ['2.4.7'], severityFor(['2.4.7'], ctx.target), where(s), 'Focus moves here but nothing visible changes');
+    if (s.offscreen) f('focus-offscreen', ['2.4.7', '2.4.11'], SEVERITY.NEEDS_HUMAN, where(s), 'Focus lands outside the viewport or hidden: confirm it scrolls into view and is not covered');
   }
   // keyboard trap: Tab cycles among some stops while others stay unreachable (a full wrap is normal), and not inside a dialog (the dialog check covers those)
   const loop = stops.find((s) => s.loop);
   const distinct = new Set(stops.filter((s) => s.el && s.id !== undefined).map((s) => s.id)).size;
   if (loop && !loop.inDialog && distinct < loop.reachable) {
-    f('keyboard-trap', ['2.1.2'], 'required', where(loop), `Tab cycles through ${distinct} stops and never reaches the other ${loop.reachable - distinct}`);
+    f('keyboard-trap', ['2.1.2'], severityFor(['2.1.2'], ctx.target), where(loop), `Tab cycles through ${distinct} stops and never reaches the other ${loop.reachable - distinct}`);
   }
   // DOM order vs visual order
   const jumps = visualOrderJumps(stops);
-  if (jumps.length) f('dom-visual-order', ['1.3.2', '2.4.3'], 'needs-human', where(jumps[0].to), `Tab order jumps back up the page ${jumps.length} time(s), first from ${where(jumps[0].from)} to ${where(jumps[0].to)}: DOM order may not match visual order`, 'order');
+  if (jumps.length) f('dom-visual-order', ['1.3.2', '2.4.3'], SEVERITY.NEEDS_HUMAN, where(jumps[0].to), `Tab order jumps back up the page ${jumps.length} time(s), first from ${where(jumps[0].from)} to ${where(jumps[0].to)}: DOM order may not match visual order`, 'order');
   out.push(...await checkCssOrder(page, ctx));
   return out;
 }
@@ -282,12 +306,13 @@ async function checkCssOrder(page, ctx) {
     }
     return res;
   });
-  return hits.map((t) => makeFinding(ctx, { source: 'order', rule: 'css-reorders-focusables', wcag: ['1.3.2', '2.4.3'], severity: 'needs-human', target: t, message: 'CSS changes the visual order of focusable content: check reading and tab order still match' }));
+  return hits.map((t) => makeFinding(ctx, { source: SOURCE.ORDER, rule: 'css-reorders-focusables', wcag: ['1.3.2', '2.4.3'], severity: SEVERITY.NEEDS_HUMAN, target: t, message: 'CSS changes the visual order of focusable content: check reading and tab order still match' }));
 }
 
 export async function checkLabels(page, ctx) {
+  await ensureVis(page);
   const hits = await page.evaluate(() => {
-    const vis = (e) => { const r = e.getBoundingClientRect(); const s = getComputedStyle(e); return r.width > 0 && r.height > 0 && s.visibility !== 'hidden' && s.display !== 'none'; };
+    const vis = window.__a11yVis;
     const out = [];
     for (const e of document.querySelectorAll('input:not([type=hidden]):not([type=submit]):not([type=button]):not([type=reset]):not([type=image]),select,textarea')) {
       if (!vis(e)) continue;
@@ -304,10 +329,10 @@ export async function checkLabels(page, ctx) {
   });
   const f = [];
   for (const h of hits.out) {
-    if (h.kind === 'placeholder-only') f.push(makeFinding(ctx, { source: 'label', rule: 'placeholder-only-label', wcag: ['3.3.2', '4.1.2'], severity: 'recommended', target: h.id, message: 'Field is named only by its placeholder, which disappears when typing' }));
-    else f.push(makeFinding(ctx, { source: 'label', rule: 'input-no-name', wcag: ['1.3.1', '4.1.2'], severity: 'required', target: h.id, message: h.brokenLabelledby ? 'Field has no accessible name: aria-labelledby points to an id that does not exist' : 'Field has no accessible name' }));
+    if (h.kind === 'placeholder-only') f.push(makeFinding(ctx, { source: SOURCE.LABEL, rule: 'placeholder-only-label', wcag: ['3.3.2', '4.1.2'], severity: SEVERITY.RECOMMENDED, target: h.id, message: 'Field is named only by its placeholder, which disappears when typing' }));
+    else f.push(makeFinding(ctx, { source: SOURCE.LABEL, rule: 'input-no-name', wcag: ['1.3.1', '4.1.2'], severity: severityFor(['1.3.1', '4.1.2'], ctx.target), target: h.id, message: h.brokenLabelledby ? 'Field has no accessible name: aria-labelledby points to an id that does not exist' : 'Field has no accessible name' }));
   }
-  for (const o of hits.orphans) f.push(makeFinding(ctx, { source: 'label', rule: 'orphan-label', wcag: ['1.3.1'], severity: 'recommended', target: o, message: 'Label points to a field id that does not exist' }));
+  for (const o of hits.orphans) f.push(makeFinding(ctx, { source: SOURCE.LABEL, rule: 'orphan-label', wcag: ['1.3.1'], severity: SEVERITY.RECOMMENDED, target: o, message: 'Label points to a field id that does not exist' }));
   return f;
 }
 
@@ -316,8 +341,8 @@ export async function checkContrastNonText(page, ctx) {
   const out = [];
   for (const r of rows) {
     const target = `${r.el}${r.name ? ` "${r.name}"` : ''}`;
-    if (r.ratio === null) out.push(makeFinding(ctx, { source: 'contrast', rule: 'non-text-contrast-unknown', wcag: ['1.4.11'], severity: 'needs-human', target, message: 'No border or ring found to measure (fill-only control or unknown): check the control against its background by hand' }));
-    else if (r.fail) out.push(makeFinding(ctx, { source: 'contrast', rule: 'non-text-contrast', wcag: ['1.4.11'], severity: 'required', target, message: `Control edge contrast ${r.ratio}:1 against its background (needs 3:1), from rendered colours` }));
+    if (r.ratio === null) out.push(makeFinding(ctx, { source: SOURCE.CONTRAST, rule: 'non-text-contrast-unknown', wcag: ['1.4.11'], severity: SEVERITY.NEEDS_HUMAN, target, message: 'No border or ring found to measure (fill-only control or unknown): check the control against its background by hand' }));
+    else if (r.fail) out.push(makeFinding(ctx, { source: SOURCE.CONTRAST, rule: 'non-text-contrast', wcag: ['1.4.11'], severity: severityFor(['1.4.11'], ctx.target), target, message: `Control edge contrast ${r.ratio}:1 against its background (needs 3:1), from rendered colours` }));
   }
   return out;
 }
@@ -325,21 +350,21 @@ export async function checkContrastNonText(page, ctx) {
 export async function checkReflow(page, ctx) {
   const vp = page.viewportSize();
   const r = await reflow(page, vp);
-  return r.hscroll ? [makeFinding(ctx, { source: 'reflow', rule: 'horizontal-scroll-320', wcag: ['1.4.10'], severity: 'required', target: r.over[0] ?? 'page', message: `Page scrolls sideways at 320px (content ${r.scrollW}px wide)${r.over.length ? `; first overflow: ${r.over.join(', ')}` : ''}` })] : [];
+  return r.hscroll ? [makeFinding(ctx, { source: SOURCE.REFLOW, rule: 'horizontal-scroll-320', wcag: ['1.4.10'], severity: severityFor(['1.4.10'], ctx.target), target: r.over[0] ?? 'page', message: `Page scrolls sideways at 320px (content ${r.scrollW}px wide)${r.over.length ? `; first overflow: ${r.over.join(', ')}` : ''}` })] : [];
 }
 
 export async function checkZoom(page, ctx) {
   const vp = page.viewportSize();
   const r = await zoom200(page, vp);
   const out = [];
-  if (r.hscroll) out.push(makeFinding(ctx, { source: 'zoom', rule: 'horizontal-scroll-zoom200', wcag: ['1.4.4', '1.4.10'], severity: 'required', target: 'page', message: `Page scrolls sideways at 200% zoom (content ${r.scrollW}px, viewport ${r.clientW}px)` }));
-  for (const c of r.clipped) out.push(makeFinding(ctx, { source: 'zoom', rule: 'clipped-text-zoom200', wcag: ['1.4.4'], severity: 'needs-human', target: c, message: 'Text looks clipped at 200% zoom: confirm nothing is lost' }));
+  if (r.hscroll) out.push(makeFinding(ctx, { source: SOURCE.ZOOM, rule: 'horizontal-scroll-zoom200', wcag: ['1.4.4', '1.4.10'], severity: severityFor(['1.4.4', '1.4.10'], ctx.target), target: 'page', message: `Page scrolls sideways at 200% zoom (content ${r.scrollW}px, viewport ${r.clientW}px)` }));
+  for (const c of r.clipped) out.push(makeFinding(ctx, { source: SOURCE.ZOOM, rule: 'clipped-text-zoom200', wcag: ['1.4.4'], severity: SEVERITY.NEEDS_HUMAN, target: c, message: 'Text looks clipped at 200% zoom: confirm nothing is lost' }));
   return out;
 }
 
 export async function checkSpacing(page, ctx) {
   const r = await textSpacing(page);
-  return r.newlyClipped.map((c) => makeFinding(ctx, { source: 'spacing', rule: 'text-spacing-clipped', wcag: ['1.4.12'], severity: 'required', target: c, message: 'Text is clipped once WCAG 1.4.12 text spacing is applied' }));
+  return r.newlyClipped.map((c) => makeFinding(ctx, { source: SOURCE.SPACING, rule: 'text-spacing-clipped', wcag: ['1.4.12'], severity: severityFor(['1.4.12'], ctx.target), target: c, message: 'Text is clipped once WCAG 1.4.12 text spacing is applied' }));
 }
 
 const DIALOG_SEL = '[role=dialog],[role=alertdialog],dialog[open],[aria-modal=true]';
@@ -349,25 +374,26 @@ const DIALOG_SEL = '[role=dialog],[role=alertdialog],dialog[open],[aria-modal=tr
  * Presses Esc, then re-opens the dialog by clicking `opener` again so later steps still find it open.
  */
 export async function checkDialog(page, ctx, { opener } = {}) {
-  const f = (rule, wcag, severity, message, target = 'dialog') => makeFinding(ctx, { source: 'dialog', rule, wcag, severity, target, message });
+  await ensureVis(page);
+  const f = (rule, wcag, severity, message, target = 'dialog') => makeFinding(ctx, { source: SOURCE.DIALOG, rule, wcag, severity, target, message });
   const state = () => page.evaluate((sel) => {
-    const vis = (e) => { const r = e.getBoundingClientRect(); const s = getComputedStyle(e); return r.width > 0 && r.height > 0 && s.visibility !== 'hidden' && s.display !== 'none'; };
+    const vis = window.__a11yVis;
     const d = [...document.querySelectorAll(sel)].find(vis);
     return { open: !!d, focusInside: !!d && d.contains(document.activeElement) };
   }, DIALOG_SEL);
   const before = await state();
-  if (!before.open) return [f('dialog-not-found', ['4.1.2'], 'needs-human', 'Step says a dialog is open but no visible dialog element (role=dialog, dialog[open], aria-modal) was found')];
+  if (!before.open) return [f('dialog-not-found', ['4.1.2'], SEVERITY.NEEDS_HUMAN, 'Step says a dialog is open but no visible dialog element (role=dialog, dialog[open], aria-modal) was found')];
   const out = [];
-  if (!before.focusInside) out.push(f('dialog-focus-not-inside', ['2.4.3'], 'required', 'Dialog is open but keyboard focus is outside it'));
+  if (!before.focusInside) out.push(f('dialog-focus-not-inside', ['2.4.3'], severityFor(['2.4.3'], ctx.target), 'Dialog is open but keyboard focus is outside it'));
   await page.keyboard.press('Escape');
   await page.waitForTimeout(200);
   const after = await state();
   if (after.open) {
-    out.push(f('dialog-esc-does-not-close', ['2.1.1'], 'recommended', 'Esc does not close the dialog (a visible close control must exist: confirm by hand)'));
+    out.push(f('dialog-esc-does-not-close', ['2.1.1'], SEVERITY.RECOMMENDED, 'Esc does not close the dialog (a visible close control must exist: confirm by hand)'));
     return out;
   }
-  if (!opener) out.push(f('dialog-focus-return-unknown', ['2.4.3'], 'needs-human', 'Dialog was not opened by a click step, so where focus should return is unknown'));
-  else if (!(await opener.evaluate((el) => el === document.activeElement).catch(() => false))) out.push(f('dialog-focus-not-returned', ['2.4.3'], 'required', 'After Esc, focus did not return to the control that opened the dialog'));
+  if (!opener) out.push(f('dialog-focus-return-unknown', ['2.4.3'], SEVERITY.NEEDS_HUMAN, 'Dialog was not opened by a click step, so where focus should return is unknown'));
+  else if (!(await opener.evaluate((el) => el === document.activeElement).catch(() => false))) out.push(f('dialog-focus-not-returned', ['2.4.3'], severityFor(['2.4.3'], ctx.target), 'After Esc, focus did not return to the control that opened the dialog'));
   if (opener) { await opener.click().catch(() => {}); await page.waitForTimeout(200); }
   return out;
 }
@@ -375,22 +401,35 @@ export async function checkDialog(page, ctx, { opener } = {}) {
 // ---------- all checks at one checkpoint ----------
 
 /**
- * Run every check that applies at this width. Reflow runs at 320; zoom 200% and text spacing at 1280
- * (docs/decisions.md). Returns { findings, ran, skipped }.
+ * Which widths run the width-sensitive checks (docs/decisions.md): reflow at 320 if present, else the narrowest
+ * width up to 400; zoom 200% and text spacing at the widest width, if it is at least 1280.
  */
-export async function runChecks(page, ctx, { dialog = false, opener, maxTabs = 70 } = {}) {
+export function planChecks(widths) {
+  const sorted = [...widths].sort((a, b) => a - b);
+  const reflowAt = sorted.includes(320) ? 320 : sorted[0] <= 400 ? sorted[0] : null;
+  const widest = sorted[sorted.length - 1];
+  return { reflowAt, zoomAt: widest >= 1280 ? widest : null };
+}
+
+/**
+ * Run every check that applies at this width. `plan` (from planChecks over all the widths of the run) says where
+ * reflow and zoom/spacing run; without it the plan is made from this one width. Returns { findings, ran, skipped }.
+ */
+export async function runChecks(page, ctx, { dialog = false, opener, maxTabs = 70, plan } = {}) {
   const width = ctx.width ?? page.viewportSize()?.width;
+  const { reflowAt, zoomAt } = plan ?? planChecks([width]);
   const c = { ...ctx, width, url: ctx.url ?? page.url().replace(/^https?:\/\/[^/]+/, '') };
   const ran = [], skipped = [], findings = [];
   const run = async (name, fn) => { findings.push(...await fn()); ran.push(name); };
+  await ensureVis(page);
   await run('axe', () => checkAxe(page, c));
   await run('structure', () => checkStructure(page, c));
   await run('keyboard+order', () => checkKeyboard(page, c, { maxTabs }));
   await run('labels', () => checkLabels(page, c));
   await run('non-text contrast', () => checkContrastNonText(page, c));
-  if (width <= 320) await run('reflow 320', () => checkReflow(page, c)); else skipped.push(`reflow (runs at 320px, this was ${width}px)`);
-  if (width === 1280) { await run('zoom 200%', () => checkZoom(page, c)); await run('text spacing', () => checkSpacing(page, c)); }
-  else skipped.push(`zoom 200% and text spacing (run at 1280px, this was ${width}px)`);
+  if (width === reflowAt) await run('reflow 320', () => checkReflow(page, c)); else skipped.push('reflow (runs at 320px, or the narrowest width up to 400px)');
+  if (width === zoomAt) { await run('zoom 200%', () => checkZoom(page, c)); await run('text spacing', () => checkSpacing(page, c)); }
+  else skipped.push('zoom 200% and text spacing (run at the widest width, from 1280px)');
   if (dialog) await run('dialog', () => checkDialog(page, c, { opener }));
   return { findings, ran, skipped };
 }

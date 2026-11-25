@@ -10,7 +10,7 @@ Output: `<docs.rawOutput>/<YYYY-MM-DD>/<flow>/findings.json` and `summary.md` (c
 
 ## What runs at each `scan`
 
-axe (WCAG 2.0 to 2.2 A/AA tags), structure (headings, landmarks, skip link), tab walk (focus indicator, off-screen focus, keyboard trap), DOM order vs visual order, inputs with no accessible name, non-text contrast of controls (from rendered colours). Reflow runs at 320 px; zoom 200% and text spacing at 1280 px. With `"dialog": true` the dialog check also runs: focus inside, Esc closes, focus returns to the opener (the check re-opens the dialog afterwards). Anything the check cannot decide is `needs-human`.
+axe (WCAG 2.0 to 2.2 A/AA tags), structure (headings, landmarks, skip link), tab walk (focus indicator, off-screen focus, keyboard trap), DOM order vs visual order, inputs with no accessible name, non-text contrast of controls (from rendered colours). Reflow runs at 320 px (else the narrowest width up to 400); zoom 200% and text spacing at the widest width, from 1280 px. Before walking, every environment variable named in a flow's `auth` or `valueEnv` must be set (the names are listed if not). Locators are strict: one that matches several elements fails; add `"nth": 0` to pick one on purpose. With `"dialog": true` the dialog check also runs: focus inside, Esc closes, focus returns to the opener (the check re-opens the dialog afterwards). Anything the check cannot decide is `needs-human`.
 
 ## In an existing Playwright suite
 

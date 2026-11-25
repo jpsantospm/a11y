@@ -3,7 +3,9 @@ import assert from 'node:assert/strict';
 import { fingerprint } from './fingerprint.mjs';
 import { locatorSpec, describeStep, runStep } from './steps.mjs';
 import { severityFromAxe, wcagFromTags, visualOrderJumps } from './checks.mjs';
-import { summarize, dedupe, countBySeverity } from './run.mjs';
+import { summarize, dedupe, countBySeverity, missingEnv } from './run.mjs';
+import { stableAxeTarget, stableSelector, planChecks } from './checks.mjs';
+import { severityFor, SEVERITY, SOURCE } from '../findings.mjs';
 
 test('fingerprint is stable and sensitive to every part', () => {
   const a = { flow: 'f', checkpoint: 'c', rule: 'r', target: 't' };
@@ -33,10 +35,10 @@ test('describeStep names the action and never shows a secret', () => {
 });
 
 test('fill with a missing env var names the variable, not a value', async () => {
-  const page = { getByLabel: () => ({ first: () => ({ fill: async () => { throw new Error('should not fill'); } }) }) };
+  const page = { getByLabel: () => ({ fill: async () => { throw new Error('should not fill'); } }) };
   await assert.rejects(runStep(page, { fill: { label: 'P' }, valueEnv: 'A11Y_MISSING' }, { env: {} }), /A11Y_MISSING is not set/);
   let filled;
-  const page2 = { getByLabel: () => ({ first: () => ({ fill: async (v) => { filled = v; } }) }) };
+  const page2 = { getByLabel: () => ({ fill: async (v) => { filled = v; } }) };
   await runStep(page2, { fill: { label: 'P' }, valueEnv: 'S' }, { env: { S: 'secret' } });
   assert.equal(filled, 'secret');
 });
@@ -80,4 +82,55 @@ test('summary counts by severity, lists top items and what was not checked', () 
   assert.match(md, /NOT checked/);
   assert.match(md, /recheck on real data/);
   assert.equal(dedupe([fs[0], { ...fs[0], width: 1280 }]).length, 1);
+});
+
+test('locator nth is optional and applied; no .first() hides ambiguity', async () => {
+  assert.deepEqual(locatorSpec({ role: 'button', name: 'Save', nth: 1 }), { method: 'getByRole', args: ['button', { name: 'Save' }], nth: 1 });
+  assert.throws(() => locatorSpec({ text: 'x', nth: -1 }), /nth/);
+  const calls = [];
+  const loc = { click: async () => calls.push('click'), nth: (n) => ({ click: async () => calls.push(`nth${n}`) }) };
+  const page = { getByText: () => loc };
+  await runStep(page, { click: { text: 'x' } });
+  await runStep(page, { click: { text: 'x', nth: 2 } });
+  assert.deepEqual(calls, ['click', 'nth2']);
+});
+
+test('severityFor follows the target', () => {
+  assert.equal(severityFor(['1.4.3']), SEVERITY.REQUIRED);
+  assert.equal(severityFor(['2.4.11']), SEVERITY.REQUIRED);
+  assert.equal(severityFor(['2.4.11'], { wcag: '2.1', level: 'AA' }), SEVERITY.RECOMMENDED);
+  assert.equal(severityFor(['1.4.11'], { wcag: '2.0', level: 'AA' }), SEVERITY.RECOMMENDED);
+  assert.equal(severityFor(['1.4.3'], { wcag: '2.2', level: 'A' }), SEVERITY.RECOMMENDED);
+  assert.equal(severityFor(['2.4.3'], { wcag: '2.0', level: 'A' }), SEVERITY.REQUIRED);
+  assert.equal(severityFor(['1.4.6']), SEVERITY.RECOMMENDED);
+  assert.equal(severityFor([]), SEVERITY.RECOMMENDED);
+  assert.ok(Object.isFrozen(SEVERITY) && Object.isFrozen(SOURCE) && SOURCE.ARIA_SNAPSHOT === 'aria-snapshot');
+});
+
+test('axe ids survive class-hash, nth-child and markup churn', () => {
+  const node = (target, html) => ({ target: [target], html });
+  // hashed classes and nth-child positions are dropped from the fallback selector
+  assert.equal(stableSelector('div.css-1x2y3z > ul:nth-child(3) > li.item'), 'div > ul > li.item');
+  assert.equal(stableAxeTarget(node('.sc-bdnylx.kJxZpA > span', '<span class="x">')), 'span');
+  assert.equal(stableAxeTarget(node('.css-abc12 .card', '<div>')), '.card');
+  // the same button after a re-styling and a reorder keeps its target
+  assert.equal(stableAxeTarget(node('.css-aaa11 > button:nth-child(2)', '<button class="css-aaa11">Save</button>')), 'button "Save"');
+  assert.equal(stableAxeTarget(node('.css-zzz99 > button:nth-child(5)', '<button class="css-zzz99">Save</button>')), 'button "Save"');
+  // preference order
+  assert.equal(stableAxeTarget(node('x', '<input data-testid="email" id="a">')), 'input[data-testid=email]');
+  assert.equal(stableAxeTarget(node('x', '<input id="email">')), 'input#email');
+  assert.equal(stableAxeTarget(node('x', '<input id=":r1:" name="email">')), 'input[name=email]');
+  assert.equal(stableAxeTarget(node('x', '<div role="img" aria-label="Logo">')), 'img "Logo"');
+});
+
+test('missingEnv names the variables that are not set, never their values', () => {
+  const flows = [{ auth: { userEnv: 'U', passwordEnv: 'P' }, steps: [{ fill: { label: 'x' }, valueEnv: 'T' }] }];
+  assert.deepEqual(missingEnv(flows, { U: 'secret' }), ['P', 'T']);
+  assert.deepEqual(missingEnv(flows, { U: '1', P: '2', T: '3' }), []);
+});
+
+test('check plan: reflow at 320 or the narrowest up to 400; zoom at the widest from 1280', () => {
+  assert.deepEqual(planChecks([320, 390, 1280]), { reflowAt: 320, zoomAt: 1280 });
+  assert.deepEqual(planChecks([390, 1440]), { reflowAt: 390, zoomAt: 1440 });
+  assert.deepEqual(planChecks([768, 1024]), { reflowAt: null, zoomAt: null });
 });

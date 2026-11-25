@@ -96,3 +96,14 @@ test('runChecks picks checks by width; a11yScan returns findings', async (t) => 
   assert.ok(fs.length > 0 && fs.every((f) => f.evidence === 'mock-data'));
   await assert.rejects(a11yScan({}, {}), /needs/);
 });
+
+test('axe keeps every node, and ids do not depend on class hashes', async (t) => {
+  if (skip) return t.skip(skip);
+  const imgs = (cls) => Array.from({ length: 12 }, (_, i) => `<img id="pic-${String.fromCharCode(97 + i)}" class="${cls}" src="x.png">`).join('');
+  const page = (cls) => `<html lang="en"><head><title>t</title></head><body><main><h1>x</h1>${imgs(cls)}</main></body></html>`;
+  const a = (await withPage(page('css-aaa111'), (p) => checkAxe(p, ctx))).filter((f) => f.rule === 'image-alt');
+  const b = (await withPage(page('css-bbb222'), (p) => checkAxe(p, ctx))).filter((f) => f.rule === 'image-alt');
+  assert.equal(a.length, 12);
+  assert.deepEqual(a.map((f) => f.id).sort(), b.map((f) => f.id).sort());
+  assert.equal(new Set(a.map((f) => f.id)).size, 12);
+});

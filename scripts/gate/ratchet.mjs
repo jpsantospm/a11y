@@ -1,5 +1,7 @@
 // Known-failures ratchet (docs/decisions.md § Gate). Pure functions, no I/O.
-export const FAILING = ['required', 'recommended'];
+import { SEVERITY } from '../findings.mjs';
+
+export const FAILING = [SEVERITY.REQUIRED, SEVERITY.RECOMMENDED];
 
 /**
  * @returns {{ newFailures: object[], stale: object[], accepted: object[], ignored: object[] }}

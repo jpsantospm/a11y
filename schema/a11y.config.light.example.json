@@ -1,0 +1,42 @@
+{
+  "version": 1,
+  "project": {
+    "name": "Example Staff Tool",
+    "languages": {
+      "default": "en"
+    }
+  },
+  "triage": {
+    "audience": [
+      "staff"
+    ],
+    "operator": "private",
+    "euConsumers": false,
+    "track": "light",
+    "decidedOn": "2026-11-25"
+  },
+  "target": {
+    "wcag": "2.2",
+    "level": "AA"
+  },
+  "stack": {
+    "framework": "react",
+    "e2e": {
+      "runner": "none"
+    },
+    "lint": {
+      "tool": "eslint",
+      "config": "eslint.config.js"
+    },
+    "ci": "github-actions"
+  },
+  "docs": {
+    "accessibilityMd": "ACCESSIBILITY.md",
+    "dir": "docs/accessibility",
+    "rawOutput": ".a11y/"
+  },
+  "gate": {
+    "knownFailures": "docs/accessibility/known-failures.json",
+    "ci": true
+  }
+}
