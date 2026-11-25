@@ -1,11 +1,11 @@
 <!--
-Filled by: `gate` (offers to add these lines to the project's UI checklist or PR template).
+Filled by: `gate`, which writes this file into the project as `<docs.dir>/dod.md` and offers its lines for the project's UI checklist or PR template. This is the one source of the definition of done; other files link here.
 Config fields: gate.ci, docs.dir, docs.statement, flows, widths.
 Track: Full = all lines. Middle = drop the statement line. Light = keep the first five lines only.
 -->
 # Accessibility: definition of done for a UI change
 
-Add these lines to the project's UI checklist. Tick each, or write why it does not apply.
+Tick each line, or write why it does not apply. If the product has real-time communication (calls, live chat), also run a short screen-reader check on that change.
 
 - [ ] **Focus returns.** After a dialog, menu or popover closes, focus goes back to what opened it; focus is never lost or trapped.
 - [ ] **Status is announced.** Loading, success, error and other changes without a page load are announced to a screen reader.

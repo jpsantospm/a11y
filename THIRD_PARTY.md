@@ -37,13 +37,13 @@ Findings table and the Block / Approve verdict adapted from [jakubkrehel/skills]
 Ideas only, written in our own words. No text copied.
 
 - [jakubkrehel/skills](https://github.com/jakubkrehel/skills) (MIT)
-- [ibelick/ui-skills](https://github.com/ibelick/ui-skills) @ `7ef0076`
+- [ibelick/ui-skills](https://github.com/ibelick/ui-skills) @ `7ef0076` (MIT)
 - [anthropics/knowledge-work-plugins](https://github.com/anthropics/knowledge-work-plugins), `accessibility-review` (Apache-2.0)
 - [ChromeDevTools/chrome-devtools-mcp](https://github.com/ChromeDevTools/chrome-devtools-mcp), `a11y-debugging` @ `4b9acc99` (Apache-2.0)
-- [wshobson/agents](https://github.com/wshobson/agents) @ `c96b5f6`
-- [community-access/accessibility-agents](https://github.com/community-access/accessibility-agents) @ `a538edc`
-- [addyosmani/agent-skills](https://github.com/addyosmani/agent-skills) @ `e997ac5`
-- [addyosmani/web-quality-skills](https://github.com/addyosmani/web-quality-skills) @ `afa8da9`
-- UK Government Digital Service, 2017 accessibility tools audit (the figures quoted in `docs/decisions.md`)
+- [wshobson/agents](https://github.com/wshobson/agents) @ `c96b5f6` (MIT)
+- [community-access/accessibility-agents](https://github.com/community-access/accessibility-agents) @ `a538edc` (MIT)
+- [addyosmani/agent-skills](https://github.com/addyosmani/agent-skills) @ `e997ac5` (MIT)
+- [addyosmani/web-quality-skills](https://github.com/addyosmani/web-quality-skills) @ `afa8da9` (MIT)
+- UK Government Digital Service, 2017 accessibility tools audit (the figures quoted in `references/findings.md`)
 
-`scripts/walk/checks.mjs` ports the author's own earlier code (`lf-a11y-walk`), so it carries no third-party licence.
+`scripts/walk/checks.mjs` ports the author's earlier walk prototype, so it carries no third-party licence.

@@ -1,6 +1,6 @@
 # EU law: what a product must do
 
-**In short.** If you sell a service to consumers in the EU (a web shop, a subscription, banking, e-books, passenger transport and similar), the European Accessibility Act (EAA) has applied to you since **28 June 2025**. Your product must be accessible, you must publish how it meets the requirements, and you must tell the national authority if it doesn't. The technical yardstick is EN 301 549, which for the web means **WCAG 2.1 AA today**. Public bodies follow a separate directive and cover their intranets too. Staff tools are not under the EAA, but employers must still adapt work for a disabled employee.
+**In short.** If you sell a service to consumers in the EU (a web shop, a subscription, banking, e-books, passenger transport and similar), the European Accessibility Act (EAA) has applied to you since **28 June 2025**. Your product must be accessible, you must publish how it meets the requirements, and you must tell the national authority if it doesn't. The technical yardstick is EN 301 549, which for the web means **WCAG 2.1 AA today**: the reference used today is EN 301 549 v3.2.1 (WCAG 2.1 AA). Public bodies follow a separate directive and cover their intranets too. Staff tools are not under the EAA, but employers must still adapt work for a disabled employee.
 
 Which rules apply to you is decided by the **service provider** (the business that sells the service), not by the team that builds the app. Questions about exemptions are legal questions: pass them to the provider.
 
@@ -9,7 +9,7 @@ Which rules apply to you is decided by the **service provider** (the business th
 ### Who it applies to
 
 - **Services in scope** include e-commerce services (Art. 3(23)): for example an online subscription sale needs accessible identification, security, payment and accessibility information. Electronic communications services are in scope too, but calls that are only "a minor ancillary feature" of another service are not (Directive (EU) 2018/1972 Art. 2(5)). Whether a feature is that minor is a legal judgement for the provider.
-- **Since 28 June 2025** for services (Art. 4(5)).
+- **Since 28 June 2025** for services: Member States apply the measures from that date (Art. 31(2) of Directive 2019/882; read on EUR-Lex CELEX:32019L0882, 2026-11-25). The obligation itself is Art. 4(5).
 - **Microenterprise exemption:** services provided by a microenterprise are exempt. A microenterprise has **fewer than 10 staff and turnover or balance sheet of €2 million or less**. The provider must confirm it applies. Build the accessible product anyway if you can: it costs little and customers and contracts often ask for it.
 - **Transitional periods** (for example contracts signed before the date, self-service terminals): not in the sources checked for this kit. **To verify** on EUR-Lex (Directive 2019/882 Art. 32) before telling anyone how long they have.
 
@@ -33,20 +33,9 @@ Anything beyond the directive (extra statement content, complaint channels, cons
 
 ## EN 301 549: the technical standard
 
-**Current reference for the EAA: EN 301 549 v3.2.1 (2021)**, whose web clause is WCAG 2.1 AA. v3.2.1 is cited in the Official Journal by Implementing Decision (EU) [2021/1339](https://eur-lex.europa.eu/eli/dec_impl/2021/1339/oj) **under the Web Accessibility Directive (public sector)**. The KB research on 2026-11-24 found no act citing a version "in support of" the EAA; this is the open point to **re-check** (see below).
-
-**v4.1.1 was published by ETSI in September 2026** and is based on WCAG 2.2. It is **not yet cited in the Official Journal** (checked 2026-11-24/25, secondary status pages). Expected citation: 16 Dec 2026 (NDA Ireland) or 22 Jan 2027 (a tracker, secondary). **Re-check on EUR-Lex in January 2027**, and before any claim of conformity.
+The reference used today is EN 301 549 v3.2.1 (WCAG 2.1 AA). v4.1.1 (WCAG 2.2 AA) is published but not yet cited in the Official Journal. Status, expected date and what changes in v4.1.1: [../en-301-549.md](../en-301-549.md); that file is the only place the status is kept.
 
 What the kit does meanwhile: it aims at **WCAG 2.2 AA (v4.1.1)** and treats **WCAG 2.1 AA (v3.2.1)** as the legal floor. Because 2.2 AA includes everything in 2.1 AA, one checklist covers both.
-
-What changes in v4.1.1, in short (clause text read on the Government of Canada's verbatim reproduction, because the ETSI PDF was not readable):
-
-- Clause 9 (web) maps WCAG 2.2 A/AA one to one (new: 2.4.11, 2.5.7, 2.5.8, 3.2.6, 3.3.7, 3.3.8). **4.1.1 Parsing is removed.**
-- New **9.7**: a page must not block or override the user's display preferences (forced colours, contrast, text size and so on) unless essential. Never lock zoom (`maximum-scale=1`). Automated tools don't test it.
-- Clause **12.3** (documentation and support) replaces v3's "effective communication": if there is an official web page about the service, its documentation links (directly or onward) to information on accessibility features, how to use them and how to get support. A footer link is the standard's own example. **12.2**: information and support must themselves meet clause 9.
-- **4.2.11**: accessibility features must not cost the user privacy.
-- **5.3**: biometrics must never be the only means of identification (matters if passkeys or WebAuthn are used).
-- Clause 6 (calls): new total-conversation and real-time-text rules; 6.6 is downgraded to a recommendation. Relevant only for products with calls.
 
 ## Public sector (Directive (EU) 2016/2102)
 
@@ -86,7 +75,7 @@ If the user says "worldwide", ask **which markets** they actually sell to. If th
 - Directive 2000/78/EC: [CELEX 32000L0078](https://eur-lex.europa.eu/legal-content/EN/TXT/HTML/?uri=CELEX:32000L0078), 2026-11-25.
 - Directive (EU) 2018/1972 Art. 2(5).
 - Implementing Decision (EU) [2021/1339](https://eur-lex.europa.eu/eli/dec_impl/2021/1339/oj).
-- EN 301 549 v4.1.1: [ETSI PDF](https://www.etsi.org/deliver/etsi_en/301500_301599/301549/04.01.01_60/en_301549v040101p.pdf); status: [AccessibleEU, 7 Sep 2026](https://accessible-eu-centre.ec.europa.eu/content-corner/news/european-accessibility-standard-en-301-549-has-been-updated-2026-09-07_en).
+- EN 301 549 v3.2.1 and v4.1.1: sources in [../en-301-549.md](../en-301-549.md).
 - More in [primary-sources.md](primary-sources.md).
 
 Last checked: 2026-11-25

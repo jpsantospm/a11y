@@ -9,10 +9,10 @@ Findings table and the Block/Approve verdict adapted from jakubkrehel/skills bet
 
 ## TL;DR
 
-- **Compliant?** {{No / Partly / Not known. One sentence on why, against WCAG {{target.wcag}} {{target.level}}.}}
+- **Compliant?** {{No / Partly / Not known. One sentence on why, against WCAG {{target.wcag}} {{target.level}}. A source-only audit (no walk yet): "Not claimed: only the source was read."}}
 - **What non-compliance can entail:** {{Full: fines and a published decision, complaints to the regulator, lost customers, in the markets named. Middle: contracts and tenders may require EN 301 549. Light: an employer must adapt work for a disabled employee, so this tool must be fixable.}}
 - **What first:** {{the 1 to 3 fixes or steps that matter most, in plain words}}.
-- **Verdict:** {{Block (a required finding remains) | Approve (none remain; the rest is work to do)}}.
+- **Verdict:** {{Block (a required finding remains) | Approve (none remain; the rest is work to do) | none, for a source-only audit}}.
 - Counts: required {{n}} · recommended {{n}} · optional {{n}} · needs-human {{n}}. Walked {{n of n}} flows.
 
 ## 1. How to read this
@@ -70,10 +70,10 @@ Group by severity, one row per root cause, listing every place it appears. `Wher
 - Account states not tried: {{list}}
 - Not covered by automation: screen-reader use, voice control, cognitive load, content quality (alt text, reading level), real data, third-party screens: {{list}}
 - Screen-reader and voice-control pass: {{done on date / not done}}
-- Widths run: {{widths}}; zoom 200% and text spacing at 1280.
+- Widths run: {{widths}}; zoom 200% and text spacing at the widest width (at least 1280).
 - Anything else: {{list}}
 
-Automated checks find only part of the problems. In a 2017 UK government test, the best single tool found 41% of known barriers and 29% were missed by every tool tested.
+Automated checks find only part of the problem; see `references/findings.md`.
 
 ## 6. Next
 

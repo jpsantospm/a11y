@@ -1,6 +1,6 @@
 # Manual assistive-technology checks
 
-Automated checks cover only part of the problem. The UK Government Digital Service's 2017 test of accessibility tools found that the best single tool caught 41% of the known barriers, and 29% were missed by every tool tested. Only a person using the product the way a disabled user would can find the rest: wrong reading order, unclear announcements, focus that gets lost, controls that don't work by voice.
+Automated checks cover only part of the problem. Automation finds only part of the problem (see `../findings.md`). Only a person using the product the way a disabled user would can find the rest: wrong reading order, unclear announcements, focus that gets lost, controls that don't work by voice.
 
 **What you must do:** before a release that changes a flow, run the manual pass in `templates/manual-pass.md` on the minimum set below. **What happens if you don't:** the kit can only say "automated checks passed", never "this works with a screen reader".
 

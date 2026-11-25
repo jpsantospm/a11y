@@ -14,7 +14,9 @@ Directive (EU) 2019/882:
 - Procedures that keep the service compliant as it changes (Annex V(3)).
 - Support services, where they exist, give accessibility and assistive-technology compatibility information in accessible modes (Annex I III(d)).
 
-## Standard clauses (EN 301 549 v4.1.1)
+## Standard clauses (EN 301 549)
+
+Clauses 12.2, 12.3, 3.2.6 and 4.2.11 are v4.1.1 clauses: **required once v4.1.1 is cited; recommended now** (status: [en-301-549.md](en-301-549.md)).
 
 | Item | Clause |
 |---|---|
@@ -28,9 +30,9 @@ Directive (EU) 2019/882:
 | Required | Good practice |
 |---|---|
 | Information duty | Per-criterion status |
-| 12.2, 12.3, 3.2.6, 4.2.11 | Dated known-issues list |
-| Support channel and feedback route | Complaints paragraph |
-| "How we keep it compliant" | |
+| Support channel and feedback route | Dated known-issues list |
+| "How we keep it compliant" | Complaints paragraph |
+| | 12.2, 12.3, 3.2.6, 4.2.11 (required once v4.1.1 is cited; recommended now) |
 
 Mark each item, so good practice can be cut without breaking compliance.
 
