@@ -1,0 +1,244 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://github.com/jpsantos7/a11y/schema/a11y.config.schema.json",
+  "title": "a11y.config.json",
+  "description": "The one config file the a11y kit keeps at a project's root. It never holds secrets: only the names of environment variables.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["version", "project", "triage", "markets", "target", "stack", "flows"],
+  "properties": {
+    "$schema": { "type": "string" },
+    "version": { "const": 1 },
+    "project": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["name", "languages"],
+      "properties": {
+        "name": { "type": "string", "minLength": 1 },
+        "glossaryFile": { "type": "string", "description": "File with the project's own words. Empty or missing: use the UI's screen names." },
+        "languages": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["default"],
+          "properties": {
+            "default": { "$ref": "#/$defs/languageTag" },
+            "audit": { "$ref": "#/$defs/languageTag" },
+            "proposal": { "$ref": "#/$defs/languageTag" },
+            "statement": { "$ref": "#/$defs/languageTag" },
+            "github": { "$ref": "#/$defs/languageTag" }
+          }
+        }
+      }
+    },
+    "triage": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["audience", "operator", "euConsumers", "track", "decidedOn"],
+      "properties": {
+        "audience": {
+          "type": "array",
+          "minItems": 1,
+          "uniqueItems": true,
+          "items": { "enum": ["public", "business", "staff"] }
+        },
+        "operator": { "enum": ["private", "public-body"] },
+        "euConsumers": { "type": "boolean" },
+        "track": { "enum": ["full", "middle", "light"] },
+        "decidedOn": { "type": "string", "format": "date" }
+      }
+    },
+    "markets": {
+      "type": "array",
+      "minItems": 1,
+      "uniqueItems": true,
+      "items": { "type": "string", "pattern": "^[A-Z]{2}$", "description": "EU or an ISO 3166-1 country code." }
+    },
+    "target": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["wcag", "level"],
+      "properties": {
+        "wcag": { "enum": ["2.0", "2.1", "2.2"] },
+        "level": { "enum": ["A", "AA", "AAA"] }
+      }
+    },
+    "stack": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["framework", "e2e", "lint", "ci", "app"],
+      "properties": {
+        "framework": { "enum": ["react", "vue", "angular", "svelte", "html", "other"] },
+        "e2e": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["runner"],
+          "properties": {
+            "runner": { "enum": ["playwright", "cypress", "webdriverio", "none"] },
+            "config": { "type": "string" }
+          }
+        },
+        "lint": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["tool"],
+          "properties": {
+            "tool": { "type": "string", "minLength": 1 },
+            "config": { "type": "string" }
+          }
+        },
+        "ci": { "enum": ["github-actions", "gitlab", "other", "none"] },
+        "app": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["start", "baseUrl"],
+          "properties": {
+            "start": { "type": "string", "minLength": 1 },
+            "baseUrl": { "type": "string", "format": "uri" }
+          }
+        },
+        "mockBackend": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["start"],
+          "properties": {
+            "start": { "type": "string", "minLength": 1 },
+            "notes": { "type": "string" }
+          }
+        }
+      }
+    },
+    "widths": {
+      "type": "array",
+      "minItems": 1,
+      "uniqueItems": true,
+      "items": { "type": "integer", "minimum": 200, "maximum": 4000 },
+      "default": [320, 390, 1280]
+    },
+    "flows": {
+      "type": "array",
+      "minItems": 1,
+      "items": { "$ref": "#/$defs/flow" }
+    },
+    "people": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "a11yDecider": { "type": "string" },
+        "accountOwner": { "type": "string" },
+        "atTesters": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": ["name", "platform", "reader"],
+            "properties": {
+              "name": { "type": "string" },
+              "platform": { "type": "string" },
+              "reader": { "type": "string" }
+            }
+          }
+        }
+      }
+    },
+    "docs": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "accessibilityMd": { "type": "string", "default": "ACCESSIBILITY.md" },
+        "dir": { "type": "string", "default": "docs/accessibility" },
+        "statement": { "type": "string" },
+        "rawOutput": { "type": "string", "default": ".a11y/" }
+      }
+    },
+    "gate": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "knownFailures": { "type": "string" },
+        "ci": { "type": "boolean" }
+      }
+    },
+    "pr": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "maxLines": { "type": "integer", "minimum": 1 },
+        "maxFiles": { "type": "integer", "minimum": 1 }
+      }
+    }
+  },
+  "$defs": {
+    "languageTag": { "type": "string", "pattern": "^[a-z]{2,3}(-[A-Za-z0-9]{2,8})*$" },
+    "envName": { "type": "string", "pattern": "^[A-Z_][A-Z0-9_]*$", "description": "Name of an environment variable, never its value." },
+    "locator": {
+      "description": "Playwright's user-facing locators. css is a last resort.",
+      "oneOf": [
+        {
+          "type": "object", "additionalProperties": false, "required": ["role"],
+          "properties": {
+            "role": { "type": "string", "minLength": 1 },
+            "name": { "type": "string" },
+            "level": { "type": "integer", "minimum": 1, "maximum": 6 }
+          }
+        },
+        { "type": "object", "additionalProperties": false, "required": ["label"], "properties": { "label": { "type": "string", "minLength": 1 } } },
+        { "type": "object", "additionalProperties": false, "required": ["text"], "properties": { "text": { "type": "string", "minLength": 1 } } },
+        { "type": "object", "additionalProperties": false, "required": ["testId"], "properties": { "testId": { "type": "string", "minLength": 1 } } },
+        { "type": "object", "additionalProperties": false, "required": ["css"], "properties": { "css": { "type": "string", "minLength": 1 } } }
+      ]
+    },
+    "step": {
+      "oneOf": [
+        { "type": "object", "additionalProperties": false, "required": ["goto"], "properties": { "goto": { "type": "string", "minLength": 1 } } },
+        { "type": "object", "additionalProperties": false, "required": ["click"], "properties": { "click": { "$ref": "#/$defs/locator" } } },
+        {
+          "type": "object", "additionalProperties": false, "required": ["fill"],
+          "properties": {
+            "fill": { "$ref": "#/$defs/locator" },
+            "value": { "type": "string" },
+            "valueEnv": { "$ref": "#/$defs/envName" }
+          },
+          "oneOf": [{ "required": ["value"] }, { "required": ["valueEnv"] }]
+        },
+        { "type": "object", "additionalProperties": false, "required": ["press"], "properties": { "press": { "type": "string", "minLength": 1 } } },
+        { "type": "object", "additionalProperties": false, "required": ["waitFor"], "properties": { "waitFor": { "$ref": "#/$defs/locator" } } },
+        {
+          "type": "object", "additionalProperties": false, "required": ["scan"],
+          "properties": {
+            "scan": { "type": "string", "minLength": 1, "description": "Checkpoint name." },
+            "dialog": { "type": "boolean", "description": "Also run the dialog keyboard check." }
+          }
+        }
+      ]
+    },
+    "flow": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["id", "story", "priority", "steps"],
+      "properties": {
+        "id": { "type": "string", "pattern": "^[a-z0-9]+(-[a-z0-9]+)*$" },
+        "story": { "type": "string", "minLength": 1 },
+        "priority": { "enum": ["main", "backlog"] },
+        "data": {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "state": { "type": "string" },
+            "setup": { "type": "string" }
+          }
+        },
+        "auth": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["userEnv", "passwordEnv"],
+          "properties": {
+            "userEnv": { "$ref": "#/$defs/envName" },
+            "passwordEnv": { "$ref": "#/$defs/envName" }
+          }
+        },
+        "steps": { "type": "array", "minItems": 1, "items": { "$ref": "#/$defs/step" } },
+        "walkedOn": { "type": ["string", "null"], "format": "date" }
+      }
+    }
+  }
+}

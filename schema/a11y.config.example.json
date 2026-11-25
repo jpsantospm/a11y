@@ -1,0 +1,65 @@
+{
+  "version": 1,
+  "project": {
+    "name": "Example Shop",
+    "glossaryFile": "CONTEXT.md",
+    "languages": { "default": "en", "audit": "en", "proposal": "en", "statement": "en", "github": "en" }
+  },
+  "triage": { "audience": ["public"], "operator": "private", "euConsumers": true, "track": "full", "decidedOn": "2026-11-25" },
+  "markets": ["EU"],
+  "target": { "wcag": "2.2", "level": "AA" },
+  "stack": {
+    "framework": "react",
+    "e2e": { "runner": "playwright", "config": "playwright.config.ts" },
+    "lint": { "tool": "eslint", "config": "eslint.config.js" },
+    "ci": "github-actions",
+    "app": { "start": "npm run dev", "baseUrl": "http://localhost:5173" },
+    "mockBackend": { "start": "npm run mock", "notes": "data state picked by the 'state' query param" }
+  },
+  "widths": [320, 390, 1280],
+  "flows": [
+    {
+      "id": "sign-in",
+      "story": "A returning customer signs in and reaches their home screen",
+      "priority": "main",
+      "data": { "state": "has-active-plan", "setup": "mock state=active" },
+      "auth": { "userEnv": "A11Y_USER", "passwordEnv": "A11Y_PASSWORD" },
+      "steps": [
+        { "goto": "/login" },
+        { "scan": "login form" },
+        { "fill": { "label": "Email" }, "valueEnv": "A11Y_USER" },
+        { "fill": { "label": "Password" }, "valueEnv": "A11Y_PASSWORD" },
+        { "click": { "role": "button", "name": "Sign in" } },
+        { "waitFor": { "role": "heading", "level": 1 } },
+        { "scan": "home" },
+        { "click": { "role": "button", "name": "Open menu" } },
+        { "scan": "menu open", "dialog": true },
+        { "press": "Escape" }
+      ],
+      "walkedOn": null
+    },
+    {
+      "id": "update-profile",
+      "story": "A customer changes the name on their account",
+      "priority": "backlog",
+      "data": { "state": "empty-profile" },
+      "steps": [
+        { "goto": "/account/profile" },
+        { "scan": "profile form" },
+        { "fill": { "label": "Full name" }, "value": "Test Person" },
+        { "click": { "role": "button", "name": "Save" } },
+        { "waitFor": { "text": "Saved" } },
+        { "scan": "profile saved" }
+      ],
+      "walkedOn": null
+    }
+  ],
+  "people": {
+    "a11yDecider": "",
+    "accountOwner": "",
+    "atTesters": [{ "name": "", "platform": "macOS", "reader": "VoiceOver" }]
+  },
+  "docs": { "accessibilityMd": "ACCESSIBILITY.md", "dir": "docs/accessibility", "statement": "", "rawOutput": ".a11y/" },
+  "gate": { "knownFailures": "docs/accessibility/known-failures.json", "ci": true },
+  "pr": { "maxLines": 600, "maxFiles": 25 }
+}
