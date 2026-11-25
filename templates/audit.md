@@ -1,0 +1,80 @@
+<!--
+Filled by: `audit` (saved as docs/accessibility/audit-YYYY-MM-DD.md), findings added by `walk`.
+Config fields: project.name, project.languages.audit, triage.track, markets, target, flows, widths, docs.dir.
+Track: Full = legal/compliance checklist in § 4. Middle = replace § 4 with the one contracts-and-tenders line.
+  Light = no § 4; keep the staff-accommodation line in the TL;DR.
+Findings table and the Block/Approve verdict adapted from jakubkrehel/skills better-accessibility reporting.md (MIT, 672ae44).
+-->
+# Accessibility audit: {{project.name}}, {{YYYY-MM-DD}}
+
+## TL;DR
+
+- **Compliant?** {{No / Partly / Not known. One sentence on why, against WCAG {{target.wcag}} {{target.level}}.}}
+- **What non-compliance can entail:** {{Full: fines and a published decision, complaints to the regulator, lost customers, in the markets named. Middle: contracts and tenders may require EN 301 549. Light: an employer must adapt work for a disabled employee, so this tool must be fixable.}}
+- **What first:** {{the 1 to 3 fixes or steps that matter most, in plain words}}.
+- **Verdict:** {{Block (a required finding remains) | Approve (none remain; the rest is work to do)}}.
+- Counts: required {{n}} · recommended {{n}} · optional {{n}} · needs-human {{n}}. Walked {{n of n}} flows.
+
+## 1. How to read this
+
+Severity order: **required** (fails a WCAG A/AA criterion, blocks a task, or a law asks for it) → **recommended** → **optional** → **needs-human** (a check that cannot decide alone). Evidence: `browser` (seen in the walk), `code` (read in source only), `mock-data` (recheck on real data).
+
+## 2. Findings
+
+Group by severity, one row per root cause, listing every place it appears. `Where` is a flow and checkpoint, or `path:line` for code findings.
+
+### Required
+
+| Severity | Where | Problem | Fix | Why (criterion, user impact) |
+|---|---|---|---|---|
+| required | {{flow / checkpoint or path:line}} | {{what is wrong}} | {{what to change}} | {{WCAG x.x.x, who is affected}} |
+
+### Recommended
+
+| Severity | Where | Problem | Fix | Why |
+|---|---|---|---|---|
+
+### Optional
+
+| Severity | Where | Problem | Fix | Why |
+|---|---|---|---|---|
+
+### Needs human
+
+| Severity | Where | Problem | Fix | Why |
+|---|---|---|---|---|
+| needs-human | {{where}} | {{what could not be decided}} | {{who checks and how}} | {{why a tool cannot tell}} |
+
+## 3. Static checks
+
+{{Lint and HTML/CSS results in two or three lines; link raw output.}}
+
+## 4. Legal and compliance
+<!-- Full track only. Middle: keep only the contracts-and-tenders line. Light: delete this section. -->
+
+**Full**
+- [ ] Which law applies to us and since when ({{markets}}): {{answer, link to references/law/}}
+- [ ] Are we in scope, or exempt (for example a microenterprise)? {{answer and who confirmed}}
+- [ ] Accessibility statement published, with a feedback channel: {{yes / no}}
+- [ ] The information duty (terms or an equivalent document, in writing and orally): {{status}}
+- [ ] Procedures to keep the service compliant, and how we tell the authority of non-conformity: {{status}}
+- [ ] Support channel that gives accessibility information: {{status}}
+- [ ] Who handles complaints, and the regulator's route if we fail: {{named}}
+- [ ] Legal files last checked: {{date}} (warn if older than 6 months)
+
+**Middle** (replaces the list above): Check contracts and tenders: EN 301 549 is often required in them. {{Result.}}
+
+## 5. What we did not check
+
+- Flows not walked: {{list}}
+- Account states not tried: {{list}}
+- Not covered by automation: screen-reader use, voice control, cognitive load, content quality (alt text, reading level), real data, third-party screens: {{list}}
+- Screen-reader and voice-control pass: {{done on date / not done}}
+- Widths run: {{widths}}; zoom 200% and text spacing at 1280.
+- Anything else: {{list}}
+
+Automated checks find only part of the problems. In a 2017 UK government test, the best single tool found 41% of known barriers and 29% were missed by every tool tested.
+
+## 6. Next
+
+Plan: {{link to plan.md}}. Proposal: {{link, if one was written}}.

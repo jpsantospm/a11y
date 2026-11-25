@@ -1,0 +1,85 @@
+<!--
+Filled by: `setup` (first version), refreshed by `audit`, `gate`, `release`.
+Config fields: project.name, project.languages.default, triage.track, markets, target, flows, widths,
+  stack.ci, people.*, docs.statement, docs.dir, gate.*, pr.*.
+Track: Full = all sections. Middle = drop § 9 (public statement) unless the product has a public site.
+  Light = drop § 9; § 8 may point to an internal channel and adds the staff-accommodation note.
+Section layout adapted from mgifford/ACCESSIBILITY.md (MIT, 1dec2d3); wording is ours.
+Search the finished file for "{{" before committing.
+-->
+# Accessibility: {{project.name}}
+
+This file tells contributors and coding agents what accessibility means in this project and what to check before changing it. It is not a conformance claim and not legal advice. The public statement (for users and the regulator) is separate: {{docs.statement, or "none (Light track)"}}.
+
+## 1. Target and track
+
+| | |
+|---|---|
+| Standard | WCAG {{target.wcag}} level {{target.level}} |
+| Markets | {{markets}} |
+| Track | {{triage.track}} (decided {{triage.decidedOn}}; asked again if audience or markets change, or after 12 months) |
+| Accessibility decider | {{people.a11yDecider}} |
+| Last reviewed | {{YYYY-MM-DD}} |
+
+## 2. State today
+
+| | |
+|---|---|
+| Last audit | {{audit file link and date}} |
+| Open findings | required {{n}} · recommended {{n}} · optional {{n}} · needs-human {{n}} |
+| Flows walked | {{n of n}}: {{walked flow ids}} |
+| Flows not walked | {{flow ids, or "none"}} |
+| Last manual assistive-technology pass | {{date or "never"}} |
+
+Automated checks find only part of the problems (in a 2017 UK government test, the best single tool found 41% of known barriers and 29% were missed by every tool tested). "No findings" never means "accessible".
+
+## 3. Scope
+
+- In scope: {{apps, flows and screens}}
+- Out of scope, with reason and who owns it: {{list}}
+- Third-party parts a user needs to finish a task (login provider, payments, embeds): {{list, owner, status}}. They count as part of the experience.
+
+## 4. Gates and definition of done
+
+- CI gate: {{what runs, where; known failures in `gate.knownFailures`}}. It fails on a new required or recommended finding and on a stale entry in the known-failures file.
+- Pull-request size: at most {{pr.maxLines}} lines and {{pr.maxFiles}} files.
+- Definition of done for any UI change: {{docs.dir}}/dod.md. Short form: focus returns, status is announced, works at 320px, page title, author checked with a screen reader, new flow added to the config, "does this change the statement?".
+
+## 5. What contributors and coding agents check
+
+- Read this file before changing UI.
+- Use native elements before custom widgets; remove ARIA before adding it.
+- Everything works by keyboard; focus is visible and returns where it came from after a dialog or menu closes.
+- Every input has a label; errors and status messages are announced.
+- Nothing relies on colour alone; contrast is measured on the rendered colour, never guessed.
+- Content reflows at 320px and survives 200% zoom and increased text spacing.
+- Respect reduced motion and forced colours.
+- A finding is "required" only if it cites a WCAG A/AA criterion or the task it blocks.
+- Never say something was checked when it was not.
+
+## 6. Supported browsers and assistive technology
+
+| Platform | Browser | Assistive technology | Who tests |
+|---|---|---|---|
+| {{macOS}} | {{Safari}} | {{VoiceOver}} | {{people.atTesters name}} |
+| {{Windows}} | {{Firefox}} | {{NVDA}} | {{name}} |
+| {{iOS}} | {{Safari}} | {{VoiceOver}} | {{name}} |
+
+Pass details: {{docs.dir}}/manual-pass-YYYY-MM-DD.md (written by `release`).
+
+## 7. Known gaps
+
+The accepted list is the file named in `gate.knownFailures`. Each entry has a reason, a date and a ticket. The list only shrinks.
+
+## 8. How to report a barrier
+
+{{Accessible contact, e.g. an email address or form}}. We do not ask anyone to say whether they have a disability. A reply is promised within {{reply time, or "no time promised yet"}}.
+<!-- Light track, add: "Staff change. If someone needs this tool adapted, tell {{owner}}; we fix it, we do not wait for the next audit." -->
+
+## 9. Public statement
+
+{{Link to the statement and who updates it.}} A change that closes or opens a gap updates this file and the statement in the same pull request.
+
+## 10. Ownership
+
+Owner: {{people.accountOwner}}. Reviewed at least every {{interval}} and on any change of scope.

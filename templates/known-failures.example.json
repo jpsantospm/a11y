@@ -1,0 +1,16 @@
+// Example only (comments are not valid JSON; the real known-failures.json is a plain array, empty on a new project).
+// Legacy projects seed the file from the first audit. The gate fails on a new required or recommended finding
+// and on a stale entry, so the list only shrinks. Config fields: gate.knownFailures.
+[
+  {
+    "id": "3f9c1a7e5b2d4c8a9e0f1b2c3d4e5f6a7b8c9d0e",
+    "flow": "sign-in",
+    "checkpoint": "login form",
+    "rule": "color-contrast",
+    "target": "form button.primary",
+    "severity": "required",
+    "reason": "Brand colour fails 4.5:1; design change agreed, scheduled",
+    "addedOn": "2026-11-25",
+    "ticket": "A11Y-12"
+  }
+]
