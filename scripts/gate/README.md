@@ -55,7 +55,7 @@ When a fix lands the gate lists the entry as stale. Delete that entry from the f
 - No screen readers (no NVDA, JAWS, VoiceOver, TalkBack), no voice control, no switch access. These are a manual pass per release (`references/manual/`).
 - No paid tools.
 - Not whether alt text, link text or error messages are good, nor captions, plain language or cognitive load.
-- Only the flows and states in the config. Automated checks cover only part of the problem (UK GDS 2017: the best single tool found 41% of known barriers). A green gate is not proof of accessibility.
+- Only the flows and states in the config. Automated checks cover only part of the problem (see `references/findings.md`). A green gate is not proof of accessibility.
 
 ## Tests
 
