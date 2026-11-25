@@ -31,7 +31,7 @@ npx skills add jpsantos7/a11y
 
 Setup then installs the kit's packages (`npm ci --prefix <folder>`) and its browser (`npx --prefix <folder> playwright install chromium`), and adds the folder to your lint and test ignore lists. There is no partial copy in v0.1.
 
-**PHP projects:** put the kit in `tools/a11y/`, with its own `package.json`, so the project root stays PHP-only.
+**PHP projects:** put this whole folder in `tools/a11y/`. It carries its own `package.json` (and lockfile), so the project root stays PHP-only: no `package.json` there. Run everything from the project root with `tools/a11y/` as `<skill>` (`npm ci --prefix tools/a11y`).
 
 ## Layout
 

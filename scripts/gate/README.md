@@ -18,13 +18,13 @@ Exit codes:
 
 - `0` pass.
 - `1` a new `required` finding, or a stale entry.
-- `2` no valid result: a report is missing or invalid (empty, wrong format, plugin not loaded), a flow failed (its error is printed and the other flows still run), the browser did not start, or the config says the project lints (`stack.lint.tool` is not `none`) but no `--lint` was given.
+- `2` no valid result: a report is missing or invalid (not a list, wrong format, plugin not loaded; an empty list `[]` is a valid, clean result), a flow failed (its error is printed and the other flows still run), the browser did not start, or the config says the project lints (`stack.lint.tool` is not `none`) but no `--lint` was given.
 
 The gate never passes silently. Every run writes `findings.json`, `result.txt` and the rendered HTML of each scan (`html/<flow>/`) to `<docs.rawOutput>/<date>/gate/` (the CI artifact). A partial run (`--flows`) only judges the entries of the flows it walked.
 
 ## What it checks
 
-Per flow × width: axe (WCAG A/AA tags), the dialog keyboard check on scans marked `"dialog": true`, `rendered-html` (html-validate on the page as rendered, Accessibility and Document rule groups only), and the lint findings. Nothing else runs in the gate (`runChecks(..., { only })`): the heuristic checks (focus visibility, contrast estimates, order, reflow, zoom, spacing) are too noisy for a gate. Run them with the walk.
+Per flow × width: axe (WCAG A/AA tags), the dialog keyboard check on scans marked `"dialog": true`, `rendered-html` (html-validate on the page as rendered, html-validate's `a11y` preset plus `heading-level`), and the lint findings. Nothing else runs in the gate (`runChecks(..., { only })`): the heuristic checks (focus visibility, contrast estimates, order, reflow, zoom, spacing) are too noisy for a gate. Run them with the walk.
 
 ## In CI
 
@@ -34,7 +34,7 @@ Per flow × width: axe (WCAG A/AA tags), the dialog keyboard check on scans mark
 node scripts/gate/ci/fill.mjs --config a11y.config.json [--skill-path tools/a11y] [--no-nvmrc] [--no-project-install] [--out .github/workflows/a11y.yml]
 ```
 
-`fill.mjs` replaces the placeholders (`<PATH_TO_SKILL>`, `<LINT_COMMAND>`, `<APP_START>`, `<BASE_URL>`, `<ENV_NAMES>`, `<MOCK_BACKEND_START>`, plus `<LINT_ARGS>` and `<LINT_REPORT>`, both derived from the lint command's output file) and deletes the blocks the project does not use (`# a11y:block <name>` … `# a11y:end`; names: `node-from-nvmrc`, `project-install`, `mock-backend`, `env`, `lint`, `walk`). A project with no flows gets a lint-only gate; plain HTML gets no `.nvmrc` and no `npm ci`. The kit's browser is installed with `npx --prefix <PATH_TO_SKILL> playwright install --with-deps chromium`. The lint step has no `|| true`: exit 1 (problems found) is tolerated, exit 2 or more fails the job. One blocking job on hosted Linux; no pre-commit hook. Other CI systems come later.
+`fill.mjs` replaces the placeholders (`<PATH_TO_SKILL>`, `<LINT_COMMAND>`, `<APP_START>`, `<BASE_URL>`, `<ENV_NAMES>`, `<MOCK_BACKEND_START>`, plus `<LINT_ARGS>` and `<LINT_REPORT>`, both derived from the lint command's output file) and deletes the blocks the project does not use (`# a11y:block <name>` … `# a11y:end`, with an optional `# a11y:else` whose part is kept only when the block is deleted; names: `node-from-nvmrc`, `project-install`, `mock-backend`, `env`, `lint`, `walk`). A project with no flows gets a lint-only gate; plain HTML gets no `.nvmrc` and no `npm ci`. The kit's browser is installed with `npx --prefix <PATH_TO_SKILL> playwright install --with-deps chromium`. The lint step has no `|| true`: exit 1 (problems found) is tolerated, exit 2 or more fails the job. One blocking job on hosted Linux; no pre-commit hook. Other CI systems come later.
 
 ## Seed (legacy projects)
 

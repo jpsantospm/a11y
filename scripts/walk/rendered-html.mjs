@@ -1,24 +1,22 @@
-// html-validate on the rendered DOM of a scan (page.content()), only the Accessibility and Document rule groups.
+// html-validate on the rendered DOM of a scan (page.content()): its a11y preset plus heading-level.
 import { SOURCE, SEVERITY, makeFinding } from '../findings.mjs';
 import { WCAG_BY_RULE } from '../gate/lint-readers.mjs';
 import { stableSelector } from './checks.mjs';
 
-// html-validate's rule groups (https://html-validate.org/rules/). Everything else (style, syntax, deprecated) is not a11y.
-export const RENDERED_RULES = new Set([
-  // Accessibility
-  'area-alt', 'aria-hidden-body', 'aria-label-misuse', 'empty-heading', 'empty-title', 'hidden-focusable', 'long-title',
-  'multiple-labeled-controls', 'no-abstract-role', 'no-autoplay', 'no-redundant-aria-label', 'no-redundant-for', 'no-redundant-role',
-  'prefer-native-element', 'svg-focusable', 'text-content', 'unique-landmark', 'valid-autocomplete', 'valid-for', 'meta-refresh',
-  'wcag/h30', 'wcag/h32', 'wcag/h36', 'wcag/h37', 'wcag/h63', 'wcag/h67', 'wcag/h71',
-  // Document
-  'doctype-html', 'no-dup-id', 'no-multiple-main', 'valid-id', 'form-dup-name', 'map-dup-name', 'map-id-name',
-]);
+// html-validate's own `html-validate:a11y` preset (https://html-validate.org/usage/presets.html; it holds the Accessibility
+// rules plus no-dup-id, no-redundant-role and unique-landmark), and heading-level from the Document preset as a warning.
+// Rules that are not about accessibility are off: the rendered DOM of an app is not the place for them.
+export const RENDERED_CONFIG = {
+  root: true,
+  extends: ['html-validate:a11y'],
+  rules: { 'heading-level': 'warn', 'no-implicit-button-type': 'off', 'deprecated-rule': 'off' },
+};
 
 let validator;
 async function getValidator() {
   if (!validator) {
     const { HtmlValidate } = await import('html-validate');
-    validator = new HtmlValidate({ root: true, extends: ['html-validate:recommended'] });
+    validator = new HtmlValidate(RENDERED_CONFIG);
   }
   return validator;
 }
@@ -29,7 +27,7 @@ export async function checkRenderedHtml(html, ctx) {
   const out = [];
   const seen = new Map();
   for (const m of report.results.flatMap((r) => r.messages)) {
-    if (!RENDERED_RULES.has(m.ruleId)) continue;
+    if (!m.ruleId) continue; // parse errors have no rule
     const target = m.selector ?? `line ${m.line}:${m.column}`;
     const stable = m.selector ? stableSelector(m.selector) : 'document';
     const key = `${m.ruleId}|${stable}`;

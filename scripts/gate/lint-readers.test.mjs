@@ -37,7 +37,8 @@ test('html-validate: wcag rules carry a criterion, others none', () => {
 
 test('invalid reports are named', () => {
   assert.match(lintReportProblem({}), /not a list/);
-  assert.match(lintReportProblem([]), /empty/);
+  assert.equal(lintReportProblem([]), null); // `[]` is a clean html-validate result
+  assert.deepEqual(readLintReport([]), []);
   assert.match(lintReportProblem([{ filePath: 1 }]), /filePath and messages/);
   assert.match(lintReportProblem([{ filePath: 'a', messages: [{ message: "Definition for rule 'jsx-a11y/x' not found" }] }]), /plugin/);
   assert.equal(lintReportProblem(eslint), null);
