@@ -1,0 +1,381 @@
+// Walk checks. Each `check*` returns findings in the docs/decisions.md shape.
+// The measuring functions (runAxe, structure, tabWalk, nonTextContrast, reflow, zoom200, textSpacing)
+// are ported from the author's own a11y-walk/lib.mjs (lf-a11y-walk @ 53acc82f5), cleaned of project specifics.
+import AxeBuilder from '@axe-core/playwright';
+import { fingerprint } from './fingerprint.mjs';
+
+export const AXE_TAGS = ['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa', 'wcag22aa'];
+const REQUIRED_TAGS = new Set(AXE_TAGS);
+
+// ---------- pure helpers ----------
+
+/** axe tag `wcag143` → "1.4.3", `wcag2411` → "2.4.11". */
+export function wcagFromTags(tags = []) {
+  return tags.filter((t) => /^wcag\d{3,}$/.test(t)).map((t) => `${t[4]}.${t[5]}.${t.slice(6)}`);
+}
+
+/** Severity rules of docs/decisions.md applied to an axe result. `incomplete` = axe could not decide. */
+export function severityFromAxe({ tags = [] }, { incomplete = false } = {}) {
+  if (incomplete) return 'needs-human';
+  if (tags.some((t) => REQUIRED_TAGS.has(t))) return 'required';
+  return 'recommended'; // AAA or best practice
+}
+
+export function makeFinding(ctx, f) {
+  const finding = {
+    flow: ctx.flow, checkpoint: ctx.checkpoint, width: ctx.width ?? null,
+    source: f.source, rule: f.rule, wcag: f.wcag ?? [], severity: f.severity, impact: f.impact ?? null,
+    target: f.target ?? 'page', message: f.message, evidence: ctx.evidence ?? 'browser', url: ctx.url ?? null,
+  };
+  return { id: fingerprint(finding), ...finding };
+}
+
+// ---------- measuring (ported) ----------
+
+export async function runAxe(page) {
+  const r = await new AxeBuilder({ page }).withTags(AXE_TAGS).analyze();
+  return { violations: r.violations, incomplete: r.incomplete };
+}
+
+export function structure(page) {
+  return page.evaluate(() => {
+    const vis = (e) => { const r = e.getBoundingClientRect(); const s = getComputedStyle(e); return r.width > 0 && r.height > 0 && s.visibility !== 'hidden' && s.display !== 'none'; };
+    const name = (e) => (e.getAttribute('aria-label') || (e.getAttribute('aria-labelledby') && document.getElementById(e.getAttribute('aria-labelledby'))?.textContent) || e.textContent || '').trim().replace(/\s+/g, ' ').slice(0, 60);
+    const headings = [...document.querySelectorAll('h1,h2,h3,h4,h5,h6,[role=heading]')].map((h) => ({ level: +(h.getAttribute('aria-level') || h.tagName[1] || 0), text: name(h), visible: vis(h) }));
+    const lm = 'header,nav,main,aside,footer,form[aria-label],form[aria-labelledby],section[aria-label],section[aria-labelledby],[role=banner],[role=navigation],[role=main],[role=complementary],[role=contentinfo],[role=region],[role=search]';
+    const landmarks = [...document.querySelectorAll(lm)].map((e) => ({ tag: e.tagName.toLowerCase(), role: e.getAttribute('role'), label: e.getAttribute('aria-label') || '', visible: vis(e) }));
+    const skip = [...document.querySelectorAll('a[href^="#"]')].filter((a) => /skip|bypass|jump to|main content|saltar|ir para|conte[uú]do/i.test(a.textContent)).map((a) => a.textContent.trim());
+    return { title: document.title, lang: document.documentElement.lang, headings, landmarks, skipLinks: skip, h1Count: headings.filter((h) => h.level === 1 && h.visible).length };
+  });
+}
+
+const FOCUSABLE = 'a[href],button,input:not([type=hidden]),select,textarea,summary,[tabindex],[role=button],[role=link],[role=radio],[role=switch],[role=tab]';
+
+export async function tabWalk(page, max = 70) {
+  await page.evaluate((sel) => {
+    let i = 0;
+    for (const e of document.querySelectorAll(sel)) {
+      const s = getComputedStyle(e);
+      e.setAttribute('data-a11y-i', String(i++));
+      e.__base = [s.outlineStyle, s.outlineWidth, s.outlineColor, s.boxShadow, s.borderColor, s.backgroundColor, s.color, s.textDecorationLine].join('|');
+    }
+    document.activeElement?.blur?.();
+    window.scrollTo(0, 0);
+  }, FOCUSABLE);
+  await page.evaluate(() => { document.body.setAttribute('tabindex', '-1'); document.body.focus(); document.body.removeAttribute('tabindex'); });
+  const stops = [];
+  const seen = new Set();
+  for (let n = 0; n < max; n++) {
+    await page.keyboard.press('Tab');
+    const info = await page.evaluate(() => {
+      const e = document.activeElement;
+      if (!e || e === document.body) return { body: true };
+      const s = getComputedStyle(e);
+      const r = e.getBoundingClientRect();
+      const cur = [s.outlineStyle, s.outlineWidth, s.outlineColor, s.boxShadow, s.borderColor, s.backgroundColor, s.color, s.textDecorationLine].join('|');
+      const outline = s.outlineStyle !== 'none' && parseFloat(s.outlineWidth) > 0;
+      const shadow = s.boxShadow !== 'none';
+      const changed = e.__base !== undefined && e.__base !== cur;
+      let nearby = false;
+      for (const x of [e.parentElement, e.parentElement?.parentElement, e.nextElementSibling, e.firstElementChild]) {
+        if (!x) continue;
+        const t = getComputedStyle(x);
+        if ((t.outlineStyle !== 'none' && parseFloat(t.outlineWidth) > 0 && x.matches(':focus-within')) || (t.boxShadow !== 'none' && x.matches(':focus-within'))) nearby = true;
+      }
+      const txt = (e.getAttribute('aria-label') || e.textContent || e.getAttribute('placeholder') || '').trim().replace(/\s+/g, ' ').slice(0, 50);
+      return {
+        el: e.tagName.toLowerCase() + (e.getAttribute('role') ? `[role=${e.getAttribute('role')}]` : '') + (e.id ? '#' + e.id : ''),
+        name: txt, href: e.getAttribute('href') || undefined,
+        indicator: outline || shadow || nearby || changed,
+        offscreen: r.bottom < 0 || r.top > innerHeight || r.right < 0 || r.left > innerWidth,
+        top: Math.round(r.top + scrollY), left: Math.round(r.left + scrollX),
+        inDialog: !!e.closest('[role=dialog],[role=alertdialog],dialog[open],[aria-modal=true]'),
+        id: e.getAttribute('data-a11y-i'),
+      };
+    });
+    if (info.body) { stops.push({ el: 'body/browser-chrome' }); if (stops.filter((x) => x.el === 'body/browser-chrome').length > 1) break; continue; }
+    const key = info.el + info.name + info.href;
+    if (seen.has(info.id + key) && n > 3) {
+      const reachable = await page.evaluate((sel) => [...document.querySelectorAll(sel)].filter((e) => e.tabIndex >= 0 && !e.disabled && e.getClientRects().length > 0 && getComputedStyle(e).visibility !== 'hidden').length, FOCUSABLE);
+      stops.push({ ...info, loop: true, reachable });
+      break;
+    }
+    seen.add(info.id + key);
+    stops.push(info);
+  }
+  return stops;
+}
+
+export async function nonTextContrast(page) {
+  return page.evaluate(() => {
+    const cv = document.createElement('canvas'); cv.width = cv.height = 1; const cx = cv.getContext('2d', { willReadFrequently: true });
+    const parse = (c) => { if (!c || c === 'transparent') return null; cx.clearRect(0, 0, 1, 1); cx.fillStyle = '#000'; cx.fillStyle = c; cx.fillRect(0, 0, 1, 1); const d = cx.getImageData(0, 0, 1, 1).data; return { r: d[0], g: d[1], b: d[2], a: d[3] / 255 }; };
+    const lum = ({ r, g, b }) => { const f = (v) => { v /= 255; return v <= 0.03928 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4; }; return 0.2126 * f(r) + 0.7152 * f(g) + 0.0722 * f(b); };
+    const ratio = (a, b) => { const l1 = lum(a), l2 = lum(b); return (Math.max(l1, l2) + 0.05) / (Math.min(l1, l2) + 0.05); };
+    const bgOf = (e) => { for (let x = e; x; x = x.parentElement) { const c = parse(getComputedStyle(x).backgroundColor); if (c && c.a > 0.95) return c; } return { r: 255, g: 255, b: 255, a: 1 }; };
+    const edge = (e) => {
+      const s = getComputedStyle(e);
+      const out = [];
+      if (parseFloat(s.borderTopWidth) >= 1 && s.borderTopStyle !== 'none') { const c = parse(s.borderTopColor); if (c && c.a > 0) out.push(['border', c]); }
+      for (const m of s.boxShadow.matchAll(/((?:rgba?|oklab|oklch|lab|lch|color)\([^)]+\))\s+0px\s+0px\s+0px\s+(\d+(?:\.\d+)?)px/g)) { if (parseFloat(m[2]) > 0) { const col = parse(m[1]); if (col && col.a > 0) out.push(['ring', col]); } }
+      return out;
+    };
+    const res = [];
+    const sel = 'input:not([type=hidden]):not([type=submit]),textarea,select,[role=switch],[role=radio],[role=checkbox],[role=combobox],[role=slider]';
+    for (const e of document.querySelectorAll(sel)) {
+      const r = e.getBoundingClientRect();
+      let target = e;
+      if (r.width < 2 || getComputedStyle(e).opacity === '0') { target = e.closest('label')?.querySelector('div,span') || e.parentElement; }
+      let found = null;
+      if (r.width < 20 || getComputedStyle(e).opacity === '0') {
+        const root = e.closest('label') || e.parentElement;
+        for (const x of root.querySelectorAll('*')) { const b = x.getBoundingClientRect(); if (b.width >= 8 && b.width <= 64 && b.height >= 8 && b.height <= 40) { const ed = edge(x); if (ed.length) { found = { x, ed }; break; } } }
+      } else {
+        for (let x = target, d = 0; x && d < 4 && !found; x = x.parentElement, d++) { const ed = edge(x); if (ed.length) found = { x, ed }; }
+      }
+      const base = { el: e.tagName.toLowerCase() + (e.getAttribute('type') ? `[${e.getAttribute('type')}]` : '') + (e.getAttribute('role') ? `[role=${e.getAttribute('role')}]` : '') + (e.id ? '#' + e.id : ''), name: (e.getAttribute('aria-label') || e.labels?.[0]?.textContent || e.name || '').trim().slice(0, 40) };
+      if (!found) { res.push({ ...base, ratio: null }); continue; }
+      const bg = bgOf(found.x.parentElement || found.x);
+      const best = Math.max(...found.ed.map(([, c]) => ratio(c, bg)));
+      res.push({ ...base, ratio: +best.toFixed(2), fail: best < 3 });
+    }
+    return res;
+  });
+}
+
+export async function reflow(page, vp) {
+  await page.setViewportSize({ width: 320, height: 640 });
+  await page.waitForTimeout(300);
+  const r = await page.evaluate(() => {
+    const de = document.documentElement;
+    const over = [];
+    if (de.scrollWidth > de.clientWidth + 1) {
+      for (const e of document.querySelectorAll('body *')) {
+        const b = e.getBoundingClientRect();
+        if (b.width > 0 && b.right > de.clientWidth + 1 && getComputedStyle(e).position !== 'fixed') { over.push(e.tagName.toLowerCase() + (e.className && typeof e.className === 'string' ? '.' + e.className.split(' ')[0] : '') + ` r=${Math.round(b.right)}`); if (over.length >= 5) break; }
+      }
+    }
+    return { scrollW: de.scrollWidth, clientW: de.clientWidth, hscroll: de.scrollWidth > de.clientWidth + 1, over };
+  });
+  await page.setViewportSize(vp);
+  return r;
+}
+
+const CLIP = () => {
+  const out = [];
+  for (const e of document.querySelectorAll('body *')) {
+    const s = getComputedStyle(e);
+    if (![...e.childNodes].some((n) => n.nodeType === 3 && n.textContent.trim())) continue;
+    const b = e.getBoundingClientRect();
+    if (!b.width || !b.height) continue;
+    const clipX = (s.overflowX !== 'visible' && e.scrollWidth > e.clientWidth + 1);
+    const clipY = (s.overflowY !== 'visible' && e.scrollHeight > e.clientHeight + 1 && s.overflowY !== 'auto' && s.overflowY !== 'scroll');
+    if (clipX || clipY) out.push(e.tagName.toLowerCase() + (typeof e.className === 'string' && e.className ? '.' + e.className.split(' ')[0] : '') + `:"${e.textContent.trim().slice(0, 30)}"` + (s.textOverflow === 'ellipsis' ? ' (ellipsis)' : ''));
+  }
+  return [...new Set(out)];
+};
+
+export async function zoom200(page, vp) {
+  await page.setViewportSize({ width: Math.round(vp.width / 2), height: Math.round(vp.height / 2) });
+  await page.waitForTimeout(300);
+  const r = await page.evaluate(() => ({ hscroll: document.documentElement.scrollWidth > document.documentElement.clientWidth + 1, scrollW: document.documentElement.scrollWidth, clientW: document.documentElement.clientWidth }));
+  const clipped = await page.evaluate(CLIP);
+  await page.setViewportSize(vp);
+  return { ...r, clipped: clipped.slice(0, 8) };
+}
+
+export async function textSpacing(page) {
+  const before = await page.evaluate(CLIP);
+  const h = await page.addStyleTag({ content: '*{line-height:1.5!important;letter-spacing:.12em!important;word-spacing:.16em!important} p{margin-bottom:2em!important}' });
+  await page.waitForTimeout(300);
+  const after = await page.evaluate(CLIP);
+  await h.evaluate((n) => n.remove());
+  return { newlyClipped: after.filter((x) => !before.includes(x)).slice(0, 8) };
+}
+
+// ---------- findings ----------
+
+export async function checkAxe(page, ctx) {
+  const { violations, incomplete } = await runAxe(page);
+  const out = [];
+  for (const v of violations) {
+    for (const n of v.nodes.slice(0, 10)) {
+      out.push(makeFinding(ctx, { source: 'axe', rule: v.id, wcag: wcagFromTags(v.tags), severity: severityFromAxe(v), impact: v.impact, target: n.target.join(' '), message: v.help }));
+    }
+  }
+  for (const v of incomplete) {
+    for (const n of v.nodes.slice(0, 3)) {
+      out.push(makeFinding(ctx, { source: 'axe', rule: v.id, wcag: wcagFromTags(v.tags), severity: 'needs-human', impact: v.impact, target: n.target.join(' '), message: `axe could not decide: ${v.help}` }));
+    }
+  }
+  return out;
+}
+
+export async function checkStructure(page, ctx) {
+  const s = await structure(page);
+  const out = [];
+  const f = (rule, wcag, severity, message, target = 'page') => out.push(makeFinding(ctx, { source: 'structure', rule, wcag, severity, target, message }));
+  if (s.h1Count === 0) f('no-h1', ['2.4.6'], 'recommended', 'No visible level-1 heading');
+  if (s.h1Count > 1) f('many-h1', ['2.4.6'], 'optional', `${s.h1Count} visible level-1 headings`);
+  const vis = s.headings.filter((h) => h.visible);
+  vis.forEach((h, i) => { if (i > 0 && h.level > vis[i - 1].level + 1) f('heading-skip', ['1.3.1'], 'recommended', `Heading level jumps from h${vis[i - 1].level} to h${h.level}`, `heading "${h.text}"`); });
+  if (!s.landmarks.some((l) => l.tag === 'main' || l.role === 'main')) f('no-main', ['1.3.1', '2.4.1'], 'recommended', 'No main landmark');
+  if (!s.skipLinks.length && s.landmarks.some((l) => l.tag === 'nav' || l.role === 'navigation')) f('no-skip-link', ['2.4.1'], 'recommended', 'Navigation present but no skip link (landmarks may satisfy 2.4.1: confirm by hand)');
+  return out;
+}
+
+/** Order of tab stops against where they sit on the screen: backwards jumps are a hint, not a verdict. */
+export function visualOrderJumps(stops, tolerance = 50) {
+  const real = stops.filter((s) => s.top !== undefined && !s.offscreen);
+  const jumps = [];
+  for (let i = 1; i < real.length; i++) if (real[i].top < real[i - 1].top - tolerance) jumps.push({ from: real[i - 1], to: real[i] });
+  return jumps;
+}
+
+const where = (s) => `${s.el}${s.name ? ` "${s.name}"` : ''}`;
+
+export async function checkKeyboard(page, ctx, { maxTabs = 70, stops } = {}) {
+  stops = stops ?? await tabWalk(page, maxTabs);
+  const out = [];
+  const f = (rule, wcag, severity, target, message, source = 'keyboard') => out.push(makeFinding(ctx, { source, rule, wcag, severity, target, message }));
+  for (const s of stops) {
+    if (s.el && s.indicator === false) f('no-focus-indicator', ['2.4.7'], 'required', where(s), 'Focus moves here but nothing visible changes');
+    if (s.offscreen) f('focus-offscreen', ['2.4.7', '2.4.11'], 'needs-human', where(s), 'Focus lands outside the viewport or hidden: confirm it scrolls into view and is not covered');
+  }
+  // keyboard trap: Tab cycles among some stops while others stay unreachable (a full wrap is normal), and not inside a dialog (the dialog check covers those)
+  const loop = stops.find((s) => s.loop);
+  const distinct = new Set(stops.filter((s) => s.el && s.id !== undefined).map((s) => s.id)).size;
+  if (loop && !loop.inDialog && distinct < loop.reachable) {
+    f('keyboard-trap', ['2.1.2'], 'required', where(loop), `Tab cycles through ${distinct} stops and never reaches the other ${loop.reachable - distinct}`);
+  }
+  // DOM order vs visual order
+  const jumps = visualOrderJumps(stops);
+  if (jumps.length) f('dom-visual-order', ['1.3.2', '2.4.3'], 'needs-human', where(jumps[0].to), `Tab order jumps back up the page ${jumps.length} time(s), first from ${where(jumps[0].from)} to ${where(jumps[0].to)}: DOM order may not match visual order`, 'order');
+  out.push(...await checkCssOrder(page, ctx));
+  return out;
+}
+
+async function checkCssOrder(page, ctx) {
+  const hits = await page.evaluate(() => {
+    const res = [];
+    for (const e of document.querySelectorAll('body *')) {
+      const s = getComputedStyle(e);
+      const reversed = /reverse/.test(s.flexDirection) && s.display.includes('flex');
+      const ordered = e.parentElement && /flex|grid/.test(getComputedStyle(e.parentElement).display) && s.order !== '0';
+      if ((reversed && e.querySelector('a[href],button,input,select,textarea,[tabindex]')) || (ordered && e.matches('a[href],button,input,select,textarea,[tabindex]'))) res.push(e.tagName.toLowerCase() + (e.id ? '#' + e.id : '') + (reversed ? ' (flex reverse)' : ` (order:${s.order})`));
+      if (res.length >= 5) break;
+    }
+    return res;
+  });
+  return hits.map((t) => makeFinding(ctx, { source: 'order', rule: 'css-reorders-focusables', wcag: ['1.3.2', '2.4.3'], severity: 'needs-human', target: t, message: 'CSS changes the visual order of focusable content: check reading and tab order still match' }));
+}
+
+export async function checkLabels(page, ctx) {
+  const hits = await page.evaluate(() => {
+    const vis = (e) => { const r = e.getBoundingClientRect(); const s = getComputedStyle(e); return r.width > 0 && r.height > 0 && s.visibility !== 'hidden' && s.display !== 'none'; };
+    const out = [];
+    for (const e of document.querySelectorAll('input:not([type=hidden]):not([type=submit]):not([type=button]):not([type=reset]):not([type=image]),select,textarea')) {
+      if (!vis(e)) continue;
+      const lb = (e.getAttribute('aria-labelledby') || '').split(/\s+/).filter(Boolean);
+      const lbText = lb.map((id) => document.getElementById(id)?.textContent || '').join(' ').trim();
+      const labels = [...(e.labels || [])].map((l) => l.textContent).join(' ').trim();
+      const named = (e.getAttribute('aria-label') || '').trim() || lbText || labels || (e.getAttribute('title') || '').trim();
+      const id = e.tagName.toLowerCase() + (e.id ? '#' + e.id : '') + (e.name ? `[name=${e.name}]` : '');
+      const brokenLabelledby = lb.some((i) => !document.getElementById(i));
+      if (!named) out.push({ id, kind: e.getAttribute('placeholder') ? 'placeholder-only' : 'none', brokenLabelledby });
+    }
+    const orphans = [...document.querySelectorAll('label[for]')].filter((l) => !document.getElementById(l.getAttribute('for'))).map((l) => 'label[for=' + l.getAttribute('for') + ']');
+    return { out, orphans };
+  });
+  const f = [];
+  for (const h of hits.out) {
+    if (h.kind === 'placeholder-only') f.push(makeFinding(ctx, { source: 'label', rule: 'placeholder-only-label', wcag: ['3.3.2', '4.1.2'], severity: 'recommended', target: h.id, message: 'Field is named only by its placeholder, which disappears when typing' }));
+    else f.push(makeFinding(ctx, { source: 'label', rule: 'input-no-name', wcag: ['1.3.1', '4.1.2'], severity: 'required', target: h.id, message: h.brokenLabelledby ? 'Field has no accessible name: aria-labelledby points to an id that does not exist' : 'Field has no accessible name' }));
+  }
+  for (const o of hits.orphans) f.push(makeFinding(ctx, { source: 'label', rule: 'orphan-label', wcag: ['1.3.1'], severity: 'recommended', target: o, message: 'Label points to a field id that does not exist' }));
+  return f;
+}
+
+export async function checkContrastNonText(page, ctx) {
+  const rows = await nonTextContrast(page);
+  const out = [];
+  for (const r of rows) {
+    const target = `${r.el}${r.name ? ` "${r.name}"` : ''}`;
+    if (r.ratio === null) out.push(makeFinding(ctx, { source: 'contrast', rule: 'non-text-contrast-unknown', wcag: ['1.4.11'], severity: 'needs-human', target, message: 'No border or ring found to measure (fill-only control or unknown): check the control against its background by hand' }));
+    else if (r.fail) out.push(makeFinding(ctx, { source: 'contrast', rule: 'non-text-contrast', wcag: ['1.4.11'], severity: 'required', target, message: `Control edge contrast ${r.ratio}:1 against its background (needs 3:1), from rendered colours` }));
+  }
+  return out;
+}
+
+export async function checkReflow(page, ctx) {
+  const vp = page.viewportSize();
+  const r = await reflow(page, vp);
+  return r.hscroll ? [makeFinding(ctx, { source: 'reflow', rule: 'horizontal-scroll-320', wcag: ['1.4.10'], severity: 'required', target: r.over[0] ?? 'page', message: `Page scrolls sideways at 320px (content ${r.scrollW}px wide)${r.over.length ? `; first overflow: ${r.over.join(', ')}` : ''}` })] : [];
+}
+
+export async function checkZoom(page, ctx) {
+  const vp = page.viewportSize();
+  const r = await zoom200(page, vp);
+  const out = [];
+  if (r.hscroll) out.push(makeFinding(ctx, { source: 'zoom', rule: 'horizontal-scroll-zoom200', wcag: ['1.4.4', '1.4.10'], severity: 'required', target: 'page', message: `Page scrolls sideways at 200% zoom (content ${r.scrollW}px, viewport ${r.clientW}px)` }));
+  for (const c of r.clipped) out.push(makeFinding(ctx, { source: 'zoom', rule: 'clipped-text-zoom200', wcag: ['1.4.4'], severity: 'needs-human', target: c, message: 'Text looks clipped at 200% zoom: confirm nothing is lost' }));
+  return out;
+}
+
+export async function checkSpacing(page, ctx) {
+  const r = await textSpacing(page);
+  return r.newlyClipped.map((c) => makeFinding(ctx, { source: 'spacing', rule: 'text-spacing-clipped', wcag: ['1.4.12'], severity: 'required', target: c, message: 'Text is clipped once WCAG 1.4.12 text spacing is applied' }));
+}
+
+const DIALOG_SEL = '[role=dialog],[role=alertdialog],dialog[open],[aria-modal=true]';
+
+/**
+ * Dialog check: focus is inside, Esc closes it, focus returns to the opener.
+ * Presses Esc, then re-opens the dialog by clicking `opener` again so later steps still find it open.
+ */
+export async function checkDialog(page, ctx, { opener } = {}) {
+  const f = (rule, wcag, severity, message, target = 'dialog') => makeFinding(ctx, { source: 'dialog', rule, wcag, severity, target, message });
+  const state = () => page.evaluate((sel) => {
+    const vis = (e) => { const r = e.getBoundingClientRect(); const s = getComputedStyle(e); return r.width > 0 && r.height > 0 && s.visibility !== 'hidden' && s.display !== 'none'; };
+    const d = [...document.querySelectorAll(sel)].find(vis);
+    return { open: !!d, focusInside: !!d && d.contains(document.activeElement) };
+  }, DIALOG_SEL);
+  const before = await state();
+  if (!before.open) return [f('dialog-not-found', ['4.1.2'], 'needs-human', 'Step says a dialog is open but no visible dialog element (role=dialog, dialog[open], aria-modal) was found')];
+  const out = [];
+  if (!before.focusInside) out.push(f('dialog-focus-not-inside', ['2.4.3'], 'required', 'Dialog is open but keyboard focus is outside it'));
+  await page.keyboard.press('Escape');
+  await page.waitForTimeout(200);
+  const after = await state();
+  if (after.open) {
+    out.push(f('dialog-esc-does-not-close', ['2.1.1'], 'recommended', 'Esc does not close the dialog (a visible close control must exist: confirm by hand)'));
+    return out;
+  }
+  if (!opener) out.push(f('dialog-focus-return-unknown', ['2.4.3'], 'needs-human', 'Dialog was not opened by a click step, so where focus should return is unknown'));
+  else if (!(await opener.evaluate((el) => el === document.activeElement).catch(() => false))) out.push(f('dialog-focus-not-returned', ['2.4.3'], 'required', 'After Esc, focus did not return to the control that opened the dialog'));
+  if (opener) { await opener.click().catch(() => {}); await page.waitForTimeout(200); }
+  return out;
+}
+
+// ---------- all checks at one checkpoint ----------
+
+/**
+ * Run every check that applies at this width. Reflow runs at 320; zoom 200% and text spacing at 1280
+ * (docs/decisions.md). Returns { findings, ran, skipped }.
+ */
+export async function runChecks(page, ctx, { dialog = false, opener, maxTabs = 70 } = {}) {
+  const width = ctx.width ?? page.viewportSize()?.width;
+  const c = { ...ctx, width, url: ctx.url ?? page.url().replace(/^https?:\/\/[^/]+/, '') };
+  const ran = [], skipped = [], findings = [];
+  const run = async (name, fn) => { findings.push(...await fn()); ran.push(name); };
+  await run('axe', () => checkAxe(page, c));
+  await run('structure', () => checkStructure(page, c));
+  await run('keyboard+order', () => checkKeyboard(page, c, { maxTabs }));
+  await run('labels', () => checkLabels(page, c));
+  await run('non-text contrast', () => checkContrastNonText(page, c));
+  if (width <= 320) await run('reflow 320', () => checkReflow(page, c)); else skipped.push(`reflow (runs at 320px, this was ${width}px)`);
+  if (width === 1280) { await run('zoom 200%', () => checkZoom(page, c)); await run('text spacing', () => checkSpacing(page, c)); }
+  else skipped.push(`zoom 200% and text spacing (run at 1280px, this was ${width}px)`);
+  if (dialog) await run('dialog', () => checkDialog(page, c, { opener }));
+  return { findings, ran, skipped };
+}
