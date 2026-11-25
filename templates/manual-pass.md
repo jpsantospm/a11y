@@ -1,0 +1,70 @@
+<!-- Filled by the `release` mode of the a11y skill: one copy per tester and platform, per release. Fill the placeholders in the project's language (`languages.audit`). Commands per tool: references/manual/. -->
+
+# Manual pass: {{release}} on {{platform}}
+
+- Tester: {{tester}}
+- Date: {{date}}
+- Tool and version: {{reader}} {{version}}
+- Browser and version: {{browser}} {{browser_version}}
+- Device / OS: {{device_os}}
+- Build or URL tested: {{build}}
+- Test data: {{test_account_and_state}}
+
+## Flows to check
+
+Do the steps in this order for each flow and each state listed. Tick when it passes; write a finding when it doesn't.
+
+### {{flow_name}}: {{state}}
+
+1. **Automated**: `walk` and lint ran for this build. Result: {{automated_result}}
+   - [ ] No new required or recommended findings
+2. **Keyboard only** (no screen reader)
+   - [ ] Tab / Shift+Tab reach every control, in a sensible order
+   - [ ] Focus is always visible
+   - [ ] Enter and Space activate the controls they should
+   - [ ] No keyboard trap
+   - [ ] Dialogs: focus moves in, Esc closes, focus returns to the control that opened it
+   - [ ] Nothing opens or moves focus by itself
+3. **Screen reader** ({{reader}})
+   - [ ] The page title and the main heading say where I am
+   - [ ] Headings, landmarks and lists let me jump to the parts of the page
+   - [ ] Reading order matches the visual order
+   - [ ] Every control has a name, a role and, where it applies, a state
+   - [ ] Form fields: label, required, hint and error are announced
+   - [ ] Changes after an action (success, error, loading) are announced without moving focus away
+   - [ ] Images: informative ones have a useful description, decorative ones are skipped
+   - [ ] I can finish the task using only what I hear
+4. **Contrast** on the rendered colours
+   - [ ] Text, icons and borders of controls, focus indicator, in every state (hover, disabled, error)
+5. **200% zoom** and 320 px width
+   - [ ] Nothing cut off, hidden or overlapping; no two-direction scrolling (except tables and the like)
+
+#### Announced as
+
+What the reader said, word for word, for each element that matters. Add rows as needed.
+
+| Element | Expected | Announced as | OK? |
+|---|---|---|---|
+| {{element}} | {{expected_announcement}} | {{announced_as}} | {{yes_no}} |
+
+#### Findings
+
+| Finding | Where (flow, step) | Severity (required / recommended / optional) | WCAG criterion or task blocked | Ticket |
+|---|---|---|---|---|
+| {{finding}} | {{where}} | {{severity}} | {{criterion}} | {{ticket}} |
+
+(Repeat the "Flows to check" block for each flow and state.)
+
+## Result
+
+- [ ] Pass: no required findings open
+- [ ] Pass with known failures: all are in `known-failures.json` with a reason and a ticket
+- [ ] Fail
+
+## Release log entry
+
+One line per pass, added to `{{docs_dir}}/manual-log.md`:
+
+```
+{{date}} | {{release}} | {{platform}} | {{reader}} {{version}} + {{browser}} | {{tester}} | {{pass|pass-with-known-failures|fail}} | {{n_required}} required, {{n_recommended}} recommended | flows: {{flow_ids}}
+```
