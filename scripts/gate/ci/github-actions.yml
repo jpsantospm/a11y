@@ -13,9 +13,9 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 20
     env:
-      # Secret values for flows with `auth` (names come from a11y.config.json); never hard-code them.
-      A11Y_USER: ${{ secrets.A11Y_USER }}
-      A11Y_PASSWORD: ${{ secrets.A11Y_PASSWORD }}
+      # Setup fills <ENV_NAMES> from the flows' `auth` (userEnv, passwordEnv) and fill steps (valueEnv) in
+      # a11y.config.json: one line per name, e.g. `NAME: ${{ secrets.NAME }}`. Never hard-code values.
+      <ENV_NAMES>: ${{ secrets.<ENV_NAMES> }}
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
@@ -23,11 +23,12 @@ jobs:
           node-version-file: .nvmrc   # if the project has no .nvmrc, replace this line with: node-version: 20
           cache: npm
       - run: npm ci
+      # The kit's own dependencies (Playwright, axe). <PATH_TO_SKILL> = where the a11y skill is checked out or vendored.
+      - run: npm ci --prefix <PATH_TO_SKILL>
       - run: npx playwright install --with-deps chromium
 
-      # Lint to JSON. <LINT_COMMAND> = your a11y lint run, e.g. `npx eslint . -f json -o eslint-report.json`.
-      # `|| true`: lint exit codes are not the verdict; the gate compares with known-failures.
-      - run: <LINT_COMMAND> || true
+      # Lint to JSON. `|| true`: lint exit codes are not the verdict; the gate compares with known-failures.
+      - run: eslint -f json -o eslint-report.json . || true
 
       # Start the mock backend (config stack.mockBackend.start) if the project has one, then the app (stack.app.start).
       - name: Start app
@@ -40,7 +41,7 @@ jobs:
         run: node <PATH_TO_SKILL>/scripts/gate/gate.mjs --config a11y.config.json --flows main --lint eslint-report.json
 
       - name: Upload raw output
-        if: failure()
+        if: always()
         uses: actions/upload-artifact@v4
         with:
           name: a11y-raw-output

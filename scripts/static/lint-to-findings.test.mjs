@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { lintToFindings, RULE_CRITERIA } from './lint-to-findings.mjs';
+import { lintToFindings, lintReportProblem, RULE_CRITERIA } from './lint-to-findings.mjs';
 
 const sample = [{
   filePath: '/proj/src/Login.tsx',
@@ -37,4 +37,29 @@ test('rule without a cited A/AA criterion is recommended; ids are stable', () =>
 
 test('map covers rules by name', () => {
   assert.deepEqual(RULE_CRITERIA['jsx-a11y/label-has-associated-control'], ['1.3.1', '3.3.2']);
+});
+
+test('id is file + rule + occurrence: moving a line does not change it, a second hit does', () => {
+  const at = (line) => [{ filePath: '/proj/a.tsx', messages: [{ ruleId: 'jsx-a11y/alt-text', message: 'm', line, column: 1 }] }];
+  const [x] = lintToFindings(at(5), { cwd: '/proj' });
+  const [y] = lintToFindings(at(40), { cwd: '/proj' });
+  assert.equal(x.id, y.id);
+  assert.notEqual(x.target, y.target);
+  const two = lintToFindings([{ filePath: '/proj/a.tsx', messages: [at(5)[0].messages[0], at(9)[0].messages[0]] }], { cwd: '/proj' });
+  assert.notEqual(two[0].id, two[1].id);
+  assert.equal(two[0].id, x.id);
+});
+
+test('severity follows the target', () => {
+  const s = [{ filePath: 'a.tsx', messages: [{ ruleId: 'jsx-a11y/autocomplete-valid', message: 'm', line: 1, column: 1 }, { ruleId: 'jsx-a11y/alt-text', message: 'm', line: 2, column: 1 }] }];
+  assert.deepEqual(lintToFindings(s, { target: { wcag: '2.0', level: 'AA' } }).map((f) => f.severity), ['recommended', 'required']);
+  assert.deepEqual(lintToFindings(s).map((f) => f.severity), ['required', 'required']);
+});
+
+test('lintReportProblem rejects empty, malformed and plugin-less reports', () => {
+  assert.match(lintReportProblem([]), /empty/);
+  assert.match(lintReportProblem({}), /not a list/);
+  assert.match(lintReportProblem([{ nope: 1 }]), /not `eslint -f json`/);
+  assert.match(lintReportProblem([{ filePath: 'a', messages: [{ ruleId: null, message: "Definition for rule 'jsx-a11y/alt-text' not found." }] }]), /not loaded/);
+  assert.equal(lintReportProblem([{ filePath: 'a', messages: [] }]), null);
 });

@@ -76,3 +76,43 @@ test('CLI exits 1 with readable errors on a bad file, 0 on the example', () => {
   assert.equal(bad.status, 1);
   assert.match(bad.stderr, /Cannot read/);
 });
+
+const light = () => JSON.parse(readFileSync(new URL('../../schema/a11y.config.light.example.json', import.meta.url), 'utf8'));
+
+test('the Light example is valid and needs no markets, flows or stack.app', () => {
+  assert.deepEqual(validateConfig(light()), []);
+});
+
+test('Full needs markets, flows and stack.app; Middle needs flows and stack.app but not markets', () => {
+  const c = example(); delete c.markets;
+  has(validateConfig(c), 'markets');
+  const m = example(); m.triage = { ...m.triage, audience: ['business'], track: 'middle' }; delete m.markets;
+  assert.deepEqual(validateConfig(m), []);
+  delete m.flows;
+  has(validateConfig(m), 'flows');
+  const l = example(); l.triage = { ...l.triage, audience: ['staff'], euConsumers: false, track: 'full' }; delete l.stack.app;
+  has(validateConfig(l), 'app');
+});
+
+test('the pr block is optional', () => {
+  assert.equal(example().pr, undefined);
+  const c = example(); c.pr = { maxLines: 600 };
+  assert.deepEqual(validateConfig(c), []);
+});
+
+test('EU member codes imply the EU minimum', () => {
+  const c = example(); c.markets = ['PT']; c.target = { wcag: '2.0', level: 'AA' };
+  has(validateConfig(c), 'market PT requires');
+});
+
+test('the track may be stronger than the triage says, never weaker', () => {
+  const c = light(); c.triage = { ...c.triage, audience: ['public'], track: 'light' };
+  has(validateConfig(c), 'weaker');
+  const s = example(); s.triage = { ...s.triage, audience: ['staff'], euConsumers: false, track: 'full' };
+  assert.deepEqual(validateConfig(s), []);
+});
+
+test('locator nth is accepted', () => {
+  const c = example(); c.flows[0].steps[4] = { click: { role: 'button', name: 'Sign in', nth: 0 } };
+  assert.deepEqual(validateConfig(c), []);
+});

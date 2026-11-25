@@ -3,11 +3,18 @@
 const LOCATOR_KEYS = ['role', 'label', 'text', 'testId', 'css'];
 const ACTIONS = ['goto', 'click', 'fill', 'press', 'waitFor', 'scan'];
 
-/** Pure: a locator spec from the config → { method, args }. Throws on an unusable spec. */
+/** Pure: a locator spec from the config → { method, args, nth? }. Throws on an unusable spec. */
 export function locatorSpec(spec) {
   if (!spec || typeof spec !== 'object') throw new Error('Step target must be an object such as { "role": "button", "name": "Save" }');
   const key = LOCATOR_KEYS.find((k) => spec[k] !== undefined);
   if (!key) throw new Error(`Step target needs one of: ${LOCATOR_KEYS.join(', ')}`);
+  const base = baseSpec(key, spec);
+  if (spec.nth === undefined) return base;
+  if (!Number.isInteger(spec.nth) || spec.nth < 0) throw new Error('nth must be a whole number from 0');
+  return { ...base, nth: spec.nth };
+}
+
+function baseSpec(key, spec) {
   switch (key) {
     case 'role': {
       const opts = {};
@@ -22,9 +29,11 @@ export function locatorSpec(spec) {
   }
 }
 
+/** Strict: Playwright fails when the locator matches several elements. Add `nth` to the spec to pick one on purpose. */
 export function resolveLocator(page, spec) {
-  const { method, args } = locatorSpec(spec);
-  return page[method](...args);
+  const { method, args, nth } = locatorSpec(spec);
+  const l = page[method](...args);
+  return nth === undefined ? l : l.nth(nth);
 }
 
 /** Pure: which action a step is, and its argument. Never includes a secret value. */
@@ -46,15 +55,15 @@ export async function runStep(page, step, { baseUrl = '', env = process.env, sta
   const arg = step[action];
   if (action === 'goto') await page.goto(new URL(arg, baseUrl || undefined).toString());
   else if (action === 'press') await page.keyboard.press(arg);
-  else if (action === 'waitFor') await resolveLocator(page, arg).first().waitFor();
-  else if (action === 'click') { const l = resolveLocator(page, arg).first(); await l.click(); state.lastClick = l; }
+  else if (action === 'waitFor') await resolveLocator(page, arg).waitFor();
+  else if (action === 'click') { const l = resolveLocator(page, arg); await l.click(); state.lastClick = l; }
   else if (action === 'fill') {
     let value = step.value;
     if (step.valueEnv !== undefined) {
       value = env[step.valueEnv];
       if (value === undefined) throw new Error(`Environment variable ${step.valueEnv} is not set (needed by a fill step)`);
     }
-    await resolveLocator(page, arg).first().fill(String(value ?? ''));
+    await resolveLocator(page, arg).fill(String(value ?? ''));
   }
   return null;
 }

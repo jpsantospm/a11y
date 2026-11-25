@@ -1,0 +1,64 @@
+// The one findings module (docs/decisions.md § Findings): constants, severity, builder, ids.
+import { createHash } from 'node:crypto';
+
+export const SEVERITY = Object.freeze({ REQUIRED: 'required', RECOMMENDED: 'recommended', OPTIONAL: 'optional', NEEDS_HUMAN: 'needs-human' });
+export const SEVERITIES = Object.freeze(Object.values(SEVERITY)); // report order
+
+export const SOURCE = Object.freeze({
+  AXE: 'axe', STRUCTURE: 'structure', KEYBOARD: 'keyboard', DIALOG: 'dialog', CONTRAST: 'contrast', REFLOW: 'reflow',
+  ZOOM: 'zoom', SPACING: 'spacing', ORDER: 'order', LABEL: 'label', LINT: 'lint', ARIA_SNAPSHOT: 'aria-snapshot',
+});
+
+export const DEFAULT_TARGET = Object.freeze({ wcag: '2.2', level: 'AA' });
+
+const TARGET_RANK = { '2.0': 0, '2.1': 1, '2.2': 2 };
+const LEVEL_RANK = { a: 0, aa: 1, aaa: 2 };
+// Criteria introduced after WCAG 2.0, and the criteria above level A. Anything unlisted is a 2.0 level-A criterion.
+const ADDED_IN_21 = new Set(['1.3.4', '1.3.5', '1.3.6', '1.4.10', '1.4.11', '1.4.12', '1.4.13', '2.1.4', '2.2.6', '2.3.3', '2.5.1', '2.5.2', '2.5.3', '2.5.4', '2.5.5', '2.5.6', '4.1.3']);
+const ADDED_IN_22 = new Set(['2.4.11', '2.4.12', '2.4.13', '2.5.7', '2.5.8', '3.2.6', '3.3.7', '3.3.8', '3.3.9']);
+const AA = new Set(['1.2.4', '1.2.5', '1.3.4', '1.3.5', '1.4.3', '1.4.4', '1.4.5', '1.4.10', '1.4.11', '1.4.12', '1.4.13', '2.4.5', '2.4.6', '2.4.7', '2.4.11', '2.5.7', '2.5.8', '3.1.2', '3.2.3', '3.2.4', '3.3.3', '3.3.4', '3.3.8', '4.1.3']);
+const AAA = new Set(['1.2.6', '1.2.7', '1.2.8', '1.2.9', '1.3.6', '1.4.6', '1.4.7', '1.4.8', '1.4.9', '2.1.3', '2.2.3', '2.2.4', '2.2.5', '2.2.6', '2.3.2', '2.3.3', '2.4.8', '2.4.9', '2.4.10', '2.4.12', '2.4.13', '2.5.5', '2.5.6', '3.1.3', '3.1.4', '3.1.5', '3.1.6', '3.2.5', '3.3.5', '3.3.6', '3.3.9']);
+
+const targetRanks = (target = DEFAULT_TARGET) => [TARGET_RANK[target.wcag] ?? 2, LEVEL_RANK[String(target.level).toLowerCase()] ?? 1];
+
+/** Is a WCAG criterion such as "1.4.11" within the target (version and level)? */
+export function criterionWithinTarget(criterion, target = DEFAULT_TARGET) {
+  const [tv, tl] = targetRanks(target);
+  const version = ADDED_IN_22.has(criterion) ? 2 : ADDED_IN_21.has(criterion) ? 1 : 0;
+  const level = AAA.has(criterion) ? 2 : AA.has(criterion) ? 1 : 0;
+  return version <= tv && level <= tl;
+}
+
+/** Is an axe tag such as `wcag21aa` within the target? */
+export function tagWithinTarget(tag, target = DEFAULT_TARGET) {
+  const m = /^wcag(2|21|22)(a|aa|aaa)$/.exec(tag);
+  if (!m) return false;
+  const [tv, tl] = targetRanks(target);
+  return { 2: 0, 21: 1, 22: 2 }[m[1]] <= tv && LEVEL_RANK[m[2]] <= tl;
+}
+
+/**
+ * `required` when a cited criterion is within the target (default 2.2 AA); otherwise `recommended`
+ * (best practice, AAA, or a criterion above the target). Criteria, not conventions.
+ */
+export function severityFor(wcagCriteria = [], target = DEFAULT_TARGET) {
+  return wcagCriteria.some((c) => criterionWithinTarget(c, target)) ? SEVERITY.REQUIRED : SEVERITY.RECOMMENDED;
+}
+
+/** Stable finding id: sha1 of `flow|checkpoint|rule|target`. */
+export function fingerprint({ flow, checkpoint, rule, target }) {
+  return createHash('sha1').update([flow, checkpoint, rule, target].join('|')).digest('hex');
+}
+
+/**
+ * Build a finding. `ctx` = { flow, checkpoint, width, evidence, url }. `idTarget` (optional) is a more stable
+ * form of `target` used only for the id (see stableAxeTarget; lint uses an occurrence index).
+ */
+export function makeFinding(ctx, f) {
+  const finding = {
+    flow: ctx.flow, checkpoint: ctx.checkpoint, width: ctx.width ?? null,
+    source: f.source, rule: f.rule, wcag: f.wcag ?? [], severity: f.severity, impact: f.impact ?? null,
+    target: f.target ?? 'page', message: f.message, evidence: ctx.evidence ?? 'browser', url: ctx.url ?? null,
+  };
+  return { id: fingerprint({ ...finding, target: f.idTarget ?? finding.target }), ...finding };
+}

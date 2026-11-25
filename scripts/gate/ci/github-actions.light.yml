@@ -1,0 +1,38 @@
+# a11y gate, Light track (an internal staff tool): lint only, no browser, no app to start.
+# Fill the <PLACEHOLDERS>, then save as .github/workflows/a11y.yml.
+# Pin the action versions to a full commit SHA once you have checked them (tags shown for readability).
+name: a11y
+on:
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  gate:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version-file: .nvmrc   # if the project has no .nvmrc, replace this line with: node-version: 20
+          cache: npm
+      - run: npm ci
+      # No `npm ci --prefix <PATH_TO_SKILL>` and no Playwright: the lint-only gate uses neither.
+
+      # Lint to JSON. `|| true`: lint exit codes are not the verdict; the gate compares with known-failures.
+      - run: eslint -f json -o eslint-report.json . || true
+
+      - name: Gate (lint only)
+        run: node <PATH_TO_SKILL>/scripts/gate/gate.mjs --config a11y.config.json --lint-only --lint eslint-report.json
+
+      - name: Upload raw output
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: a11y-raw-output
+          path: |
+            .a11y/
+            eslint-report.json
+          if-no-files-found: ignore

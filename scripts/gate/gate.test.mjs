@@ -73,3 +73,25 @@ test('seed writes the file and exits 0', async () => {
   assert.equal(r.code, 0);
   assert.equal(JSON.parse(readFileSync(file, 'utf8'))[0].id, 'a');
 });
+
+test('lint-only gate needs no walk', async () => {
+  const r = await runGate({ lint: () => [f('l', 'required', 'lint', 'static')], knownFailures: [] });
+  assert.equal(r.code, 1);
+  assert.equal((await runGate({ lint: () => [], knownFailures: [entry('x', 'sign-in')] })).code, 0);
+  assert.equal((await runGate({ knownFailures: [] })).code, 2);
+});
+
+test('seed refuses to overwrite a non-empty known-failures file unless forced', async () => {
+  const file = join(mkdtempSync(join(tmpdir(), 'gate-')), 'kf.json');
+  const opts = { file, reason: 'legacy', ticket: 'T', today: '2026-11-25' };
+  const refused = await runGate({ walk: walkOf([f('a')]), knownFailures: [entry('old')], seed: opts });
+  assert.equal(refused.code, 2);
+  assert.match(refused.output, /--force/);
+  const forced = await runGate({ walk: walkOf([f('a')]), knownFailures: [entry('old')], seed: { ...opts, force: true } });
+  assert.equal(forced.code, 0);
+});
+
+test('the result carries the findings for the CI artifact', async () => {
+  const r = await runGate({ walk: walkOf([f('a')]), knownFailures: [] });
+  assert.equal(r.findings.length, 1);
+});

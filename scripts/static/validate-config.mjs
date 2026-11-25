@@ -5,6 +5,7 @@ import { fileURLToPath } from 'node:url';
 import { dirname, resolve } from 'node:path';
 import Ajv2020 from 'ajv/dist/2020.js';
 import addFormats from 'ajv-formats';
+import { decideTrack } from './triage.mjs';
 
 const here = dirname(fileURLToPath(import.meta.url));
 const schema = JSON.parse(readFileSync(resolve(here, '../../schema/a11y.config.schema.json'), 'utf8'));
@@ -15,7 +16,10 @@ const validateSchema = ajv.compile(schema);
 
 const LEVELS = { A: 1, AA: 2, AAA: 3 };
 // Lowest target each market requires. EU: EN 301 549 v3.2.1 = WCAG 2.1 AA.
-const MARKET_MINIMUM = { EU: { wcag: '2.1', level: 'AA' } };
+const EU_MINIMUM = { wcag: '2.1', level: 'AA' };
+const EU_MEMBERS = ['AT', 'BE', 'BG', 'HR', 'CY', 'CZ', 'DK', 'EE', 'FI', 'FR', 'DE', 'GR', 'IE', 'IT', 'LV', 'LT', 'LU', 'MT', 'NL', 'PL', 'PT', 'RO', 'SK', 'SI', 'ES', 'SE'];
+const MARKET_MINIMUM = { EU: EU_MINIMUM, ...Object.fromEntries(EU_MEMBERS.map((m) => [m, EU_MINIMUM])) };
+const TRACK_RANK = { light: 0, middle: 1, full: 2 };
 
 function describe(err) {
   const where = err.instancePath || '(root)';
@@ -32,7 +36,7 @@ export function validateConfig(config) {
   }
 
   const seen = new Set();
-  config.flows.forEach((flow, i) => {
+  (config.flows ?? []).forEach((flow, i) => {
     if (seen.has(flow.id)) errors.push(`/flows/${i}/id: duplicate flow id "${flow.id}"`);
     seen.add(flow.id);
     if (!flow.steps.some((s) => 'scan' in s)) {
@@ -40,7 +44,12 @@ export function validateConfig(config) {
     }
   });
 
-  for (const market of config.markets) {
+  const decided = decideTrack(config.triage).track;
+  if (TRACK_RANK[config.triage.track] < TRACK_RANK[decided]) {
+    errors.push(`/triage/track: "${config.triage.track}" is weaker than the "${decided}" track the triage answers lead to; a stronger track may be chosen, never a weaker one`);
+  }
+
+  for (const market of config.markets ?? []) {
     const min = MARKET_MINIMUM[market];
     if (!min) continue;
     const below =

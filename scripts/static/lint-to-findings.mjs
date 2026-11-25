@@ -1,9 +1,9 @@
 #!/usr/bin/env node
 // Converts `eslint -f json` output into a11y findings (docs/decisions.md shape).
-import { createHash } from 'node:crypto';
 import { readFileSync } from 'node:fs';
 import { relative, isAbsolute } from 'node:path';
 import { pathToFileURL } from 'node:url';
+import { SOURCE, DEFAULT_TARGET, severityFor, makeFinding } from '../findings.mjs';
 
 // Rule -> WCAG criteria. Empty list = best practice, not a cited A/AA criterion.
 export const RULE_CRITERIA = {
@@ -43,30 +43,36 @@ export const RULE_CRITERIA = {
   'jsx-a11y/tabindex-no-positive': ['2.4.3'],
 };
 
-export function lintToFindings(results, { cwd = process.cwd() } = {}) {
+/**
+ * A report we can trust: a non-empty list of per-file results, and the jsx-a11y plugin actually loaded.
+ * An empty list means eslint linted nothing (wrong glob or ignores); a "Definition for rule" error means the plugin is missing.
+ * Returns an error message, or null when the report is usable.
+ */
+export function lintReportProblem(results) {
+  if (!Array.isArray(results)) return 'the lint report is not a list of file results (expected `eslint -f json` output)';
+  if (!results.length) return 'the lint report is empty: eslint linted no files (check the command and the ignores)';
+  if (results.some((f) => typeof f?.filePath !== 'string' || !Array.isArray(f.messages))) return 'the lint report is not `eslint -f json` output (file results need filePath and messages)';
+  const missing = results.flatMap((f) => f.messages).find((m) => /Definition for rule 'jsx-a11y\//.test(m.message ?? ''));
+  if (missing) return 'the jsx-a11y plugin is not loaded in the eslint config (rule definition not found)';
+  return null;
+}
+
+/** `target` is the project's { wcag, level }: a criterion above it is recommended, not required. */
+export function lintToFindings(results, { cwd = process.cwd(), target = DEFAULT_TARGET } = {}) {
   const out = [];
   for (const file of results) {
     const rel = isAbsolute(file.filePath) ? relative(cwd, file.filePath) : file.filePath;
+    const counts = new Map();
     for (const m of file.messages ?? []) {
       if (!m.ruleId?.startsWith('jsx-a11y/')) continue;
       const wcag = RULE_CRITERIA[m.ruleId] ?? [];
-      const target = `${rel}:${m.line}:${m.column}`;
-      out.push({
-        id: createHash('sha1').update(['static', rel, m.ruleId, target].join('|')).digest('hex'),
-        flow: 'static',
-        checkpoint: rel,
-        width: null,
-        source: 'lint',
-        rule: m.ruleId,
-        wcag,
-        // "required" only when a WCAG criterion is cited (criteria, not conventions)
-        severity: wcag.length ? 'required' : 'recommended',
-        impact: null,
-        target,
-        message: m.message,
-        evidence: 'code',
-        url: null,
-      });
+      // The id is file + rule + occurrence, so adding a line above does not turn a known failure into a new one.
+      const n = counts.get(m.ruleId) ?? 0;
+      counts.set(m.ruleId, n + 1);
+      out.push(makeFinding(
+        { flow: 'static', checkpoint: rel, width: null, evidence: 'code' },
+        { source: SOURCE.LINT, rule: m.ruleId, wcag, severity: severityFor(wcag, target), target: `${rel}:${m.line}:${m.column}`, idTarget: `#${n}`, message: m.message },
+      ));
     }
   }
   return out;
