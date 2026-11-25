@@ -39,3 +39,43 @@ test('missing dir has framework unknown', () => {
   const { unknown } = detectStack(fx('nope'));
   assert.ok(unknown.includes('framework'));
 });
+
+test('angular: eslint without the template a11y rules -> recommend angular', () => {
+  const { stack, recommend, present } = detectStack(fx('angular'));
+  assert.equal(stack.framework, 'angular');
+  assert.equal(stack.lint.tool, 'eslint');
+  assert.deepEqual(recommend, ['angular']);
+  assert.deepEqual(present, []);
+});
+
+test('svelte: eslint-plugin-svelte already there', () => {
+  const { stack, recommend, present } = detectStack(fx('svelte'));
+  assert.equal(stack.framework, 'svelte');
+  assert.deepEqual(recommend, []);
+  assert.deepEqual(present, ['svelte']);
+});
+
+test('php (laravel + pest): php recommended, hints reported', () => {
+  const { stack, recommend, php } = detectStack(fx('php-laravel'));
+  assert.equal(stack.framework, 'other');
+  assert.deepEqual(recommend, ['php']);
+  assert.deepEqual(php, { framework: 'laravel', pest: true });
+});
+
+test('vue with vuejs-accessibility is present, not recommended', () => {
+  const { recommend, present } = detectStack(fx('vue-a11y'));
+  assert.deepEqual(recommend, []);
+  assert.deepEqual(present, ['vue']);
+});
+
+test('react without jsx-a11y recommends react; plain html recommends vanilla', () => {
+  assert.deepEqual(detectStack(fx('react-pw-gha')).recommend, ['react']);
+  assert.deepEqual(detectStack(fx('plain-html')).recommend, ['vanilla']);
+  assert.deepEqual(detectStack(fx('vue-cypress')).recommend, ['vue']);
+});
+
+test('html-validate in package.json is detected as the lint tool when eslint is absent', () => {
+  const { stack, present } = detectStack(fx('html-validate'));
+  assert.equal(stack.lint.tool, 'html-validate');
+  assert.deepEqual(present, ['vanilla']);
+});

@@ -5,7 +5,7 @@ import { fileURLToPath } from 'node:url';
 import { dirname, resolve } from 'node:path';
 import Ajv2020 from 'ajv/dist/2020.js';
 import addFormats from 'ajv-formats';
-import { decideTrack } from './triage.mjs';
+import { decideTrack, EU_MEMBERS } from './triage.mjs';
 
 const here = dirname(fileURLToPath(import.meta.url));
 const schema = JSON.parse(readFileSync(resolve(here, '../../schema/a11y.config.schema.json'), 'utf8'));
@@ -15,9 +15,8 @@ addFormats(ajv);
 const validateSchema = ajv.compile(schema);
 
 const LEVELS = { A: 1, AA: 2, AAA: 3 };
-// Lowest target each market requires. EU: EN 301 549 v3.2.1 = WCAG 2.1 AA.
+// The kit's working floor per market. EU: EN 301 549 v3.2.1 = WCAG 2.1 AA.
 const EU_MINIMUM = { wcag: '2.1', level: 'AA' };
-const EU_MEMBERS = ['AT', 'BE', 'BG', 'HR', 'CY', 'CZ', 'DK', 'EE', 'FI', 'FR', 'DE', 'GR', 'IE', 'IT', 'LV', 'LT', 'LU', 'MT', 'NL', 'PL', 'PT', 'RO', 'SK', 'SI', 'ES', 'SE'];
 const MARKET_MINIMUM = { EU: EU_MINIMUM, ...Object.fromEntries(EU_MEMBERS.map((m) => [m, EU_MINIMUM])) };
 const TRACK_RANK = { light: 0, middle: 1, full: 2 };
 
@@ -44,9 +43,32 @@ export function validateConfig(config) {
     }
   });
 
-  const decided = decideTrack(config.triage).track;
+  const decided = decideTrack({ ...config.triage, markets: config.markets }).track;
+  const ov = config.triage.override;
   if (TRACK_RANK[config.triage.track] < TRACK_RANK[decided]) {
-    errors.push(`/triage/track: "${config.triage.track}" is weaker than the "${decided}" track the triage answers lead to; a stronger track may be chosen, never a weaker one`);
+    if (config.triage.operator === 'public-body') {
+      errors.push(`/triage/track: "${config.triage.track}" is weaker than the "${decided}" track; a public body never gets a weaker track`);
+    } else if (!ov || ov.track !== config.triage.track || !ov.by || !ov.reason) {
+      errors.push(`/triage/override: "${config.triage.track}" is weaker than the "${decided}" track the triage answers lead to; record who chose it and why in triage.override {track, by, reason, on}`);
+    }
+  }
+  if (ov && config.triage.operator === 'public-body') {
+    errors.push('/triage/override: not allowed when the operator is a public body');
+  }
+
+  const ids = new Map((config.flows ?? []).map((f) => [f.id, f]));
+  (config.flows ?? []).forEach((flow, i) => {
+    if (flow.after !== undefined && !ids.has(flow.after)) {
+      errors.push(`/flows/${i}/after: "${flow.after}" is not a flow id`);
+    }
+  });
+  for (const flow of ids.values()) {
+    const chain = [flow.id];
+    for (let n = ids.get(flow.after); n; n = ids.get(n.after)) {
+      if (chain.includes(n.id)) { errors.push(`/flows: "after" forms a cycle (${[...chain, n.id].join(' -> ')})`); break; }
+      chain.push(n.id);
+    }
+    if (errors.some((e) => e.startsWith('/flows: "after" forms a cycle'))) break;
   }
 
   for (const market of config.markets ?? []) {
@@ -56,7 +78,7 @@ export function validateConfig(config) {
       Number(config.target.wcag) < Number(min.wcag) || LEVELS[config.target.level] < LEVELS[min.level];
     if (below) {
       errors.push(
-        `/target: WCAG ${config.target.wcag} ${config.target.level} is below what market ${market} requires (WCAG ${min.wcag} ${min.level})`,
+        `/target: WCAG ${config.target.wcag} ${config.target.level} is below the kit's working floor for market ${market}: WCAG ${min.wcag} ${min.level} (EN 301 549 v3.2.1, the version used in practice today)`,
       );
     }
   }

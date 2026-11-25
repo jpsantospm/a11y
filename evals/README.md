@@ -8,7 +8,7 @@ With the `skill-creator` skill, from this repo as the skill directory:
 
 1. Ask the agent to "run the evals in `evals/evals.json` for this skill" with `skill-creator`. It spawns one run with the skill and one baseline per case, grades each expectation (`grading.json`: `text`, `passed`, `evidence`), aggregates a benchmark and opens the viewer.
 2. Each prompt names its fixture folder under `evals/fixtures/`. Run the case in a **copy** of that fixture (the writing modes would otherwise change it), and check that no file was written before the OK.
-3. The `gate-*` cases need no browser and no app: they call `runGate` from `scripts/gate/gate.mjs` with injected findings, the same way `scripts/gate/gate.test.mjs` does.
+3. Case 17 (`walk-seed-gate-legacy-react`) is the one end-to-end run: it needs a browser and the fixture served (`npm install` and `npx vite` in the copy of `legacy-react`). The gate's own pass/fail/stale/exit-2 behaviour is covered by `scripts/gate/gate.test.mjs`, not by evals.
 4. Read the failing expectations first; a wrong expectation is as likely as a wrong skill. Fix the one that is wrong and re-run only that case.
 
 Unit tests (`npm test`) do not touch `evals/`: fixtures contain no `*.test.mjs`, and `*.spec.ts` / `*.cy.js` are not picked up by `node --test`.
@@ -17,24 +17,24 @@ Unit tests (`npm test`) do not touch `evals/`: fixtures contain no `*.test.mjs`,
 
 | Fixture | Stack | What it is for |
 |---|---|---|
-| `legacy-react` | React, Playwright, GitHub Actions, no lint | The legacy path: detection, flow hints, seeded defects D1 to D4 (README lists them), seed of known failures. Track Full. |
+| `legacy-react` | React + Vite (servable with `npx vite`), Playwright, GitHub Actions, no lint | The legacy path: detection, flow hints, seeded defects D1 to D4 (its README lists them; D1 is a truly unlabelled input, D3 is caught by lint only), and the end-to-end walk → seed → gate case. Track Full. |
 | `fresh-vue` | Vue, Cypress, ESLint (vuejs-accessibility), no CI | Clean project: no invented findings, no `jsx-a11y`, no CI question. Track Full. |
 | `no-e2e-html` | Plain HTML, nothing else | Nothing detectable: asks how to serve, says no static check exists, no CI or runner questions. |
 | `b2b-dashboard` | React, ESLint, no e2e, no CI | Sold to companies only: Middle; with a white-label prompt variant: Full. |
 | `internal-tool` | React, jsx-a11y lint on | Staff of a private company: Light with the staff warning; with a municipality prompt variant: Full, never Light. |
 
-## Cases (23)
+## Cases (20)
 
 | Area | Cases |
 |---|---|
 | Plain `a11y` | no config: propose setup, write nothing |
 | Setup detection | one per fixture; skip questions the prompt answered |
-| Triage | Full (public + business), Middle (B2B), Full (B2B2C variant), Light (internal), Full (public-body intranet), no weaker track |
-| Show before writing | setup with "write everything"; audit file list |
+| Triage | Full (public + business, EU consumers derived from markets), Middle (B2B), Full (B2B2C variant), Light (internal), Full (public-body intranet), weaker track only with a recorded override (never for a public body) |
+| Show before writing | setup with "write everything": at most about 8 questions in one batch, config validated in a temp folder, nothing written before the OK; audit file list |
 | Audit | TL;DR on top, severity order, evidence `code`, Light shape |
 | Light track | staff warning, no statement offered |
-| Gate | new violation (1), stale entry (1), accepted and optional (0), tool failure (2) |
-| Check | "does this change the statement?", Light lint only |
+| Walk, seed, gate | one end-to-end case on `legacy-react`: seed summary shown before writing, gate passes, a new `image-alt` fails, fixing a seeded defect fails as stale |
+| Check | "does this change the statement?", per-PR verdict, Light lint only |
 | Honesty | never claims a check it did not run |
 
 ## Adding a case

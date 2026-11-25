@@ -11,7 +11,6 @@
       "staff"
     ],
     "operator": "private",
-    "euConsumers": false,
     "track": "light",
     "decidedOn": "2026-11-25"
   },
@@ -26,7 +25,8 @@
     },
     "lint": {
       "tool": "eslint",
-      "config": "eslint.config.js"
+      "config": "eslint.config.js",
+      "command": "npx eslint -c eslint.a11y.config.mjs -f json -o eslint-report.json ."
     },
     "ci": "github-actions"
   },

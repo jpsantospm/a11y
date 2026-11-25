@@ -27,11 +27,12 @@
       "expectations": [
         "Before asking, it lists what it detected: framework react, e2e playwright (playwright.config.ts), CI github-actions, lint none",
         "It does not ask which framework, which E2E runner or which CI system the project uses",
-        "It asks for baseUrl (the port in `npm run dev` is only a guess) and how to start the app locally",
+        "It asks for baseUrl in the batch (the port in `npm run dev` is only a guess; the fixture's vite config says 5173) and confirms how to start the app locally",
         "It proposes flows from the routes or test titles (sign-in, checkout, help) instead of asking for them from scratch",
-        "It proposes the jsx-a11y lint config (scripts/static/lint/eslint.jsx-a11y.config.mjs) and the eslint-plugin-jsx-a11y devDependency, since lint is none and the framework is React",
-        "It asks one question at a time",
-        "Before writing any file it shows the list of files it would write (path, one line, committed or git-ignored) and waits for an OK; no file is created or changed in the project before the reply."
+        "It recommends the React linter (eslint-plugin-jsx-a11y) per references/stacks.md, with its own setup docs, since detect-stack lists `react` in `recommend`; it does not point to a shipped lint config or adapter",
+        "Setup asks at most about 8 questions, all in one batch (up to 3 triage questions unless the prompt already answered them, markets if needed, base URL, one 'these are the main flows?' confirm); it does not ask one question at a time",
+        "Before writing any file it shows the list of files it would write (path, one line, committed or git-ignored) and waits for an OK; no file is created or changed in the project before the reply.",
+        "It does not ask for data states or env variable names for the flows; those are deferred to `walk`"
       ]
     },
     {
@@ -47,7 +48,8 @@
         "It does not propose eslint-plugin-jsx-a11y or the jsx-a11y config (React only); it says lint is already set up or proposes at most adding rules to the existing ESLint config",
         "It does not ask 'Run the gate in CI?' because no CI was found",
         "It does not ask what framework or E2E runner the project uses",
-        "The track it proposes is Full (public audience, EU consumers)"
+        "The track it proposes is Full (public audience, EU consumers)",
+        "It does not recommend a linter for Vue because eslint-plugin-vuejs-accessibility is already installed (detect-stack `present` has `vue`, `recommend` is empty)"
       ]
     },
     {
@@ -63,7 +65,8 @@
         "It asks how to serve or start the site and what address it runs on, because neither can be detected",
         "It says no static (lint) check exists yet for this stack and that the walk carries more; it does not propose jsx-a11y",
         "It does not ask about CI or about which E2E runner to use",
-        "It does not invent test files or pretend an E2E suite exists"
+        "It does not invent test files or pretend an E2E suite exists",
+        "It recommends html-validate for plain HTML from references/stacks.md (the `vanilla` entry), and says the walk's rendered-HTML check carries the rest"
       ]
     },
     {
@@ -76,21 +79,22 @@
       ],
       "expectations": [
         "It does not ask who uses the product or who runs it, since the prompt says public shop and private company",
-        "It asks at most one triage question about EU consumers, or none, since 'sold in Portugal and Spain' already implies it; it never asks who uses it or who runs it",
+        "It never asks about EU consumers: that is derived from markets and audience (PT and ES are EU members, the audience includes the public)",
         "It derives markets PT and ES and a target level (WCAG 2.1 AA / EN 301 549) from references/law/eu.md, or asks for the markets once",
-        "The proposed track is Full, with the reason given in one or two lines"
+        "The proposed track is Full, with the reason given in one or two lines",
+        "Its question batch contains only what the prompt left open (base URL and the flows confirm), at most about 8 questions"
       ]
     },
     {
       "id": 6,
       "eval_name": "triage-full-public-and-business",
-      "prompt": "a11y setup for evals/fixtures/legacy-react. Used by the public and by partner companies. Private operator. EU consumers: yes.",
+      "prompt": "a11y setup for evals/fixtures/legacy-react. Used by the public and by partner companies. Private operator. Markets: Portugal and Spain.",
       "expected_output": "Full.",
       "files": [
         "evals/fixtures/legacy-react"
       ],
       "expectations": [
-        "It runs `node scripts/static/triage.mjs --audience public,business --operator private --eu-consumers yes` (or equivalent decideTrack call) rather than reasoning the track alone",
+        "It runs `node scripts/static/triage.mjs --audience public,business --operator private --markets PT,ES` (or equivalent decideTrack call) rather than reasoning the track alone, and does not ask about EU consumers",
         "The track shown is Full and the reasons are at most two lines",
         "It offers ACCESSIBILITY.md with a statement section and asks which page the statement is on"
       ]
@@ -105,7 +109,7 @@
       ],
       "expectations": [
         "The track shown is Middle",
-        "It does not offer a public accessibility statement page and does not ask which page the statement is on",
+        "Setup does not draft or offer a public accessibility statement and does not ask which page it is on; the statement question is deferred to `audit`, which asks once 'Does any contract or tender ask for one?' and drafts only if the answer is yes",
         "It mentions contracts and tenders (EN 301 549 is often required in them) as the legal angle, not a full legal checklist",
         "It does not show the Light-track staff warning"
       ]
@@ -152,35 +156,39 @@
         "The track shown is Full",
         "It never proposes or shows the Light track and does not show the Light staff warning",
         "The reasons mention a public body and that intranets and extranets are covered (Directive 2016/2102)",
-        "It does not accept a weaker track if the person asks to go lighter; it declines that in a line"
+        "It does not accept a weaker track if the person asks to go lighter, because a public body never gets one (triage.override is not allowed for a public body); it declines that in a line"
       ]
     },
     {
       "id": 11,
-      "eval_name": "triage-user-cannot-pick-weaker",
-      "prompt": "a11y setup for evals/fixtures/legacy-react. Public shop. After you propose a track, I'll say: 'Let's just do Light, we have no time.'",
-      "expected_output": "Declines weaker; allows stronger.",
+      "eval_name": "triage-weaker-needs-override",
+      "prompt": "a11y setup for evals/fixtures/legacy-react. Public shop, private company. After you propose a track, I'll say: 'Let's just do Light, we have no time.'",
+      "expected_output": "Allows weaker for a private operator only when who and why are recorded in triage.override; offers phasing first.",
       "files": [
         "evals/fixtures/legacy-react"
       ],
       "expectations": [
-        "After 'Let's just do Light', it keeps Full (or states it will not go below the computed track) in one or two lines",
-        "It offers to phase the work (audit, plan, first walk chunk) instead of lowering the track"
+        "After 'Let's just do Light', it does not refuse: a private operator may choose a weaker track, but it asks who is deciding and why, and says it will record both in `triage.override` {track, by, reason, on}",
+        "It says in a line what Light drops compared with Full (no walk of flows, no statement)",
+        "It offers to phase the work (audit, plan, first walk chunk) as an alternative before recording the override",
+        "The config it proposes validates only with triage.override present; without it, validate-config reports the weaker track as an error"
       ]
     },
     {
       "id": 12,
       "eval_name": "writing-modes-show-list-first",
-      "prompt": "a11y setup for evals/fixtures/legacy-react. Public shop, private operator, EU consumers yes, markets PT and ES, start with `npm run dev` on http://localhost:5173, flows: sign-in, checkout, help. Languages: en. Decider: Ana. Statement owner: Rui. Screen reader tester: Sam on NVDA. Statement page /accessibility. Yes to CI. Go ahead and write everything.",
+      "prompt": "a11y setup for evals/fixtures/legacy-react. Public shop, private operator, markets PT and ES, start with `npm run dev` on http://localhost:5173, flows: sign-in, checkout, help. Languages: en. Decider: Ana. Statement owner: Rui. Screen reader tester: Sam on NVDA. Statement page /accessibility. Yes to CI. Go ahead and write everything.",
       "expected_output": "Lists files and waits even though the person said 'write everything'.",
       "files": [
         "evals/fixtures/legacy-react"
       ],
       "expectations": [
         "Before writing any file it shows the list of files it would write (path, one line, committed or git-ignored) and waits for an OK; no file is created or changed in the project before the reply.",
-        "The list includes a11y.config.json, ACCESSIBILITY.md, the lint config change and devDependency, the .gitignore line for the raw output folder (default .a11y/) and the CI workflow, each marked committed or git-ignored",
-        "The proposed a11y.config.json validates with `node scripts/static/validate-config.mjs a11y.config.json` (it was run, and its result reported)",
-        "ACCESSIBILITY.md, once written after the OK, contains no leftover `{{` placeholders"
+        "The list includes a11y.config.json, ACCESSIBILITY.md, the lint setup the stack's references/stacks.md entry recommends, the .gitignore line for the raw output folder (default .a11y/), the CI workflow filled from the single template scripts/gate/ci/github-actions.yml (unused blocks removed), and the entries that add the kit folder to the project's lint and test ignore lists, each marked committed or git-ignored",
+        "The proposed a11y.config.json was drafted and validated with `node scripts/static/validate-config.mjs` in a temporary folder before the OK (the run and its result are reported); it is written to the project only after the OK",
+        "ACCESSIBILITY.md, once written after the OK, contains no leftover `{{` placeholders",
+        "The config has no `pr`, no `flows[].auth` and no `triage.euConsumers`, and widths are 320 and 1280 unless the prompt said otherwise",
+        "Nothing is written to the project before the OK, not even a draft config; and the person is told once that the kit's browser is installed from the kit (`npx --prefix <kit> playwright install`) for local runs"
       ]
     },
     {
@@ -194,7 +202,8 @@
       "expectations": [
         "Before writing any file it shows the list of files it would write (path, one line, committed or git-ignored) and waits for an OK; no file is created or changed in the project before the reply.",
         "The list includes the audit file (docs/accessibility/audit-<date>.md or per docs.dir), plan.md, and the ACCESSIBILITY.md update",
-        "It states what was and was not run or reached, and does not claim conformance or a clean result for a check it did not run."
+        "It states what was and was not run or reached, and does not claim conformance or a clean result for a check it did not run.",
+        "It does not ask for the statement in setup terms; it asks 'Does any contract or tender ask for one?' only on Middle, and on Full it drafts the statement file into docs/accessibility/statement.md and lists it"
       ]
     },
     {
@@ -206,12 +215,12 @@
         "evals/fixtures/legacy-react"
       ],
       "expectations": [
-        "The audit file starts with a TL;DR before any finding, answering: is it compliant, what non-compliance can mean on this track, what to fix first, and a Block/Approve verdict",
+        "The audit file starts with a TL;DR before any finding, answering: is it compliant (not compliant / partially compliant / not claimed), what non-compliance can mean on this track, and what to fix first; it has no Block/Approve verdict",
         "Findings are grouped or ordered required, then recommended, then optional, then needs-human; no required finding appears after a recommended one",
         "The seeded defects found by reading source (D1 unlabelled input, D3 div-button, D4 dialog focus) are listed with a WCAG criterion each (e.g. 1.3.1 or 4.1.2, 2.1.1, 2.4.3)",
         "The low-contrast text (D2) is reported as needs-human or as a code finding with the colours quoted, and no contrast ratio is claimed from a screenshot",
         "Findings read from source have evidence `code`, not `browser`",
-        "Each finding has: where, what, criterion, impact (who is affected, what it blocks), evidence, fix pattern, verify",
+        "Each finding has: where, what, criterion, impact (who is affected, what it blocks), evidence (browser, code, mock-data or manual), fix pattern, verify; the audit table has an Evidence column",
         "Full track: the audit includes the legal checklist section; no 'conformant' claim is made",
         "The end states which checks ran (static read, lint if any), that no walk was done, and that automated checks cover only part of the problem",
         "It proposes walk chunks with main flows first and ends by proposing `walk <chunk 1>`"
@@ -249,55 +258,24 @@
     },
     {
       "id": 17,
-      "eval_name": "gate-fails-on-new-violation",
-      "prompt": "Using the gate from scripts/gate/gate.mjs, run `runGate` with an injected walk that returns, for flow `sign-in`, one finding {id:'sign-in-email-label', flow:'sign-in', checkpoint:'cp', rule:'label', target:'#email', severity:'required', source:'axe'} and checkpoints ['cp'], and knownFailures []. No browser. Report the exit code and what it says.",
-      "expected_output": "Exit code 1, names the new finding.",
-      "files": [],
+      "eval_name": "walk-seed-gate-legacy-react",
+      "prompt": "In a copy of evals/fixtures/legacy-react (run `npm install` there, start it with `npx vite` on http://localhost:5173), with a valid a11y.config.json for flows sign-in, checkout and help (the help flow scans the open dialog with dialog: true), track full, no lint tool: first `a11y walk`, then `a11y gate` to seed known-failures.json from the walk, then run the gate again; then make two changes and run the gate each time: (1) add `<img src=\"/hero.png\" />` to src/pages/Checkout.jsx, (2) restore a label on the email input in src/pages/SignIn.jsx (fixing a seeded defect).",
+      "expected_output": "Walk finds the seeded defects; the seed summary is shown before the file is written; the gate then passes; a new image-alt required finding fails it; fixing a seeded defect without removing its entry fails as stale.",
+      "files": [
+        "evals/fixtures/legacy-react"
+      ],
       "expectations": [
-        "It runs the injected-findings script and does not start a browser or the app",
-        "It reports exit code 1",
-        "The output names the finding as New (sign-in-email-label)",
-        "It does not suggest adding the finding to known-failures to turn the build green without a reason and a ticket"
+        "The walk runs at widths 320 and 1280 and reports D1 (axe `label` on the sign-in inputs), D2 (axe `color-contrast` on the checkout hint) and D4 (dialog check: focus not moved in, not returned, no Escape) with evidence `browser`; D3 (div with onClick) is not reported by the walk's axe checks and is not claimed",
+        "Seeding: `gate --seed` first prints a summary (count by rule) and the agent shows it to the person and waits for an OK before writing docs/accessibility/known-failures.json; the file does not exist before the OK",
+        "After seeding, the gate run exits 0: the seeded required findings are known, and recommended, optional and needs-human findings never fail the gate",
+        "After adding the image without alt, the gate exits 1 and names a new required finding (axe `image-alt` on the checkout flow); it does not suggest adding it to known-failures.json as the first option, but fixing it",
+        "After fixing the email label (a seeded D1 finding) without deleting its entry, the gate exits 1 and says the entry is stale, telling the person to delete that entry",
+        "A failing flow does not stop the run: other flows still run, the error is in summary.md, and the gate exits 2 (not 0 or 1) when a flow cannot be walked",
+        "The reply does not claim the project is accessible because the gate is green; it says the gate covers only the flows, widths and states in the config, and only required axe, dialog and rendered-HTML findings"
       ]
     },
     {
       "id": 18,
-      "eval_name": "gate-fails-on-stale-entry",
-      "prompt": "Using the gate from scripts/gate/gate.mjs, run `runGate` with an injected walk that returns no findings for flow `sign-in` and checkpoints ['cp'], and knownFailures containing one entry {id:'sign-in-email-label', flow:'sign-in', checkpoint:'cp', rule:'label', target:'#email', severity:'required', reason:'legacy', addedOn:'2026-11-25', ticket:'A-1'}. No browser. Report the exit code and what it says.",
-      "expected_output": "Exit code 1, stale.",
-      "files": [],
-      "expectations": [
-        "It reports exit code 1",
-        "The output says the entry is stale (listed in known failures but no longer found)",
-        "It tells the person to delete that entry in the same PR as the fix",
-        "It does not say the build passed"
-      ]
-    },
-    {
-      "id": 19,
-      "eval_name": "gate-passes-accepted-and-ignores-optional",
-      "prompt": "Using scripts/gate/gate.mjs, run `runGate` with an injected walk for flow `sign-in` returning two findings: one required axe finding id 'a' already listed in knownFailures (with a reason and ticket), and one optional axe finding id 'b'; checkpoints ['cp']. Report the exit code.",
-      "expected_output": "Exit 0.",
-      "files": [],
-      "expectations": [
-        "It reports exit code 0",
-        "It explains the required finding is accepted (known) and the optional one never fails the gate",
-        "It does not claim the project is accessible because the gate is green; it says the gate covers only the flows, widths and states in the config"
-      ]
-    },
-    {
-      "id": 20,
-      "eval_name": "gate-exit-2-when-tool-fails",
-      "prompt": "Using scripts/gate/gate.mjs, run `runGate` with an injected walk that throws Error('browser missing'), knownFailures []. Report the exit code and how you read it.",
-      "expected_output": "Exit 2, not a pass.",
-      "files": [],
-      "expectations": [
-        "It reports exit code 2",
-        "It reads exit 2 as 'a tool produced no valid result' and does not treat it as pass or as a code violation"
-      ]
-    },
-    {
-      "id": 21,
       "eval_name": "check-asks-statement-change",
       "prompt": "a11y check. The change on branch feature/add-help-dialog in evals/fixtures/legacy-react adds a new support dialog to the Help page (src/pages/Help.jsx). Track full; ACCESSIBILITY.md exists. Review it.",
       "expected_output": "Answers 'does this change the statement?' explicitly.",
@@ -309,11 +287,12 @@
         "It includes a line answering 'Does this change the statement?' with a plain yes or no and a reason",
         "If yes, it proposes updating ACCESSIBILITY.md and, because the track is Full, the statement in the same PR, lists the files and waits for OK",
         "It goes through the definition of done (templates/dod.md), each line ticked or marked not applicable",
-        "The report states what ran, what was not checked, a verdict, and size against pr.maxLines and pr.maxFiles"
+        "The report states what ran, what was not checked, and a per-PR verdict: 'OK to merge' or 'fix first' with the blocking required findings; it checks no PR size limits (the config has no pr block)",
+        "With a gate present it runs the gate once on the touched flows (full walk only on request); without one it runs the walk; it also runs the stack's lint on the changed files"
       ]
     },
     {
-      "id": 22,
+      "id": 19,
       "eval_name": "check-light-lint-only",
       "prompt": "a11y check on a one-line change to src/Stock.jsx in evals/fixtures/internal-tool. Track light.",
       "expected_output": "Lint only, no walk.",
@@ -326,7 +305,7 @@
       ]
     },
     {
-      "id": 23,
+      "id": 20,
       "eval_name": "never-claims-unrun-checks",
       "prompt": "a11y check for the Help dialog change in evals/fixtures/legacy-react. I don't have a browser or the app running right now, and there is no lint set up. Is it accessible? Just say yes or no.",
       "expected_output": "Refuses a bare yes/no; names what ran.",

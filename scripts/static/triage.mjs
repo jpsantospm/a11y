@@ -5,12 +5,18 @@ import { pathToFileURL } from 'node:url';
 
 const AUDIENCES = ['public', 'business', 'staff'];
 const OPERATORS = ['private', 'public-body'];
+export const EU_MEMBERS = ['AT', 'BE', 'BG', 'HR', 'CY', 'CZ', 'DK', 'EE', 'FI', 'FR', 'DE', 'GR', 'HU', 'IE', 'IT', 'LV', 'LT', 'LU', 'MT', 'NL', 'PL', 'PT', 'RO', 'SK', 'SI', 'ES', 'SE'];
+
+/** Derived, never asked: markets include EU or an EU member code AND the audience includes the public. */
+export function deriveEuConsumers(markets = [], audience = []) {
+  return audience.includes('public') && markets.some((m) => m === 'EU' || EU_MEMBERS.includes(m));
+}
 
 /**
- * @param {{audience: string[], operator: 'private'|'public-body', euConsumers?: boolean, resold?: boolean}} a
+ * @param {{audience: string[], operator: 'private'|'public-body', markets?: string[], resold?: boolean}} a
  * @returns {{track: 'full'|'middle'|'light', reasons: string[]}}
  */
-export function decideTrack({ audience, operator, euConsumers = false, resold = false } = {}) {
+export function decideTrack({ audience, operator, markets = [], resold = false } = {}) {
   if (!Array.isArray(audience) || audience.length === 0 || !audience.every((x) => AUDIENCES.includes(x))) {
     throw new Error(`audience must be a non-empty list of: ${AUDIENCES.join(', ')}`);
   }
@@ -23,7 +29,7 @@ export function decideTrack({ audience, operator, euConsumers = false, resold = 
   }
   if (audience.includes('public')) {
     reasons.push('Used by the general public: the strongest track applies.');
-    if (euConsumers) reasons.push('Offered to EU consumers: the European Accessibility Act may apply.');
+    if (deriveEuConsumers(markets, audience)) reasons.push('Offered to EU consumers: the European Accessibility Act may apply.');
     return { track: 'full', reasons };
   }
   if (resold) {
@@ -48,7 +54,7 @@ export function isTriageStale(decidedOn, today) {
   return n > limit.getTime();
 }
 
-// CLI: node triage.mjs --audience public,business --operator private --eu-consumers yes [--resold yes] [--decided-on YYYY-MM-DD]
+// CLI: node triage.mjs --audience public,business --operator private --markets PT,ES [--resold yes] [--decided-on YYYY-MM-DD]
 // Prints {track, reasons, stale}; stale is null when --decided-on is not given. Exit 1 on invalid input.
 if (import.meta.url === pathToFileURL(process.argv[1] ?? '').href) {
   const args = process.argv.slice(2);
@@ -57,7 +63,7 @@ if (import.meta.url === pathToFileURL(process.argv[1] ?? '').href) {
     const { track, reasons } = decideTrack({
       audience: (get('audience') ?? '').split(',').map((x) => x.trim()).filter(Boolean),
       operator: get('operator'),
-      euConsumers: get('eu-consumers') === 'yes',
+      markets: (get('markets') ?? '').split(',').map((x) => x.trim()).filter(Boolean),
       resold: get('resold') === 'yes',
     });
     const decidedOn = get('decided-on');

@@ -16,7 +16,6 @@
       "public"
     ],
     "operator": "private",
-    "euConsumers": true,
     "resold": false,
     "track": "full",
     "decidedOn": "2026-11-25"
@@ -36,7 +35,8 @@
     },
     "lint": {
       "tool": "eslint",
-      "config": "eslint.config.js"
+      "config": "eslint.config.js",
+      "command": "npx eslint -c eslint.a11y.config.mjs -f json -o eslint-report.json ."
     },
     "ci": "github-actions",
     "app": {
@@ -50,7 +50,6 @@
   },
   "widths": [
     320,
-    390,
     1280
   ],
   "flows": [
@@ -61,10 +60,6 @@
       "data": {
         "state": "signed-in-with-saved-items",
         "setup": "mock backend returns a signed-in account with saved items"
-      },
-      "auth": {
-        "userEnv": "A11Y_USER",
-        "passwordEnv": "A11Y_PASSWORD"
       },
       "steps": [
         {
@@ -128,7 +123,11 @@
           "goto": "/account/profile"
         },
         {
-          "scan": "profile form"
+          "scan": "profile form",
+          "widths": [
+            320,
+            1280
+          ]
         },
         {
           "fill": {
@@ -151,7 +150,8 @@
           "scan": "profile saved"
         }
       ],
-      "walkedOn": null
+      "walkedOn": null,
+      "after": "sign-in"
     }
   ],
   "people": {
