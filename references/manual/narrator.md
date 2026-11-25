@@ -4,24 +4,24 @@ Built into Windows. Use it with **Edge**. Official: [Complete guide to Narrator]
 
 ## Turn on and off
 
-- Windows logo key+Control+Enter toggles Narrator. *To verify against the guide's "Start and stop Narrator" chapter.*
+- Windows logo key+Control+Enter toggles Narrator. ([Appendix B](https://support.microsoft.com/en-us/accessibility/windows/narrator/appendix-b-narrator-keyboard-commands-and-touch-gestures)).
 - Or Settings → Accessibility → Narrator.
 - The **Narrator key** is **Caps Lock or Insert** by default (Microsoft's guide). Below, Narrator = either.
 - Narrator key+Shift+S turns speech off and on, so you can mute it while keeping the caption (guide).
 
 ## Commands for a web check (scan mode)
 
-Narrator's **scan mode** works like browse mode: it is on by default for web pages and toggles with Narrator key+Space. *To verify against "Chapter 3: Using scan mode".*
+Narrator's **scan mode** works like browse mode: it is on by default for web pages and toggles with Narrator key+Space. Scan mode also turns on automatically in Chrome and Firefox, and turns off by itself in edit fields ([Chapter 3](https://support.microsoft.com/en-us/accessibility/windows/narrator/chapter-3-using-scan-mode)).
 
 | Task | Keys |
 |---|---|
 | Toggle scan mode | Narrator+Space |
 | Next / previous item | Down / Up arrow (scan mode) |
-| Next heading / landmark / link / button / form field | H / D / K / B / F (scan mode). *To verify.* |
-| Read from here | Narrator+Ctrl+Down. *To verify.* |
-| Stop speech | Control |
+| Next heading / landmark / link / button / form field | H / D / K / B / F (scan mode; Shift reverses; 1 to 9 jump by heading level) |
+| Read from here | Narrator+R (Narrator+Down starts from the beginning of the document) |
+| Stop speech | Ctrl |
 | Activate | Enter or Space |
-| List of headings, links, landmarks | Narrator+F5, F6, F7. *To verify.* |
+| List of landmarks / headings / links | Narrator+F5 / F6 / F7 ([Chapter 5](https://support.microsoft.com/en-us/accessibility/windows/narrator/chapter-5-navigation)) |
 | Narrator Help (what does this key do) | Narrator+1 |
 
 ## Gotchas

@@ -1,32 +1,32 @@
 # JAWS (Windows)
 
-Paid screen reader from Freedom Scientific. Many organisations and public-sector users have it. Use it with **Chrome** or **Edge**. Official: [Freedom Scientific JAWS documentation](https://support.freedomscientific.com/Downloads/JAWS) (keystroke list: "JAWS Keystrokes"). A free 40-minute evaluation mode exists (restart the computer to get another session); *to verify the current evaluation terms on Freedom Scientific's site.*
+Paid screen reader from Freedom Scientific. Many organisations and public-sector users have it. Use it with **Chrome** or **Edge**. Official: [Freedom Scientific JAWS documentation](https://support.freedomscientific.com/Downloads/JAWS) (keystroke list: "JAWS Keystrokes"). A free 40-minute evaluation mode exists (restart the computer to get another session) ([JAWS FAQ](https://www.freedomscientific.com/training/jaws/frequently-asked-questions/)).
 
 ## Turn on and off
 
-- Start it from the Start menu or desktop; Control+Alt+J is the default shortcut. *To verify.*
-- Quit: Insert+F4, then confirm. *To verify.*
+- Start it from the Start menu, the desktop icon or the Run dialog; JAWS can also start automatically with Windows. Freedom Scientific says you can assign a shortcut key to the desktop icon ([lesson 2.1](https://support.freedomscientific.com/teachers/lessons/2.1_Objectives.htm)). *To verify: whether Control+Alt+J is set by default; check https://support.freedomscientific.com/teachers/lessons/Contents-2.1.htm (Module 2, "Create a Shortcut Key").*
+- Quit: Insert+F4 ("Shut Down JAWS"), then confirm.
 - The **JAWS key** is Insert (or Caps Lock in the laptop layout). Below, JAWS = that key.
 
 ## Commands for a web check
 
-*All keys in this file are to verify against Freedom Scientific's "JAWS Keystrokes" page; they are the same as NVDA's for single-letter navigation, which is a JAWS convention NVDA copied.*
+Keys checked against Freedom Scientific's [JAWS Hotkeys](https://www.freedomscientific.com/training/jaws/hotkeys/) page. Single-letter navigation is the same as NVDA's, a JAWS convention NVDA copied.
 
 | Task | Keys |
 |---|---|
 | Read from here | Insert+Down arrow |
 | Stop speech | Control |
 | Next heading / landmark (region) | H / R |
-| Next link / button / form field | Tab or K / B / F |
+| Next link / button / form field | Tab (U / V: unvisited / visited link) / B / F |
 | List of headings / links / form fields | Insert+F6 / Insert+F7 / Insert+F5 |
 | Next list / table | L / T |
-| Forms mode (type in fields) on/off | Enter in a field turns it on; Numpad Plus or Esc turns it off (auto by default) |
+| Forms mode (type in fields) on/off | Enter in a field turns it on; Numpad Plus turns it off (the hotkeys page does not say if it switches on by itself: *to verify in the JAWS help, "Auto Forms Mode"*) |
 | Say window title | Insert+T |
-| Virtual cursor on/off | Insert+Z |
+| Virtual cursor on/off | Insert+Z ([Freedom Scientific blog](https://blog.freedomscientific.com/you-ask-we-answer-four-questions-about-using-microsoft-teams-with-jaws/)) |
 
 ## Gotchas
 
-- JAWS' "forms mode" is its focus mode: a field that doesn't switch to it by itself is a finding.
+- JAWS' "forms mode" is its focus mode: if a field doesn't switch to it by itself (see the table), that is worth a note.
 - Results can differ from NVDA on the same page (tables, live regions, custom widgets). When they disagree, check the semantics first, not the reader.
 - Without a licence you cannot run a long session; plan the pass in short blocks.
 

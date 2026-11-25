@@ -4,25 +4,25 @@ Microsoft's built-in voice control. Use it with **Edge** or Chrome. Official: [U
 
 ## Turn on and off
 
-- Settings → Accessibility → Speech → Voice access. First run downloads a speech model and shows a short setup. *To verify the path on your Windows build.*
-- Or press Windows logo key+Ctrl+S. *To verify.*
-- Pause and resume with "Voice access sleep" / "Voice access wake up" (*to verify the phrases*); turn it off from the toolbar at the top of the screen or the same settings page.
+- Settings → Accessibility → Speech → Voice access. First run shows a welcome screen and downloads a speech model (needs an internet connection for that step) ([Set up voice access](https://support.microsoft.com/en-us/accessibility/windows/voice-access/set-up-voice-access)).
+- Or open Windows search, type "voice access" and select Open. (Windows logo key+Ctrl+S starts the older Windows Speech Recognition, not voice access.)
+- Pause and resume with "Voice access sleep" / "Voice access wake up"; say "Turn off voice access" or use the same settings page to close it.
 - It's separate from Narrator. Don't run both in a pass.
 
 ## Commands for a web check
 
-*All phrases below are to verify against Microsoft's "Voice access command list".*
+Phrases from Microsoft's [Voice access command list](https://support.microsoft.com/en-us/accessibility/windows/voice-access/voice-access-command-list).
 
 | Task | Say |
 |---|---|
 | Show a number on each control | "Show numbers" |
-| Activate by number | "Click 12" |
+| Activate by number | "Click 12" or just "12" |
 | Activate by name | "Click *Sign in*" |
 | Scroll | "Scroll down" |
-| Go back | "Go back" |
+| Go back | "Press Alt Left" (the command list has "Press <key1> <key2>"; it has no browser "Go back" command) |
 | Type | Click the field, then speak the text |
-| Hide the numbers | "Hide numbers" |
-| List commands | "What can I say?" |
+| Hide the numbers | "Hide numbers" or "Cancel" |
+| List commands | "What can I say" or "Show all commands" |
 
 ## What to look for
 
