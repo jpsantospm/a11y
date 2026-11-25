@@ -5,7 +5,7 @@ Built into iOS and iPadOS. Use it with **Safari**. Official guide: [Learn VoiceO
 ## Turn on and off
 
 - Settings → Accessibility → VoiceOver. Or ask Siri: "Turn on VoiceOver".
-- Set the **Accessibility Shortcut** (Settings → Accessibility → Accessibility Shortcut → VoiceOver) to toggle it with a triple-click of the side or Home button. The guide mentions the shortcut; *to verify: the exact path against Apple's page.*
+- Set the **Accessibility Shortcut** (Settings → Accessibility → Accessibility Shortcut → VoiceOver) to toggle it with a triple-click of the side or Home button. Source: [Quickly turn accessibility features on or off](https://support.apple.com/guide/iphone/quickly-turn-accessibility-features-on-or-off-iph3e2e31a5/ios) (the shortcut works with the side button on iPhones with Face ID, the Home button on iPhone SE).
 - While it is on, touch gestures change: select an item with one tap, activate with a double-tap.
 
 ## Gestures for a web check
@@ -17,16 +17,16 @@ Built into iOS and iPadOS. Use it with **Safari**. Official guide: [Learn VoiceO
 | Activate the selected item | Double-tap |
 | Open the rotor | Rotate two fingers on the screen as if turning a dial |
 | Use the rotor choice (e.g. Headings) | Swipe up / down |
-| Read from the top / from the current item | Two-finger swipe up / two-finger swipe down. *To verify.* |
+| Read from the top / from the current item | Two-finger swipe up (whole screen from the top) / two-finger swipe down (from the selected item) |
 | Scroll | Three-finger swipe up / down / left / right (in the guide) |
-| Stop speech | Two-finger tap |
-| Go back / close a dialog | Two-finger scrub (zig-zag). *To verify.* |
+| Pause or continue speech | Two-finger tap |
+| Go back / close a dialog | Two-finger scrub (move two fingers back and forth three times quickly, like a "z") |
 
 Apple's page also describes "direct touch" areas, typing modes and the screen curtain.
 
 ## Useful settings
 
-- **Screen Curtain** (three-finger triple tap): blanks the screen so you have to rely on what you hear. *To verify.*
+- **Screen Curtain** (three-finger triple tap): blanks the screen so you have to rely on what you hear (three-finger quadruple tap if Zoom is also on).
 - Settings → Accessibility → VoiceOver → Verbosity, Rotor: add Headings, Links, Landmarks, Form Controls to the rotor if missing.
 
 ## Gotchas

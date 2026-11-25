@@ -5,8 +5,8 @@ Apple's voice-command feature for people who can't use hands or touch. Use it wi
 ## Turn on and off
 
 - iOS: Settings → Accessibility → Voice Control → Set Up Voice Control, then follow the onscreen steps (Apple's page).
-- macOS: System Settings → Accessibility → Voice Control. *To verify the exact path on your macOS version.*
-- Off: say "Go to sleep" to pause listening and "Wake up" to resume. Turn it off in the same settings screen. *To verify the wake and sleep phrases against Apple's command list.*
+- macOS: System Settings → Accessibility → Voice Control (you may need to scroll down) ([Use Voice Control commands on Mac](https://support.apple.com/guide/mac-help/use-voice-control-commands-mh40719/mac)).
+- Pause and resume: say "Stop listening" / "Start listening" (both platforms). Turn it off in the same settings screen, or with Control Center or the Accessibility Shortcut on iOS.
 - It is separate from Siri and from VoiceOver. Don't run it together with VoiceOver in a pass.
 
 ## Commands for a web check
@@ -22,7 +22,7 @@ Apple's voice-command feature for people who can't use hands or touch. Use it wi
 | Type | Say "Tap *Email*", then dictate the text |
 | Hide the overlays | "Hide names" / "Hide numbers" |
 
-From Apple's Voice Control page: "Show names", "Show numbers", "Show text numbers", "Open Control Center", "Go home", "Tap *item*", "Turn up volume". The macOS verbs (Click…, Hide names…) are *to verify*.
+From Apple's Voice Control page: "Show names", "Show numbers", "Show text numbers", "Open Control Center", "Go home", "Tap *item*", "Turn up volume". On macOS the guide gives "Click Done", "Show names" / "Hide names", "Show numbers" / "Hide numbers" and "Scroll down"; "Show commands" lists what you can say.
 
 ## What to look for
 

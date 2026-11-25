@@ -13,14 +13,14 @@ Google's voice-command feature. Use it with **Chrome**. Official: [Get started w
 
 | Task | Say |
 |---|---|
-| Show a number on each control | "Show numbers" *(to verify: exact phrase and whether it is the default)* |
+| Show a number on each control | "Show numbers" (not on by default; stays visible until you say "Hide numbers"; "Show labels" suggests names) ([Voice Access commands](https://support.google.com/accessibility/android/answer/6151854)) |
 | Activate by name | "Tap *Sign in*" |
 | Activate by number | "Tap 12" |
 | Scroll | "Scroll down" / "Scroll up" |
 | Go back / go home | "Go back" / "Go home" |
 | Type in the field | "Tap *Email*", then speak the text |
 | Stop listening | "Stop listening" |
-| Show the list of commands | "What can I say?" *(to verify)* |
+| Show the list of commands | "What can I say?" or "Show all commands" |
 
 ## What to look for
 
