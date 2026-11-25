@@ -88,7 +88,7 @@ export function summarize(findings, { flow, date, widths, checkpoints = [], skip
     ...skipped.map((s) => `- Skipped in this run: ${s}`),
     ...NEVER_CHECKED.map((s) => `- ${s}`),
     '',
-    'Automated checks cover only part of the problem (UK GDS 2017: the best single tool found 41% of known barriers).',
+    'Automated checks cover only part of the problem: see references/findings.md (limits of automation).',
     '',
   ];
   return lines.join('\n');
