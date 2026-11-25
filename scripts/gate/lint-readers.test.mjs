@@ -1,0 +1,45 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { detectFormat, lintReportProblem, readLintReport } from './lint-readers.mjs';
+
+const eslint = [{ filePath: '/p/src/A.jsx', messages: [
+  { ruleId: 'jsx-a11y/alt-text', severity: 2, message: 'img needs alt', line: 3, column: 5 },
+  { ruleId: 'jsx-a11y/no-autofocus', severity: 1, message: 'no autofocus', line: 4, column: 1 },
+  { ruleId: 'no-unused-vars', severity: 2, message: 'unused', line: 1, column: 1 },
+  { ruleId: 'jsx-a11y/alt-text', severity: 2, message: 'img needs alt', line: 9, column: 5 },
+], errorCount: 3, warningCount: 1, fixableErrorCount: 0 }];
+const hv = [{ filePath: 'index.html', messages: [
+  { ruleId: 'wcag/h37', severity: 2, message: 'missing alt', line: 1, column: 1, selector: 'html > body > img', ruleUrl: 'u' },
+  { ruleId: 'prefer-native-element', severity: 1, message: 'use button', line: 2, column: 1, selector: 'div', ruleUrl: 'u' },
+] }];
+
+test('format is detected from the content', () => {
+  assert.equal(detectFormat(eslint), 'eslint');
+  assert.equal(detectFormat(hv), 'html-validate');
+});
+
+test('ESLint: error is required, warning recommended, non-a11y rules skipped, ids survive a line shift', () => {
+  const fs = readLintReport(eslint, { cwd: '/p' });
+  assert.deepEqual(fs.map((x) => [x.rule, x.severity]), [['jsx-a11y/alt-text', 'required'], ['jsx-a11y/no-autofocus', 'recommended'], ['jsx-a11y/alt-text', 'required']]);
+  assert.deepEqual(fs[0].wcag, ['1.1.1']);
+  assert.deepEqual(fs[1].wcag, []);
+  assert.equal(fs[0].checkpoint, 'src/A.jsx');
+  assert.equal(new Set(fs.map((x) => x.id)).size, 3);
+  const shifted = structuredClone(eslint); shifted[0].messages[0].line = 30;
+  assert.equal(readLintReport(shifted, { cwd: '/p' })[0].id, fs[0].id);
+});
+
+test('html-validate: wcag rules carry a criterion, others none', () => {
+  const fs = readLintReport(hv);
+  assert.deepEqual(fs.map((x) => [x.rule, x.severity, x.wcag]), [['wcag/h37', 'required', ['1.1.1']], ['prefer-native-element', 'recommended', []]]);
+  assert.ok(fs.every((x) => x.source === 'lint' && x.evidence === 'code'));
+});
+
+test('invalid reports are named', () => {
+  assert.match(lintReportProblem({}), /not a list/);
+  assert.match(lintReportProblem([]), /empty/);
+  assert.match(lintReportProblem([{ filePath: 1 }]), /filePath and messages/);
+  assert.match(lintReportProblem([{ filePath: 'a', messages: [{ message: "Definition for rule 'jsx-a11y/x' not found" }] }]), /plugin/);
+  assert.equal(lintReportProblem(eslint), null);
+  assert.equal(lintReportProblem(hv), null);
+});

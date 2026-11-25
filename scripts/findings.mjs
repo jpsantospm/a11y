@@ -6,7 +6,7 @@ export const SEVERITIES = Object.freeze(Object.values(SEVERITY)); // report orde
 
 export const SOURCE = Object.freeze({
   AXE: 'axe', STRUCTURE: 'structure', KEYBOARD: 'keyboard', DIALOG: 'dialog', CONTRAST: 'contrast', REFLOW: 'reflow',
-  ZOOM: 'zoom', SPACING: 'spacing', ORDER: 'order', LABEL: 'label', LINT: 'lint', ARIA_SNAPSHOT: 'aria-snapshot',
+  ZOOM: 'zoom', SPACING: 'spacing', ORDER: 'order', LABEL: 'label', LINT: 'lint', RENDERED_HTML: 'rendered-html', MANUAL: 'manual',
 });
 
 export const DEFAULT_TARGET = Object.freeze({ wcag: '2.2', level: 'AA' });
@@ -38,7 +38,7 @@ export function tagWithinTarget(tag, target = DEFAULT_TARGET) {
 }
 
 /**
- * `required` when a cited criterion is within the target (default 2.2 AA); otherwise `recommended`
+ * The one severity path. `required` when a cited criterion is within the target (default 2.2 AA); otherwise `recommended`
  * (best practice, AAA, or a criterion above the target). Criteria, not conventions.
  */
 export function severityFor(wcagCriteria = [], target = DEFAULT_TARGET) {

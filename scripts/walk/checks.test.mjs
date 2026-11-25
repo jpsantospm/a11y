@@ -96,9 +96,9 @@ test('runChecks picks checks by width; a11yScan returns findings', async (t) => 
   if (skip) return t.skip(skip);
   const html = '<html lang="en"><head><title>t</title></head><body><main><h1>x</h1><p>hi</p></main></body></html>';
   const narrow = await withPage(html, (p) => runChecks(p, { flow: 'f', checkpoint: 'c' }), { width: 320, height: 640 });
-  assert.ok(narrow.ran.includes('reflow 320') && !narrow.ran.includes('zoom 200%'));
+  assert.ok(narrow.ran.includes('reflow') && !narrow.ran.includes('zoom'));
   const wide = await withPage(html, (p) => runChecks(p, { flow: 'f', checkpoint: 'c' }));
-  assert.ok(wide.ran.includes('zoom 200%') && wide.ran.includes('text spacing') && wide.skipped.length === 1);
+  assert.ok(wide.ran.includes('zoom') && wide.ran.includes('spacing') && wide.skipped.length === 1);
   const fs = await withPage('<body><input></body>', (p) => a11yScan(p, { flow: 'f', checkpoint: 'c', evidence: 'mock-data' }));
   assert.ok(fs.length > 0 && fs.every((f) => f.evidence === 'mock-data'));
   await assert.rejects(a11yScan({}, {}), /needs/);
@@ -113,4 +113,48 @@ test('axe keeps every node, and ids do not depend on class hashes', async (t) =>
   assert.equal(a.length, 12);
   assert.deepEqual(a.map((f) => f.id).sort(), b.map((f) => f.id).sort());
   assert.equal(new Set(a.map((f) => f.id)).size, 12);
+});
+
+test('best-practice checks cite no criterion and are recommended; A/AA criteria are required', async (t) => {
+  if (skip) return t.skip(skip);
+  const s = await withPage('<body><nav>n</nav><h2>x</h2><h4>y</h4></body>', (p) => checkStructure(p, ctx));
+  assert.ok(s.length >= 3 && s.every((f) => f.severity === 'recommended' && f.wcag.length === 0));
+  const l = await withPage('<body><input></body>', (p) => checkLabels(p, ctx));
+  assert.equal(has(l, 'input-no-name').severity, 'required');
+  assert.equal(has(await withPage('<body><input placeholder="Email"></body>', (p) => checkLabels(p, ctx)), 'placeholder-only-label').severity, 'recommended');
+});
+
+test('rendered-html: html-validate on the page, Accessibility and Document groups only', async (t) => {
+  if (skip) return t.skip(skip);
+  const html = '<!DOCTYPE html><html lang="en"><head><title>t</title></head><body><main><h1>x</h1><img src="a.png"><div id="a"></div><div id="a"></div><p style="color:red">hi</p></main></body></html>';
+  const r = await withPage(html, (p) => runChecks(p, { flow: 'f', checkpoint: 'c' }, { only: ['rendered-html'] }), { width: 1280, height: 800 });
+  assert.deepEqual(r.ran, ['rendered-html']);
+  assert.match(r.html, /<img/);
+  const rules = r.findings.map((f) => f.rule);
+  assert.ok(rules.includes('wcag/h37') && rules.includes('no-dup-id'));
+  assert.ok(!rules.includes('no-inline-style'));
+  const h37 = r.findings.find((f) => f.rule === 'wcag/h37');
+  assert.equal(h37.source, 'rendered-html');
+  assert.equal(h37.severity, 'required');
+  assert.deepEqual(h37.wcag, ['1.1.1']);
+});
+
+test('`only` limits the checks; the dialog check runs first; focus and scroll are restored', async (t) => {
+  if (skip) return t.skip(skip);
+  const page = `<html lang="en"><head><title>t</title></head><body><main><h1>x</h1>
+    <button id="open" onclick="d.hidden=false;document.getElementById('in').focus()">Open</button><button id="other">Other</button>
+    <div id="d" role="dialog" aria-label="Dlg" hidden><button id="in">Close</button></div>
+    <div style="height:3000px"></div></main>
+    <script>const d=document.getElementById('d');document.addEventListener('keydown',e=>{if(e.key==='Escape'&&!d.hidden){d.hidden=true;document.getElementById('open').focus()}})</script></body></html>`;
+  const r = await withPage(page, async (p) => {
+    const opener = p.getByRole('button', { name: 'Open' });
+    await opener.click();
+    await p.evaluate(() => window.scrollTo(0, 400));
+    const res = await runChecks(p, { flow: 'f', checkpoint: 'c' }, { dialog: true, opener, only: ['dialog', 'axe', 'keyboard'] });
+    const state = await p.evaluate(() => ({ y: Math.round(scrollY), active: document.activeElement.id }));
+    return { res, state };
+  });
+  assert.deepEqual(r.res.ran, ['dialog', 'axe', 'keyboard']);
+  assert.equal(r.state.y, 400);
+  assert.ok(['in', 'open'].includes(r.state.active)); // focus is where the dialog left it, not wherever the tab walk ended
 });

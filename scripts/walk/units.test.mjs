@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { fingerprint } from './fingerprint.mjs';
+import { fingerprint } from '../findings.mjs';
 import { locatorSpec, describeStep, runStep } from './steps.mjs';
 import { severityFromAxe, wcagFromTags, visualOrderJumps } from './checks.mjs';
 import { summarize, dedupe, countBySeverity, missingEnv } from './run.mjs';
@@ -45,21 +45,21 @@ test('fill with a missing env var names the variable, not a value', async () => 
 
 test('severity follows the target', () => {
   const t21 = { wcag: '2.1', level: 'AA' };
-  assert.equal(severityFromAxe({ tags: ['wcag22aa'] }, { target: t21 }), 'recommended');
-  assert.equal(severityFromAxe({ tags: ['wcag21aa'] }, { target: t21 }), 'required');
-  assert.equal(severityFromAxe({ tags: ['wcag21aa'] }, { target: { wcag: '2.0', level: 'AA' } }), 'recommended');
-  assert.equal(severityFromAxe({ tags: ['wcag2aa'] }, { target: { wcag: '2.2', level: 'A' } }), 'recommended');
-  assert.equal(severityFromAxe({ tags: ['wcag2a'] }, { target: { wcag: '2.2', level: 'A' } }), 'required');
-  assert.equal(severityFromAxe({ tags: ['wcag22aa'] }, { target: { wcag: '2.2', level: 'AA' } }), 'required');
-  assert.equal(severityFromAxe({ tags: ['wcag22aa'] }), 'required'); // default 2.2 AA
+  assert.equal(severityFromAxe({ tags: ['wcag22aa', 'wcag258'] }, { target: t21 }), 'recommended');
+  assert.equal(severityFromAxe({ tags: ['wcag21aa', 'wcag1410'] }, { target: t21 }), 'required');
+  assert.equal(severityFromAxe({ tags: ['wcag21aa', 'wcag1410'] }, { target: { wcag: '2.0', level: 'AA' } }), 'recommended');
+  assert.equal(severityFromAxe({ tags: ['wcag2aa', 'wcag143'] }, { target: { wcag: '2.2', level: 'A' } }), 'recommended');
+  assert.equal(severityFromAxe({ tags: ['wcag2a', 'wcag111'] }, { target: { wcag: '2.2', level: 'A' } }), 'required');
+  assert.equal(severityFromAxe({ tags: ['wcag22aa', 'wcag258'] }, { target: { wcag: '2.2', level: 'AA' } }), 'required');
+  assert.equal(severityFromAxe({ tags: ['wcag22aa', 'wcag258'] }), 'required'); // default 2.2 AA
 });
 
 test('severity from axe tags and result kind', () => {
   assert.equal(severityFromAxe({ tags: ['wcag2aa', 'wcag143'] }), 'required');
-  assert.equal(severityFromAxe({ tags: ['wcag22aa'] }), 'required');
+  assert.equal(severityFromAxe({ tags: ['wcag22aa', 'wcag258'] }), 'required');
   assert.equal(severityFromAxe({ tags: ['best-practice'] }), 'recommended');
   assert.equal(severityFromAxe({ tags: ['wcag2aaa'] }), 'recommended');
-  assert.equal(severityFromAxe({ tags: ['wcag2aa'] }, { incomplete: true }), 'needs-human');
+  assert.equal(severityFromAxe({ tags: ['wcag2aa', 'wcag143'] }, { incomplete: true }), 'needs-human');
   assert.deepEqual(wcagFromTags(['wcag2aa', 'wcag143', 'wcag1410', 'wcag2411', 'cat.color']), ['1.4.3', '1.4.10', '2.4.11']);
 });
 
@@ -104,7 +104,7 @@ test('severityFor follows the target', () => {
   assert.equal(severityFor(['2.4.3'], { wcag: '2.0', level: 'A' }), SEVERITY.REQUIRED);
   assert.equal(severityFor(['1.4.6']), SEVERITY.RECOMMENDED);
   assert.equal(severityFor([]), SEVERITY.RECOMMENDED);
-  assert.ok(Object.isFrozen(SEVERITY) && Object.isFrozen(SOURCE) && SOURCE.ARIA_SNAPSHOT === 'aria-snapshot');
+  assert.ok(Object.isFrozen(SEVERITY) && Object.isFrozen(SOURCE) && SOURCE.RENDERED_HTML === 'rendered-html' && SOURCE.MANUAL === 'manual' && !('ARIA_SNAPSHOT' in SOURCE));
 });
 
 test('axe ids survive class-hash, nth-child and markup churn', () => {
@@ -124,9 +124,9 @@ test('axe ids survive class-hash, nth-child and markup churn', () => {
 });
 
 test('missingEnv names the variables that are not set, never their values', () => {
-  const flows = [{ auth: { userEnv: 'U', passwordEnv: 'P' }, steps: [{ fill: { label: 'x' }, valueEnv: 'T' }] }];
-  assert.deepEqual(missingEnv(flows, { U: 'secret' }), ['P', 'T']);
-  assert.deepEqual(missingEnv(flows, { U: '1', P: '2', T: '3' }), []);
+  const flows = [{ steps: [{ fill: { label: 'x' }, valueEnv: 'T' }, { fill: { label: 'y' }, valueEnv: 'P' }] }];
+  assert.deepEqual(missingEnv(flows, { T: 'secret' }), ['P']);
+  assert.deepEqual(missingEnv(flows, { P: '2', T: '3' }), []);
 });
 
 test('check plan: reflow at 320 or the narrowest up to 400; zoom at the widest from 1280', () => {

@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { mkdtempSync, writeFileSync, readFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { runGate, GATE_SOURCES } from './gate.mjs';
+import { runGate, GATE_SOURCES, lintMissing } from './gate.mjs';
 
 const f = (id, severity = 'required', source = 'axe', flow = 'sign-in') => ({ id, flow, checkpoint: 'cp', rule: 'r', target: id, severity, source });
 const walkOf = (findings, flow = 'sign-in') => async () => [{ flow, findings, checkpoints: ['cp'] }];
@@ -94,4 +94,34 @@ test('seed refuses to overwrite a non-empty known-failures file unless forced', 
 test('the result carries the findings for the CI artifact', async () => {
   const r = await runGate({ walk: walkOf([f('a')]), knownFailures: [] });
   assert.equal(r.findings.length, 1);
+});
+
+test('recommended findings never fail the gate, and neither does a rendered-html one', async () => {
+  assert.equal((await runGate({ walk: walkOf([f('a', 'recommended')]), knownFailures: [] })).code, 0);
+  assert.ok(GATE_SOURCES.includes('rendered-html') && !GATE_SOURCES.includes('aria-snapshot'));
+  assert.equal((await runGate({ walk: walkOf([f('a', 'required', 'rendered-html')]), knownFailures: [] })).code, 1);
+});
+
+test('a failed flow exits 2 and names it, but the other flows are in the result', async () => {
+  const walk = async () => [{ flow: 'a', findings: [f('x')], checkpoints: ['cp'], errors: ['320px: timeout'] }, { flow: 'b', findings: [], checkpoints: ['cp'], errors: [] }];
+  const r = await runGate({ walk, knownFailures: [] });
+  assert.equal(r.code, 2);
+  assert.match(r.output, /a: 320px: timeout/);
+  assert.equal(r.findings.length, 1);
+});
+
+test('seed prints a count by rule and seeds required findings only', async () => {
+  const file = join(mkdtempSync(join(tmpdir(), 'gate-')), 'kf.json');
+  const fs = [{ ...f('a'), rule: 'image-alt' }, { ...f('b'), rule: 'image-alt' }, { ...f('c'), rule: 'label' }, f('d', 'recommended')];
+  const r = await runGate({ walk: walkOf(fs), knownFailures: [], seed: { file, reason: 'legacy', ticket: '', today: '2026-11-25' } });
+  assert.match(r.output, /3 required finding\(s\) in 2 rule\(s\)/);
+  assert.match(r.output, /2 {2}image-alt/);
+  assert.equal(JSON.parse(readFileSync(file, 'utf8')).length, 3);
+});
+
+test('lintMissing: a project that lints must pass --lint', () => {
+  assert.match(lintMissing({ stack: { lint: { tool: 'eslint', command: 'npx eslint -f json .' } } }, []), /eslint/);
+  assert.equal(lintMissing({ stack: { lint: { tool: 'eslint' } } }, ['r.json']), null);
+  assert.equal(lintMissing({ stack: { lint: { tool: 'none' } } }, []), null);
+  assert.equal(lintMissing({ stack: {} }, []), null);
 });

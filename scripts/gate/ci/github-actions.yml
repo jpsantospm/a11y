@@ -1,5 +1,7 @@
-# a11y gate: GitHub Actions job template. Fill the <PLACEHOLDERS>, then save as .github/workflows/a11y.yml.
-# Other CI systems come later; the steps below (install, browser, start app, lint to JSON, gate) port directly.
+# a11y gate: GitHub Actions job template. `node <PATH_TO_SKILL>/scripts/gate/ci/fill.mjs --config a11y.config.json` fills the
+# <PLACEHOLDERS> and deletes the blocks the project does not use, then writes .github/workflows/a11y.yml.
+# Blocks: `# a11y:block <name>` ... `# a11y:end` (they can nest). An optional `# a11y:else` splits a block: the part after it
+# stays when the block is deleted. Block names: node-from-nvmrc, project-install, mock-backend, env, lint, walk.
 # Pin the action versions to a full commit SHA once you have checked them (tags shown for readability).
 name: a11y
 on:
@@ -12,33 +14,59 @@ jobs:
   gate:
     runs-on: ubuntu-latest
     timeout-minutes: 20
+    # a11y:block env
     env:
-      # Setup fills <ENV_NAMES> from the flows' `auth` (userEnv, passwordEnv) and fill steps (valueEnv) in
-      # a11y.config.json: one line per name, e.g. `NAME: ${{ secrets.NAME }}`. Never hard-code values.
-      <ENV_NAMES>: ${{ secrets.<ENV_NAMES> }}
+      # One line per name: the `valueEnv` of the flows' fill steps. Never hard-code values.
+      <ENV_NAMES>
+    # a11y:end
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
         with:
-          node-version-file: .nvmrc   # if the project has no .nvmrc, replace this line with: node-version: 20
+          # a11y:block node-from-nvmrc
+          node-version-file: .nvmrc
+          # a11y:else
+          node-version: 20
+          # a11y:end
+          # a11y:block project-install
           cache: npm
+          # a11y:end
+      # a11y:block project-install
       - run: npm ci
-      # The kit's own dependencies (Playwright, axe). <PATH_TO_SKILL> = where the a11y skill is checked out or vendored.
+      # a11y:end
+
+      # a11y:block lint
+      # The command below writes the lint report (ESLint or html-validate JSON). Exit 1 (problems found) is fine: the gate compares
+      # with known-failures. Exit 2 or more (the linter itself broke) fails the job.
+      - name: Lint to report
+        run: |
+          set +e
+          <LINT_COMMAND>
+          code=$?
+          if [ "$code" -ge 2 ]; then exit "$code"; fi
+      # a11y:end
+
+      # a11y:block walk
+      # The kit's own dependencies (Playwright, axe, html-validate) and its browser. <PATH_TO_SKILL> = where the kit folder is committed.
       - run: npm ci --prefix <PATH_TO_SKILL>
-      - run: npx playwright install --with-deps chromium
+      - run: npx --prefix <PATH_TO_SKILL> playwright install --with-deps chromium
 
-      # Lint to JSON. `|| true`: lint exit codes are not the verdict; the gate compares with known-failures.
-      - run: eslint -f json -o eslint-report.json . || true
+      # a11y:block mock-backend
+      - name: Start mock backend
+        run: (<MOCK_BACKEND_START>) > .a11y-mock.log 2>&1 &
+      # a11y:end
 
-      # Start the mock backend (config stack.mockBackend.start) if the project has one, then the app (stack.app.start).
       - name: Start app
         run: |
-          (<MOCK_BACKEND_START>) > .a11y-mock.log 2>&1 &
           (<APP_START>) > .a11y-app.log 2>&1 &
-          npx --yes wait-on@8 --timeout 120000 <BASE_URL>   # config stack.app.baseUrl
+          npx --yes wait-on@8 --timeout 120000 <BASE_URL>
 
       - name: Gate
-        run: node <PATH_TO_SKILL>/scripts/gate/gate.mjs --config a11y.config.json --flows main --lint eslint-report.json
+        run: node <PATH_TO_SKILL>/scripts/gate/gate.mjs --config a11y.config.json --flows main <LINT_ARGS>
+      # a11y:else
+      - name: Gate (lint only)
+        run: node <PATH_TO_SKILL>/scripts/gate/gate.mjs --config a11y.config.json --lint-only <LINT_ARGS>
+      # a11y:end
 
       - name: Upload raw output
         if: always()
@@ -47,7 +75,9 @@ jobs:
           name: a11y-raw-output
           path: |
             .a11y/
-            eslint-report.json
+            <LINT_REPORT>
             .a11y-app.log
+            # a11y:block mock-backend
             .a11y-mock.log
+            # a11y:end
           if-no-files-found: ignore

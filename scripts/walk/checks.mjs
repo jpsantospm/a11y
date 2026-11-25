@@ -2,7 +2,8 @@
 // The measuring functions (runAxe, structure, tabWalk, nonTextContrast, reflow, zoom200, textSpacing)
 // are ported from the author's earlier walk prototype, cleaned of project specifics.
 import AxeBuilder from '@axe-core/playwright';
-import { SEVERITY, SOURCE, DEFAULT_TARGET, tagWithinTarget, severityFor, makeFinding } from '../findings.mjs';
+import { SEVERITY, SOURCE, DEFAULT_TARGET, severityFor, makeFinding } from '../findings.mjs';
+import { checkRenderedHtml } from './rendered-html.mjs';
 
 export { DEFAULT_TARGET, makeFinding };
 
@@ -16,13 +17,12 @@ export function wcagFromTags(tags = []) {
 }
 
 /**
- * Severity rules of docs/decisions.md applied to an axe result. `incomplete` = axe could not decide.
- * Criteria above the project's `target` (default 2.2 AA) are `recommended`, not `required`.
+ * Severity of an axe result, through severityFor. `incomplete` = axe could not decide.
+ * Criteria above the project's `target` (default 2.2 AA), AAA and best-practice rules (no criterion tag) are `recommended`.
  */
 export function severityFromAxe({ tags = [] }, { incomplete = false, target = DEFAULT_TARGET } = {}) {
   if (incomplete) return SEVERITY.NEEDS_HUMAN;
-  if (tags.some((t) => tagWithinTarget(t, target))) return SEVERITY.REQUIRED;
-  return SEVERITY.RECOMMENDED; // AAA, above the target, or best practice
+  return severityFor(wcagFromTags(tags), target);
 }
 
 // ---------- measuring (ported) ----------
@@ -254,13 +254,15 @@ export async function checkAxe(page, ctx) {
 export async function checkStructure(page, ctx) {
   const s = await structure(page);
   const out = [];
-  const f = (rule, wcag, severity, message, target = 'page') => out.push(makeFinding(ctx, { source: SOURCE.STRUCTURE, rule, wcag, severity, target, message }));
-  if (s.h1Count === 0) f('no-h1', ['2.4.6'], SEVERITY.RECOMMENDED, 'No visible level-1 heading');
-  if (s.h1Count > 1) f('many-h1', ['2.4.6'], SEVERITY.OPTIONAL, `${s.h1Count} visible level-1 headings`);
+  // Best practices: no WCAG criterion is cited, so severityFor gives `recommended`.
+  const f = (rule, severity, message, target = 'page') => out.push(makeFinding(ctx, { source: SOURCE.STRUCTURE, rule, wcag: [], severity, target, message }));
+  const best = severityFor([], ctx.target);
+  if (s.h1Count === 0) f('no-h1', best, 'No visible level-1 heading');
+  if (s.h1Count > 1) f('many-h1', best, `${s.h1Count} visible level-1 headings`);
   const vis = s.headings.filter((h) => h.visible);
-  vis.forEach((h, i) => { if (i > 0 && h.level > vis[i - 1].level + 1) f('heading-skip', ['1.3.1'], SEVERITY.RECOMMENDED, `Heading level jumps from h${vis[i - 1].level} to h${h.level}`, `heading "${h.text}"`); });
-  if (!s.landmarks.some((l) => l.tag === 'main' || l.role === 'main')) f('no-main', ['1.3.1', '2.4.1'], SEVERITY.RECOMMENDED, 'No main landmark');
-  if (!s.skipLinks.length && s.landmarks.some((l) => l.tag === 'nav' || l.role === 'navigation')) f('no-skip-link', ['2.4.1'], SEVERITY.RECOMMENDED, 'Navigation present but no skip link (landmarks may satisfy 2.4.1: confirm by hand)');
+  vis.forEach((h, i) => { if (i > 0 && h.level > vis[i - 1].level + 1) f('heading-skip', best, `Heading level jumps from h${vis[i - 1].level} to h${h.level}`, `heading "${h.text}"`); });
+  if (!s.landmarks.some((l) => l.tag === 'main' || l.role === 'main')) f('no-main', best, 'No main landmark');
+  if (!s.skipLinks.length && s.landmarks.some((l) => l.tag === 'nav' || l.role === 'navigation')) f('no-skip-link', best, 'Navigation present but no skip link (landmarks may satisfy 2.4.1: confirm by hand)');
   return out;
 }
 
@@ -330,10 +332,10 @@ export async function checkLabels(page, ctx) {
   });
   const f = [];
   for (const h of hits.out) {
-    if (h.kind === 'placeholder-only') f.push(makeFinding(ctx, { source: SOURCE.LABEL, rule: 'placeholder-only-label', wcag: ['3.3.2', '4.1.2'], severity: SEVERITY.RECOMMENDED, target: h.id, message: 'Field is named only by its placeholder, which disappears when typing' }));
+    if (h.kind === 'placeholder-only') f.push(makeFinding(ctx, { source: SOURCE.LABEL, rule: 'placeholder-only-label', wcag: [], severity: severityFor([], ctx.target), target: h.id, message: 'Field is named only by its placeholder, which disappears when typing' }));
     else f.push(makeFinding(ctx, { source: SOURCE.LABEL, rule: 'input-no-name', wcag: ['1.3.1', '4.1.2'], severity: severityFor(['1.3.1', '4.1.2'], ctx.target), target: h.id, message: h.brokenLabelledby ? 'Field has no accessible name: aria-labelledby points to an id that does not exist' : 'Field has no accessible name' }));
   }
-  for (const o of hits.orphans) f.push(makeFinding(ctx, { source: SOURCE.LABEL, rule: 'orphan-label', wcag: ['1.3.1'], severity: SEVERITY.RECOMMENDED, target: o, message: 'Label points to a field id that does not exist' }));
+  for (const o of hits.orphans) f.push(makeFinding(ctx, { source: SOURCE.LABEL, rule: 'orphan-label', wcag: [], severity: severityFor([], ctx.target), target: o, message: 'Label points to a field id that does not exist' }));
   return f;
 }
 
@@ -390,7 +392,7 @@ export async function checkDialog(page, ctx, { opener } = {}) {
   await page.waitForTimeout(200);
   const after = await state();
   if (after.open) {
-    out.push(f('dialog-esc-does-not-close', ['2.1.1'], SEVERITY.RECOMMENDED, 'Esc does not close the dialog (a visible close control must exist: confirm by hand)'));
+    out.push(f('dialog-esc-does-not-close', [], severityFor([], ctx.target), 'Esc does not close the dialog (a visible close control must exist: confirm by hand)'));
     return out;
   }
   if (!opener) out.push(f('dialog-focus-return-unknown', ['2.4.3'], SEVERITY.NEEDS_HUMAN, 'Dialog was not opened by a click step, so where focus should return is unknown'));
@@ -412,25 +414,58 @@ export function planChecks(widths) {
   return { reflowAt, zoomAt: widest >= 1280 ? widest : null };
 }
 
+export const CHECK_NAMES = Object.freeze(['dialog', 'axe', 'rendered-html', 'structure', 'keyboard', 'labels', 'contrast', 'reflow', 'zoom', 'spacing']);
+
+/** Wait until the page has settled: network idle (best effort), then one animation frame. */
+export async function settle(page) {
+  await page.waitForLoadState('networkidle', { timeout: 5000 }).catch(() => {});
+  await page.evaluate(() => new Promise((r) => requestAnimationFrame(() => r()))).catch(() => {});
+}
+
 /**
- * Run every check that applies at this width. `plan` (from planChecks over all the widths of the run) says where
- * reflow and zoom/spacing run; without it the plan is made from this one width. Returns { findings, ran, skipped }.
+ * Run the checks that apply at this width, in this order: dialog first (it presses Esc and re-opens, so it must run
+ * before anything else looks at the page), then the rest. `only` (array of CHECK_NAMES) limits what runs. `plan` (from
+ * planChecks over the widths of the flow) says where reflow and zoom/spacing run; without it the plan is made from
+ * this one width. Focus and scroll are restored afterwards. Returns { findings, ran, skipped, html }.
  */
-export async function runChecks(page, ctx, { dialog = false, opener, maxTabs = 70, plan } = {}) {
+export async function runChecks(page, ctx, { dialog = false, opener, maxTabs = 70, plan, only } = {}) {
   const width = ctx.width ?? page.viewportSize()?.width;
   const { reflowAt, zoomAt } = plan ?? planChecks([width]);
   const c = { ...ctx, width, url: ctx.url ?? page.url().replace(/^https?:\/\/[^/]+/, '') };
+  const want = (name) => !only || only.includes(name);
   const ran = [], skipped = [], findings = [];
+  let html;
   const run = async (name, fn) => { findings.push(...await fn()); ran.push(name); };
-  await ensureVis(page);
-  await run('axe', () => checkAxe(page, c));
-  await run('structure', () => checkStructure(page, c));
-  await run('keyboard+order', () => checkKeyboard(page, c, { maxTabs }));
-  await run('labels', () => checkLabels(page, c));
-  await run('non-text contrast', () => checkContrastNonText(page, c));
-  if (width === reflowAt) await run('reflow 320', () => checkReflow(page, c)); else skipped.push('reflow (runs at 320px, or the narrowest width up to 400px)');
-  if (width === zoomAt) { await run('zoom 200%', () => checkZoom(page, c)); await run('text spacing', () => checkSpacing(page, c)); }
-  else skipped.push('zoom 200% and text spacing (run at the widest width, from 1280px)');
-  if (dialog) await run('dialog', () => checkDialog(page, c, { opener }));
-  return { findings, ran, skipped };
+  await settle(page);
+  const before = await saveFocus(page);
+  try {
+    await ensureVis(page);
+    if (dialog && want('dialog')) await run('dialog', () => checkDialog(page, c, { opener }));
+    if (want('axe')) await run('axe', () => checkAxe(page, c));
+    if (want('rendered-html')) {
+      html = await page.content();
+      await run('rendered-html', () => checkRenderedHtml(html, c));
+    }
+    if (want('structure')) await run('structure', () => checkStructure(page, c));
+    if (want('keyboard')) await run('keyboard', () => checkKeyboard(page, c, { maxTabs }));
+    if (want('labels')) await run('labels', () => checkLabels(page, c));
+    if (want('contrast')) await run('contrast', () => checkContrastNonText(page, c));
+    if (want('reflow')) { if (width === reflowAt) await run('reflow', () => checkReflow(page, c)); else skipped.push('reflow (runs at 320px, or the narrowest width up to 400px)'); }
+    if (want('zoom') || want('spacing')) {
+      if (width === zoomAt) { if (want('zoom')) await run('zoom', () => checkZoom(page, c)); if (want('spacing')) await run('spacing', () => checkSpacing(page, c)); }
+      else skipped.push('zoom 200% and text spacing (run at the widest width, from 1280px)');
+    }
+  } finally { await restoreFocus(page, before); }
+  return { findings, ran, skipped, html };
+}
+
+async function saveFocus(page) {
+  const handle = await page.evaluateHandle(() => document.activeElement).catch(() => null);
+  const scroll = await page.evaluate(() => ({ x: window.scrollX, y: window.scrollY })).catch(() => ({ x: 0, y: 0 }));
+  return { handle, scroll };
+}
+
+async function restoreFocus(page, { handle, scroll }) {
+  if (handle) await handle.evaluate((el) => { if (el && el.isConnected && el !== document.body) el.focus({ preventScroll: true }); else if (document.activeElement && document.activeElement !== document.body) document.activeElement.blur(); }).catch(() => {});
+  await page.evaluate(({ x, y }) => window.scrollTo(x, y), scroll).catch(() => {});
 }
