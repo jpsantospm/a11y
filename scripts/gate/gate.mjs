@@ -50,26 +50,28 @@ export function knownFailuresAt(ref, path, git = (args) => execFileSync('git', a
  */
 export async function runGate({ walk, lint, knownFailures = [], seed: seedOpts, baseRef, baseKnown, configFlows }) {
   let flows = [], lintFindings = [];
-  try {
-    if (!walk && !lint) throw new Error('nothing to check: no walk and no lint report');
-    if (walk) {
+  const problems = [];
+  if (!walk && !lint) problems.push('nothing to check: no walk and no lint report');
+  if (walk) {
+    try {
       flows = await walk();
       if (!Array.isArray(flows) || !flows.length) throw new Error('the walk returned no flows');
-      const failed = flows.filter((r) => r.errors?.length);
-      if (failed.length) {
-        return { code: 2, findings: flows.flatMap((r) => r.findings ?? []).filter((f) => GATE_SOURCES.includes(f.source)), output: `Gate could not finish: ${failed.length} flow(s) failed. The other flows still ran.\n${failed.flatMap((r) => r.errors.map((e) => `  - ${r.flow}: ${e}`)).join('\n')}\nNo valid result, so the gate fails. It never passes silently.\n` };
-      }
       for (const r of flows) {
-        if (!Array.isArray(r.findings)) throw new Error(`the walk of "${r.flow}" returned no findings list`);
-        if (!r.checkpoints?.length) throw new Error(`the walk of "${r.flow}" reached no scan checkpoint`);
+        if (r.errors?.length) problems.push(...r.errors.map((e) => `${r.flow}: ${e}`));
+        else if (!Array.isArray(r.findings)) problems.push(`the walk of "${r.flow}" returned no findings list`);
+        else if (!r.checkpoints?.length) problems.push(`the walk of "${r.flow}" reached no scan checkpoint`);
       }
-    }
-    if (lint) {
+    } catch (e) { flows = []; problems.push(e.message); }
+  }
+  if (lint) { // always runs: a failed walk must not hide a broken lint report
+    try {
       lintFindings = lint();
       if (!Array.isArray(lintFindings)) throw new Error('the lint report has no findings list');
-    }
-  } catch (e) {
-    return { code: 2, findings: [], output: `Gate could not run: ${e.message}\nNo valid result, so the gate fails. It never passes silently.\n` };
+    } catch (e) { lintFindings = []; problems.push(...(e.problems ?? [e.message])); }
+  }
+  if (problems.length) {
+    const partial = [...flows.flatMap((r) => (Array.isArray(r.findings) ? r.findings : [])), ...lintFindings].filter((f) => GATE_SOURCES.includes(f.source));
+    return { code: 2, findings: partial, output: `Gate could not finish: ${problems.length} problem(s).\n${problems.map((p) => `  - ${p}`).join('\n')}\nKnown failures were not compared, because of the problems above.\nNo valid result, so the gate fails. It never passes silently.\n` };
   }
   const findings = [...flows.flatMap((r) => r.findings), ...lintFindings].filter((f) => GATE_SOURCES.includes(f.source));
   if (seedOpts) {
@@ -137,12 +139,19 @@ export async function main(argv = process.argv.slice(2)) {
   let walked = [];
   const res = await runGate({
     walk: lintOnly ? undefined : async () => (walked = await browserWalk(config, flows, { evidence: values.evidence })),
-    lint: values.lint.length ? () => values.lint.flatMap((path) => {
-      const report = JSON.parse(readFileSync(path, 'utf8'));
-      const problem = lintReportProblem(report);
-      if (problem) throw new Error(`${path}: ${problem}`);
-      return readLintReport(report);
-    }) : undefined,
+    lint: values.lint.length ? () => {
+      const problems = [], findings = [];
+      for (const path of values.lint) {
+        try {
+          const report = JSON.parse(readFileSync(path, 'utf8'));
+          const problem = lintReportProblem(report);
+          if (problem) problems.push(`${path}: ${problem}`);
+          else findings.push(...readLintReport(report));
+        } catch (e) { problems.push(`${path}: ${e.message}`); }
+      }
+      if (problems.length) throw Object.assign(new Error(problems.join('; ')), { problems });
+      return findings;
+    } : undefined,
     knownFailures, baseRef: values['base-ref'], configFlows: (config.flows ?? []).map((f) => f.id),
     baseKnown: values['base-ref'] ? knownFailuresAt(values['base-ref'], kfPath) : undefined,
     seed: values.seed ? { file: kfPath, force: values.force, dryRun: values['dry-run'], reason: 'Seeded from the first audit', ticket: '', today: new Date().toISOString().slice(0, 10) } : undefined,
