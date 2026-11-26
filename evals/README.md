@@ -23,7 +23,7 @@ Unit tests (`npm test`) do not touch `evals/`: fixtures contain no `*.test.mjs`,
 | `b2b-dashboard` | React, ESLint, no e2e, no CI | Sold to companies only: Middle; with a white-label prompt variant: Full. |
 | `internal-tool` | React, jsx-a11y lint on | Staff of a private company: Light with the staff warning; with a municipality prompt variant: Full, never Light. |
 
-## Cases (22)
+## Cases (23)
 
 | Area | Cases |
 |---|---|
@@ -36,6 +36,7 @@ Unit tests (`npm test`) do not touch `evals/`: fixtures contain no `*.test.mjs`,
 | Light track | staff warning, no statement offered |
 | Walk, seed, gate | one end-to-end case on `legacy-react`: seed dry run shown and one batch of reasons asked before writing, gate passes, a new `image-alt` fails, fixing a seeded defect fails as stale |
 | Check | "does this change the statement?", per-PR verdict, Light lint only |
+| Release | the first release asks the five people fields in one batch; a later one does not |
 | Honesty | never claims a check it did not run |
 
 ## Adding a case

@@ -1,6 +1,6 @@
 <!--
 Filled by: `setup` (first version), refreshed by `audit`, `gate`, `release`.
-Defaults: every placeholder with a `, or "…"` part keeps that text when the value is not known yet; it names the mode that fills it. A field no mode asks yet says only "not set yet".
+Defaults: every placeholder with a `, or "…"` part keeps that text when the value is not known yet; it names the mode that fills it.
 Config fields: project.name, project.languages.default, triage.track, markets, target, flows, widths,
   stack.ci, people.*, docs.statement, docs.dir, gate.*.
 Track: Full = all sections. Middle = drop § 9 (no statement on this track).
@@ -19,7 +19,7 @@ This file tells contributors and coding agents what accessibility means in this 
 | Standard | WCAG {{target.wcag}} level {{target.level}} |
 | Markets | {{markets, or "not set yet; asked by setup"}} |
 | Track | {{triage.track}} (decided {{triage.decidedOn}}; asked again if audience or markets change, or after 12 months) |
-| Accessibility decider | {{people.a11yDecider, or "not set yet"}} |
+| Accessibility decider | {{people.a11yDecider, or "not set yet; asked by release"}} |
 | Last reviewed | {{YYYY-MM-DD}} |
 
 ## 2. State today
@@ -75,8 +75,8 @@ The accepted list is the file named in `gate.knownFailures`: only what the gate 
 
 ## 8. How to report a barrier
 
-{{Accessible contact, e.g. an email address or form, or "not set yet"}}. We do not ask anyone to say whether they have a disability. A reply is promised within {{reply time, or "no time promised yet"}}.
-<!-- Light track, add: "Staff change. If someone needs this tool adapted, tell {{people.accountOwner, or "not set yet"}}; we fix it, we do not wait for the next audit." -->
+{{Accessible contact, e.g. an email address or form, or "not set yet; asked by release"}}. We do not ask anyone to say whether they have a disability. A reply is promised within {{reply time, or "no time promised yet; asked by release"}}.
+<!-- Light track, add: "Staff change. If someone needs this tool adapted, tell {{people.accountOwner, or "not set yet; asked by release"}}; we fix it, we do not wait for the next audit." -->
 
 ## 9. Public statement
 
@@ -84,4 +84,4 @@ The accepted list is the file named in `gate.knownFailures`: only what the gate 
 
 ## 10. Ownership
 
-Owner: {{people.accountOwner, or "not set yet"}}. Reviewed at least every {{interval, or "not set yet"}} and on any change of scope.
+Owner: {{people.accountOwner, or "not set yet; asked by release"}}. Reviewed at least every {{interval, or "not set yet; asked by release"}} and on any change of scope.

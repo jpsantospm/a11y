@@ -62,3 +62,16 @@ test('rules whose docs cite no WCAG criterion map to none', async () => {
   const { JSX_A11Y_CRITERIA } = await import('./lint-readers.mjs');
   assert.deepEqual(JSX_A11Y_CRITERIA['jsx-a11y/aria-activedescendant-has-tabindex'], []);
 });
+
+test('jsx-a11y criteria follow each rule docs page (6.10.2)', async () => {
+  const { JSX_A11Y_CRITERIA: C } = await import('./lint-readers.mjs');
+  assert.deepEqual(C['jsx-a11y/control-has-associated-label'], ['1.3.1', '3.3.2', '4.1.2']);
+  assert.deepEqual(C['jsx-a11y/iframe-has-title'], ['2.4.1', '4.1.2']);
+  assert.deepEqual(C['jsx-a11y/label-has-associated-control'], ['1.3.1', '3.3.2', '4.1.2']);
+  assert.deepEqual(C['jsx-a11y/media-has-caption'], ['1.2.2', '1.2.3']);
+  assert.deepEqual(C['jsx-a11y/no-noninteractive-tabindex'], ['2.1.1']);
+  assert.deepEqual(C['jsx-a11y/no-noninteractive-element-interactions'], ['4.1.2']);
+  assert.deepEqual(C['jsx-a11y/no-static-element-interactions'], ['4.1.2']);
+  assert.deepEqual(C['jsx-a11y/anchor-is-valid'], ['2.1.1']);
+  assert.deepEqual(C['jsx-a11y/scope'], ['1.3.1']); // docs also cite 4.1.1, which WCAG 2.2 removed
+});
