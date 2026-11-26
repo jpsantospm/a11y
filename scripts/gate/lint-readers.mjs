@@ -74,6 +74,10 @@ export function detectFormat(report) {
 export function lintReportProblem(report) {
   if (!Array.isArray(report)) return 'the lint report is not a list of file results (expected `eslint -f json` or `html-validate -f json` output)';
   if (report.some((f) => typeof f?.filePath !== 'string' || !Array.isArray(f.messages))) return 'the lint report is not ESLint or html-validate JSON (file results need filePath and messages)';
+  for (const f of report) {
+    const fatal = f.messages.find((m) => m.fatal === true);
+    if (fatal) return `${f.filePath}: ${fatal.message ?? 'parse error'} (the file could not be linted)`;
+  }
   const missing = messagesOf(report).find((m) => /Definition for rule '/.test(m.message ?? ''));
   if (missing) return `a lint plugin is not loaded in the eslint config (${missing.message})`;
   return null;

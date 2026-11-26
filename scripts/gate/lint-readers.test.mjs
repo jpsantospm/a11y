@@ -75,3 +75,8 @@ test('jsx-a11y criteria follow each rule docs page (6.10.2)', async () => {
   assert.deepEqual(C['jsx-a11y/anchor-is-valid'], ['2.1.1']);
   assert.deepEqual(C['jsx-a11y/scope'], ['1.3.1']); // docs also cite 4.1.1, which WCAG 2.2 removed
 });
+
+test('a fatal message (parse error) makes the report a problem, naming file and message', () => {
+  const report = [{ filePath: 'src/a.jsx', messages: [{ ruleId: null, fatal: true, severity: 2, message: 'Parsing error: Unexpected token', line: 1, column: 1 }] }];
+  assert.match(lintReportProblem(report), /src\/a\.jsx.*Parsing error/);
+});

@@ -1,6 +1,6 @@
 # Failure-baseline gate (the ratchet)
 
-**Do this:** put known failures in a checked-in file. A new `required` failure fails the build; a baseline entry that no longer reproduces also fails until someone removes it. The list can only shrink. Ship the gate **before** fixing anything.
+**Do this:** put known failures in a checked-in file. A new `required` failure fails the build; a baseline entry that no longer reproduces also fails until someone removes it. The list should only shrink; additions are listed in CI output, so a reviewer sees them. Ship the gate **before** fixing anything.
 
 **If you don't:** fixes regress silently, or you must fix everything before any protection starts.
 
@@ -10,7 +10,7 @@ Commands, flags and exit codes: `scripts/gate/README.md`. This file says why and
 
 - Each entry: id, flow, checkpoint, rule, target, severity, reason, date added, ticket.
 - The file holds only what the gate itself finds (axe, dialog, rendered HTML, lint). **Manual findings never go in it**: the gate could not reproduce them, so they would be stale at once. They live in the audit and `plan.md`, with evidence `manual`, and are closed there.
-- Seed the file from the first audit (the gate shows a summary first; `--seed`); new projects start empty.
+- Seed the file from the first audit (the gate shows a summary first; `--seed --dry-run` with `--flows main`, the selection CI runs); new projects start empty.
 - Each fix PR deletes its own entries.
 - Only a new `required` finding or a stale entry fails the gate. `recommended`, `optional` and `needs-human` never do (a "recommended" that blocks a merge is "required" under another name).
 - If a tool produces no valid report, or the walk or a flow fails, the gate **fails** (exit 2). Never pass silently. Pin tool versions.

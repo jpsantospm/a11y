@@ -71,7 +71,7 @@ Pass details: `{{docs.dir}}/manual-pass-<release>.md` (one file per release, a s
 
 ## 7. Known gaps
 
-The accepted list is the file named in `gate.knownFailures`: only what the gate finds. Each entry has a reason, a date and a ticket. The list only shrinks. Manual findings are tracked in the audit and `{{docs.dir}}/plan.md`.
+The accepted list is the file named in `gate.knownFailures`: only what the gate finds. Each entry has a reason, a date and a ticket. The list should only shrink; additions are listed in CI. Manual findings are tracked in the audit and `{{docs.dir}}/plan.md`.
 
 ## 8. How to report a barrier
 

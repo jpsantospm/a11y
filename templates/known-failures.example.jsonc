@@ -1,6 +1,6 @@
 // Example only (comments are not valid JSON; the real known-failures.json is a plain array, empty on a new project).
 // Legacy projects seed the file from the first audit (the gate shows a summary first). The gate fails on a new required
-// finding and on a stale entry, so the list only shrinks. It holds only what the gate finds (axe, dialog, rendered HTML, lint),
+// finding and on a stale entry, so the list should only shrink (additions are listed in CI). It holds only what the gate finds (axe, dialog, rendered HTML, lint),
 // never manual findings. Config fields: gate.knownFailures.
 [
   {

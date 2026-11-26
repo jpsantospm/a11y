@@ -1,6 +1,6 @@
 # Gate
 
-The known-failures ratchet. It fails the build on a **new `required`** finding, and on a **stale** entry in `known-failures.json` (listed, but no longer found). The list can only shrink. `recommended`, `optional` and `needs-human` findings never fail it. Rules and the reasons for them: `references/failure-baseline-gate.md`.
+The known-failures ratchet. It fails the build on a **new `required`** finding, and on a **stale** entry in `known-failures.json` (listed, but no longer found). The list should only shrink; entries added since a base ref are listed in the output (`--base-ref`). `recommended`, `optional` and `needs-human` findings never fail it. Rules and the reasons for them: `references/failure-baseline-gate.md`.
 
 ## Run locally
 
@@ -8,17 +8,21 @@ Start the app (and mock backend) first, then:
 
 ```sh
 npx eslint -c eslint.a11y.config.mjs -f json -o eslint-report.json .   # your lint run (the config's stack.lint.command); the gate-only config is in references/stacks.md
-node scripts/gate/gate.mjs --config a11y.config.json [--flows main|all|id1,id2] [--lint <report>]... [--evidence mock-data]
+node scripts/gate/gate.mjs --config a11y.config.json [--flows main|all|id1,id2] [--lint <report>]... [--evidence mock-data] [--base-ref <ref>]
 node scripts/gate/gate.mjs --config a11y.config.json --lint-only --lint <report>...   # no walk, no flows, no browser
 ```
 
-`--lint` can be repeated (an ESLint report and an html-validate report). The format is detected from the content: ESLint JSON (`eslint -f json`) or html-validate JSON (`html-validate -f json`). A lint **error** is `required`, a **warning** is `recommended`. WCAG criteria are attached only where known (the jsx-a11y rules, html-validate's `wcag/h*` rules). The gate reads every message in a report. That is why the lint run uses a gate-only config (`eslint.a11y.config.mjs`, `.htmlvalidate.a11y.json`) that holds only accessibility rules: a rule in it that is not about accessibility would be gated too. Messages with no rule id (parse errors) are skipped.
+`--lint` can be repeated (an ESLint report and an html-validate report). The format is detected from the content: ESLint JSON (`eslint -f json`) or html-validate JSON (`html-validate -f json`). A lint **error** is `required`, a **warning** is `recommended`. WCAG criteria are attached only where known (the jsx-a11y rules, html-validate's `wcag/h*` rules). The gate reads every message in a report. That is why the lint run uses a gate-only config (`eslint.a11y.config.mjs`, `.htmlvalidate.a11y.json`) that holds only accessibility rules: a rule in it that is not about accessibility would be gated too. Other messages with no rule id are skipped.
+
+`--base-ref <ref>` compares the known-failures file with the one at that git ref and prints `Added to known failures since <ref>: <n>` with each new id and its reason. It never changes the exit code. If the file is absent at the ref, every entry counts as added. If git can't read it for another reason, the gate prints `Couldn't compare known failures with <ref>.` and carries on.
+
+A new finding is printed with its `id`, and the gate writes `new-entries.json` (paste-ready entries with an empty `reason`) to the output folder and prints its path. When a run judges fewer entries than the file holds, the summary says so: `Not judged in this run: <n> entries (<a> from flows not walked, <b> from flows not in the config).`
 
 Exit codes:
 
 - `0` pass.
 - `1` a new `required` finding, or a stale entry.
-- `2` no valid result: a report is missing or invalid (not a list, wrong format, plugin not loaded; an empty list `[]` is a valid, clean result), a flow failed (its error is printed and the other flows still run), the browser did not start, or the config says the project lints (`stack.lint.tool` is not `none`) but no `--lint` was given.
+- `2` no valid result: a report is missing or invalid (a lint message with `fatal: true`, such as a parse error, makes it invalid and names the file; not a list, wrong format, plugin not loaded; an empty list `[]` is a valid, clean result), a flow failed (its error is printed and the other flows still run), the browser did not start, or the config says the project lints (`stack.lint.tool` is not `none`) but no `--lint` was given.
 
 The gate never passes silently. Every run writes `findings.json`, `result.txt` and the rendered HTML of each scan (`html/<flow>/`) to `<docs.rawOutput>/<date>/gate/` (the CI artifact). A partial run (`--flows`) only judges the entries of the flows it walked.
 
@@ -47,13 +51,13 @@ The kit's browser is installed with `npx --prefix <PATH_TO_SKILL> playwright ins
 
 ## Seed (legacy projects)
 
-After the first audit, with the app running:
+After the first audit, with the app running. Seed with the same flow selection CI runs (`--flows main`), so nothing is seeded that CI would call stale:
 
 ```sh
-node scripts/gate/gate.mjs --config a11y.config.json --flows all --lint <report> --seed --dry-run
+node scripts/gate/gate.mjs --config a11y.config.json --flows main --lint <report> --seed --dry-run
 ```
 
-The dry run prints the summary (count by rule, and by flow) and writes nothing. `--dry-run` only works with `--seed`; without it the gate exits `2`. When the person has agreed, run the same command without `--dry-run`. It prints the same summary and writes `gate.knownFailures` (default `docs/accessibility/known-failures.json`) with the current `required` findings, instead of failing. It refuses to overwrite a file that already has entries unless you add `--force`. Then edit each entry: a real `reason` and a `ticket`. New projects start with `[]`.
+The dry run prints the summary (count by rule, and by flow) and writes nothing. `--dry-run` only works with `--seed`; without it the gate exits `2`. When the person has agreed, run the same command without `--dry-run`. It prints the same summary and writes `gate.knownFailures` (default `docs/accessibility/known-failures.json`) with the current `required` findings, instead of failing. It refuses to overwrite a file that already has entries unless you add `--force`; with `--force`, entries whose id survives keep their `reason`, `ticket` and any other fields you added. Then edit each entry: a real `reason` and a `ticket`. New projects start with `[]`.
 
 ## Remove stale entries
 

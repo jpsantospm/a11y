@@ -145,3 +145,45 @@ test('--dry-run without --seed exits 2', async () => {
   const { main } = await import('./gate.mjs');
   assert.equal(await main(['--dry-run', '--lint-only', '--lint', 'x.json', '--config', 'nope.json']), 2);
 });
+
+test('new findings show their id and produce paste-ready entries', async () => {
+  const r = await runGate({ walk: walkOf([f('abc')]), knownFailures: [] });
+  assert.match(r.output, /id abc/);
+  assert.equal(r.newEntries[0].id, 'abc');
+  assert.equal(r.newEntries[0].reason, '');
+});
+
+test('--seed --force keeps reason and ticket of surviving ids', async () => {
+  const file = join(mkdtempSync(join(tmpdir(), 'gate-')), 'kf.json');
+  const old = { ...entry('a'), reason: 'mine', ticket: 'T-1', owner: 'ana' };
+  await runGate({ walk: walkOf([f('a'), f('b')]), knownFailures: [old], seed: { file, force: true, reason: 'seeded', ticket: '', today: '2026-11-26' } });
+  const out = JSON.parse(readFileSync(file, 'utf8'));
+  assert.deepEqual([out[0].reason, out[0].ticket, out[0].owner], ['mine', 'T-1', 'ana']);
+  assert.equal(out[1].reason, 'seeded');
+});
+
+test('not judged entries are counted by cause', async () => {
+  const r = await runGate({ walk: walkOf([]), knownFailures: [entry('x', 'later'), entry('y', 'gone')], configFlows: ['sign-in', 'later'] });
+  assert.match(r.output, /Not judged in this run: 2 entries \(1 from flows not walked, 1 from flows not in the config\)\./);
+  assert.doesNotMatch((await runGate({ walk: walkOf([]), knownFailures: [] })).output, /Not judged/);
+});
+
+test('additions since the base ref are listed and never change the exit code', async () => {
+  const kf = [entry('a'), { ...entry('b'), reason: 'legacy page' }];
+  const r = await runGate({ walk: walkOf([f('a'), f('b')]), knownFailures: kf, baseRef: 'origin/main', baseKnown: [entry('a')] });
+  assert.equal(r.code, 0);
+  assert.match(r.output, /Added to known failures since origin\/main: 1\n {2}- b: legacy page/);
+  const absent = await runGate({ walk: walkOf([f('a')]), knownFailures: [entry('a')], baseRef: 'r', baseKnown: null });
+  assert.match(absent.output, /since r: 1/);
+  const failed = await runGate({ walk: walkOf([f('a')]), knownFailures: [entry('a')], baseRef: 'r', baseKnown: 'failed' });
+  assert.match(failed.output, /Couldn't compare known failures with r\./);
+  assert.equal(failed.code, 0);
+});
+
+test('knownFailuresAt tells an absent file from another git failure', async () => {
+  const { knownFailuresAt } = await import('./gate.mjs');
+  const err = (stderr) => () => { throw Object.assign(new Error('x'), { stderr }); };
+  assert.equal(knownFailuresAt('r', 'p', err("fatal: path 'p' does not exist in 'r'")), null);
+  assert.equal(knownFailuresAt('r', 'p', err('fatal: bad revision')), 'failed');
+  assert.deepEqual(knownFailuresAt('r', 'p', () => '[{"id":"a"}]'), [{ id: 'a' }]);
+});
