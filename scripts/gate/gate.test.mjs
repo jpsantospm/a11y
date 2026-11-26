@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { mkdtempSync, writeFileSync, readFileSync } from 'node:fs';
+import { mkdtempSync, writeFileSync, readFileSync, existsSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { runGate, GATE_SOURCES, lintMissing } from './gate.mjs';
@@ -124,4 +124,24 @@ test('lintMissing: a project that lints must pass --lint', () => {
   assert.equal(lintMissing({ stack: { lint: { tool: 'eslint' } } }, ['r.json']), null);
   assert.equal(lintMissing({ stack: { lint: { tool: 'none' } } }, []), null);
   assert.equal(lintMissing({ stack: {} }, []), null);
+});
+
+test('seed --dry-run prints the same summary as the real seed, with the flows, and writes nothing', async () => {
+  const dir = mkdtempSync(join(tmpdir(), 'gate-'));
+  const fs = [{ ...f('a'), rule: 'image-alt', flow: 'home' }, { ...f('b'), rule: 'image-alt', flow: 'home' }, { ...f('c'), rule: 'label', flow: 'checkout' }];
+  const base = { reason: 'legacy', ticket: '', today: '2026-11-25' };
+  const dry = await runGate({ walk: walkOf(fs), knownFailures: [], seed: { ...base, file: join(dir, 'dry.json'), dryRun: true } });
+  const real = await runGate({ walk: walkOf(fs), knownFailures: [], seed: { ...base, file: join(dir, 'real.json') } });
+  assert.equal(dry.code, 0);
+  assert.equal(existsSync(join(dir, 'dry.json')), false);
+  assert.match(dry.output, /3 required finding\(s\) in 2 rule\(s\)/);
+  assert.match(dry.output, /Flows:.*checkout 1.*home 2/s);
+  assert.match(dry.output, /Dry run: nothing written/);
+  const summary = (o) => o.split('\n').slice(0, 4).join('\n');
+  assert.equal(summary(dry.output), summary(real.output));
+});
+
+test('--dry-run without --seed exits 2', async () => {
+  const { main } = await import('./gate.mjs');
+  assert.equal(await main(['--dry-run', '--lint-only', '--lint', 'x.json', '--config', 'nope.json']), 2);
 });

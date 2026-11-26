@@ -1,8 +1,9 @@
 #!/usr/bin/env node
 // Fills scripts/gate/ci/github-actions.yml from a11y.config.json and deletes the blocks the project does not use.
-// Usage: node fill.mjs --config a11y.config.json [--skill-path tools/a11y] [--no-nvmrc] [--no-project-install] [--out .github/workflows/a11y.yml]
-import { readFileSync, writeFileSync, mkdirSync } from 'node:fs';
-import { dirname, resolve } from 'node:path';
+// It reads the project next to the config: Node version file, lockfile (npm, pnpm or yarn), where the kit folder sits.
+// Usage: node fill.mjs --config a11y.config.json [--skill-path <kit folder>] [--out .github/workflows/a11y.yml]
+import { readFileSync, writeFileSync, mkdirSync, existsSync } from 'node:fs';
+import { dirname, resolve, relative, join, sep } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import { parseArgs } from 'node:util';
 
@@ -51,12 +52,30 @@ export function envNames(config) {
   return unique((config.flows ?? []).flatMap((f) => f.steps.map((s) => s.valueEnv).filter(Boolean))).sort();
 }
 
+const LOCKFILES = [['package-lock.json', 'npm'], ['npm-shrinkwrap.json', 'npm'], ['pnpm-lock.yaml', 'pnpm'], ['yarn.lock', 'yarn']];
+const INSTALL = { npm: 'npm ci', pnpm: 'pnpm install --frozen-lockfile', yarn: 'yarn install --immutable' };
+
+/** What the CI job needs to know about the project folder: Node version file and package manager (null = no package.json). */
+export function detectProject(dir) {
+  const nodeVersionFile = ['.nvmrc', '.node-version'].find((f) => existsSync(join(dir, f))) ?? null;
+  if (!existsSync(join(dir, 'package.json'))) return { nodeVersionFile, packageManager: null };
+  const lock = LOCKFILES.find(([f]) => existsSync(join(dir, f)));
+  if (!lock) throw new Error(`${join(dir, 'package.json')} has no lockfile (package-lock.json, pnpm-lock.yaml or yarn.lock): commit one, CI installs from it`);
+  return { nodeVersionFile, packageManager: lock[1] };
+}
+
+/** The kit folder as a path relative to the config's folder (fill.mjs sits at <kit>/scripts/gate/ci). */
+export function defaultSkillPath(configDir, kitRoot = resolve(dirname(fileURLToPath(import.meta.url)), '..', '..', '..')) {
+  const rel = relative(resolve(configDir), kitRoot);
+  if (rel.startsWith('..')) throw new Error(`the kit folder (${kitRoot}) is not inside ${resolve(configDir)}: pass --skill-path`);
+  return rel.split(sep).join('/') || '.';
+}
+
 /**
- * Fill the template. `options`: skillPath (where the kit folder is committed), nvmrc, projectInstall (default: true,
- * except for a plain-HTML project, which has no package.json). Throws when something the used blocks need is missing.
+ * Fill the template. `options`: skillPath (kit folder relative to the repo root) and `project` ({ nodeVersionFile,
+ * packageManager }, from detectProject). Throws when something the used blocks need is missing.
  */
-export function fillTemplate(template, config, { skillPath = 'tools/a11y', nvmrc, projectInstall } = {}) {
-  const html = config.stack?.framework === 'html';
+export function fillTemplate(template, config, { skillPath = '.agents/skills/a11y', project = { nodeVersionFile: null, packageManager: null } } = {}) {
   const lint = config.stack?.lint ?? {};
   const hasLint = !!lint.tool && lint.tool !== 'none' && !!lint.command;
   const hasWalk = (config.flows ?? []).length > 0;
@@ -65,10 +84,14 @@ export function fillTemplate(template, config, { skillPath = 'tools/a11y', nvmrc
   const app = config.stack?.app ?? {};
   if (hasWalk && (!app.start || !app.baseUrl)) throw new Error('stack.app.start and stack.app.baseUrl are needed to walk the flows in CI');
   const mock = config.stack?.mockBackend?.start;
+  const appSetup = hasWalk ? (app.setup ?? []) : [];
   const env = envNames(config);
+  const pmName = project.packageManager;
   const used = new Set();
-  if (nvmrc ?? !html) used.add('node-from-nvmrc');
-  if (projectInstall ?? !html) used.add('project-install');
+  if (project.nodeVersionFile) used.add('node-from-nvmrc');
+  if (pmName) used.add('project-install');
+  if (pmName === 'pnpm' || pmName === 'yarn') used.add(pmName);
+  if (appSetup.length) used.add('app-setup');
   if (mock && hasWalk) used.add('mock-backend');
   if (env.length) used.add('env');
   if (hasLint) used.add('lint');
@@ -78,9 +101,11 @@ export function fillTemplate(template, config, { skillPath = 'tools/a11y', nvmrc
   const map = {
     '<PATH_TO_SKILL>': skillPath, '<LINT_COMMAND>': (lint.command ?? '').replace(/\n/g, '\n          '), '<APP_START>': app.start,
     '<BASE_URL>': app.baseUrl, '<MOCK_BACKEND_START>': mock, '<LINT_ARGS>': report ? `--lint ${report}` : '', '<LINT_REPORT>': report,
+    '<NODE_VERSION_FILE>': project.nodeVersionFile, '<PM_CACHE>': pmName, '<INSTALL_COMMAND>': INSTALL[pmName],
   };
   const lines = render(parseBlocks(body), used).flatMap((line) => {
     if (line.includes('<ENV_NAMES>')) return env.map((n) => line.replace('<ENV_NAMES>', `${n}: \${{ secrets.${n} }}`));
+    if (line.includes('<APP_SETUP>')) return appSetup.map((c) => line.replace('<APP_SETUP>', c));
     if (line.includes('<LINT_REPORT>') && !report) return [];
     return [line.replace(/<[A-Z_]+>/g, (p) => map[p] ?? p).replace(/ +$/, '')];
   });
@@ -92,11 +117,12 @@ export function fillTemplate(template, config, { skillPath = 'tools/a11y', nvmrc
 
 export function main(argv = process.argv.slice(2)) {
   const { values } = parseArgs({ args: argv, options: {
-    config: { type: 'string', default: 'a11y.config.json' }, 'skill-path': { type: 'string', default: 'tools/a11y' },
-    out: { type: 'string', default: '.github/workflows/a11y.yml' }, 'no-nvmrc': { type: 'boolean', default: false }, 'no-project-install': { type: 'boolean', default: false },
+    config: { type: 'string', default: 'a11y.config.json' }, 'skill-path': { type: 'string' },
+    out: { type: 'string', default: '.github/workflows/a11y.yml' },
   } });
   const config = JSON.parse(readFileSync(values.config, 'utf8'));
-  const text = fillTemplate(readFileSync(TEMPLATE, 'utf8'), config, { skillPath: values['skill-path'], nvmrc: values['no-nvmrc'] ? false : undefined, projectInstall: values['no-project-install'] ? false : undefined });
+  const dir = dirname(resolve(values.config));
+  const text = fillTemplate(readFileSync(TEMPLATE, 'utf8'), config, { skillPath: values['skill-path'] ?? defaultSkillPath(dir), project: detectProject(dir) });
   mkdirSync(dirname(resolve(values.out)), { recursive: true });
   writeFileSync(values.out, text);
   console.log(`Wrote ${values.out}`);

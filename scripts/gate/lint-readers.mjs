@@ -1,6 +1,7 @@
 // Lint report readers for the gate: ESLint JSON (`eslint -f json`) and html-validate JSON (`html-validate -f json`).
 // The format is detected from the content. A lint error is `required`, a warning is `recommended`.
-// WCAG criteria are attached only where known (the jsx-a11y map, html-validate's wcag/h* rules).
+// The gate reads every message of the report: the report comes from the gate-only lint config (references/stacks.md), which
+// holds only accessibility rules. WCAG criteria are attached only where known (the jsx-a11y map, html-validate's wcag/h* rules).
 import { relative, isAbsolute } from 'node:path';
 import { SOURCE, SEVERITY, makeFinding } from '../findings.mjs';
 
@@ -72,19 +73,14 @@ export function lintReportProblem(report) {
   return null;
 }
 
-// ESLint reports every rule of the project's config; keep the accessibility ones. html-validate's config is the project's own.
-const isA11yRule = (id) => /a11y|accessib/i.test(id ?? '');
-
 /** One finding per message. Error → required, warning → recommended. The id is file + rule + occurrence. */
 export function readLintReport(report, { cwd = process.cwd() } = {}) {
-  const format = detectFormat(report);
   const out = [];
   for (const file of report) {
     const rel = isAbsolute(file.filePath) ? relative(cwd, file.filePath) : file.filePath;
     const counts = new Map();
     for (const m of file.messages) {
       if (!m.ruleId) continue; // parse errors and the like have no rule
-      if (format === 'eslint' && !isA11yRule(m.ruleId)) continue;
       const n = counts.get(m.ruleId) ?? 0;
       counts.set(m.ruleId, n + 1);
       out.push(makeFinding(

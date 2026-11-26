@@ -1,4 +1,4 @@
-// The one findings module (docs/decisions.md § Findings): constants, severity, builder, ids.
+// The one findings module: constants, severity, builder, ids. What the fields mean: references/findings.md.
 import { createHash } from 'node:crypto';
 
 export const SEVERITY = Object.freeze({ REQUIRED: 'required', RECOMMENDED: 'recommended', OPTIONAL: 'optional', NEEDS_HUMAN: 'needs-human' });

@@ -1,18 +1,18 @@
 # Gate
 
-The known-failures ratchet. It fails the build on a **new `required`** finding, and on a **stale** entry in `known-failures.json` (listed, but no longer found). The list can only shrink. `recommended`, `optional` and `needs-human` findings never fail it. Rules: `docs/decisions.md` § Gate and `references/failure-baseline-gate.md`.
+The known-failures ratchet. It fails the build on a **new `required`** finding, and on a **stale** entry in `known-failures.json` (listed, but no longer found). The list can only shrink. `recommended`, `optional` and `needs-human` findings never fail it. Rules and the reasons for them: `references/failure-baseline-gate.md`.
 
 ## Run locally
 
 Start the app (and mock backend) first, then:
 
 ```sh
-npx eslint -f json -o eslint-report.json .   # your lint run (the config's stack.lint.command)
+npx eslint -c eslint.a11y.config.mjs -f json -o eslint-report.json .   # your lint run (the config's stack.lint.command); the gate-only config is in references/stacks.md
 node scripts/gate/gate.mjs --config a11y.config.json [--flows main|all|id1,id2] [--lint <report>]... [--evidence mock-data]
 node scripts/gate/gate.mjs --config a11y.config.json --lint-only --lint <report>...   # no walk, no flows, no browser
 ```
 
-`--lint` can be repeated (an ESLint report and an html-validate report). The format is detected from the content: ESLint JSON (`eslint -f json`) or html-validate JSON (`html-validate -f json`). A lint **error** is `required`, a **warning** is `recommended`. WCAG criteria are attached only where known (the jsx-a11y rules, html-validate's `wcag/h*` rules). From an ESLint report only the accessibility rules are read (rule ids containing `a11y` or `accessib`); an html-validate report is read as the project configured it.
+`--lint` can be repeated (an ESLint report and an html-validate report). The format is detected from the content: ESLint JSON (`eslint -f json`) or html-validate JSON (`html-validate -f json`). A lint **error** is `required`, a **warning** is `recommended`. WCAG criteria are attached only where known (the jsx-a11y rules, html-validate's `wcag/h*` rules). The gate reads every message in a report. That is why the lint run uses a gate-only config (`eslint.a11y.config.mjs`, `.htmlvalidate.a11y.json`) that holds only accessibility rules: a rule in it that is not about accessibility would be gated too. Messages with no rule id (parse errors) are skipped.
 
 Exit codes:
 
@@ -31,20 +31,29 @@ Per flow × width: axe (WCAG A/AA tags), the dialog keyboard check on scans mark
 `ci/github-actions.yml` is the one template. Fill it from the config:
 
 ```sh
-node scripts/gate/ci/fill.mjs --config a11y.config.json [--skill-path tools/a11y] [--no-nvmrc] [--no-project-install] [--out .github/workflows/a11y.yml]
+node <kit folder>/scripts/gate/ci/fill.mjs --config a11y.config.json [--skill-path <kit folder>] [--out .github/workflows/a11y.yml]
 ```
 
-`fill.mjs` replaces the placeholders (`<PATH_TO_SKILL>`, `<LINT_COMMAND>`, `<APP_START>`, `<BASE_URL>`, `<ENV_NAMES>`, `<MOCK_BACKEND_START>`, plus `<LINT_ARGS>` and `<LINT_REPORT>`, both derived from the lint command's output file) and deletes the blocks the project does not use (`# a11y:block <name>` … `# a11y:end`, with an optional `# a11y:else` whose part is kept only when the block is deleted; names: `node-from-nvmrc`, `project-install`, `mock-backend`, `env`, `lint`, `walk`). A project with no flows gets a lint-only gate; plain HTML gets no `.nvmrc` and no `npm ci`. The kit's browser is installed with `npx --prefix <PATH_TO_SKILL> playwright install --with-deps chromium`. The lint step has no `|| true`: exit 1 (problems found) is tolerated, exit 2 or more fails the job. One blocking job on hosted Linux; no pre-commit hook. Other CI systems come later.
+`fill.mjs` replaces the placeholders (`<PATH_TO_SKILL>`, `<LINT_COMMAND>`, `<APP_START>`, `<BASE_URL>`, `<ENV_NAMES>`, `<MOCK_BACKEND_START>`, `<APP_SETUP>`, `<NODE_VERSION_FILE>`, `<PM_CACHE>`, `<INSTALL_COMMAND>`, plus `<LINT_ARGS>` and `<LINT_REPORT>`, both derived from the lint command's output file) and deletes the blocks the project does not use (`# a11y:block <name>` … `# a11y:end`, with an optional `# a11y:else` whose part is kept only when the block is deleted; names: `node-from-nvmrc`, `pnpm`, `yarn`, `project-install`, `app-setup`, `mock-backend`, `env`, `lint`, `walk`). A project with no flows gets a lint-only gate.
+
+It reads the project next to the config instead of taking flags:
+
+- **Kit folder.** Taken from where `fill.mjs` itself sits, relative to the config's folder (`.agents/skills/a11y/` or the project's own skills folder). `--skill-path` only overrides it, for a kit outside the project.
+- **Node.** `.nvmrc` or `.node-version` becomes `node-version-file`; with neither, `node-version: 20`.
+- **Install.** The lockfile picks the package manager: `package-lock.json` → `npm ci`; `pnpm-lock.yaml` → `pnpm/action-setup` and `pnpm install --frozen-lockfile`; `yarn.lock` → `corepack enable` and `yarn install --immutable`. The `setup-node` cache matches. A `package.json` with no lockfile stops the fill (commit a lockfile first). No `package.json` (plain HTML) means no install step and no cache. For pnpm, the action reads the pnpm version from `packageManager` in `package.json`; if it is not set, add `version` to the step.
+- **App setup.** `stack.app.setup` (a list of shell commands, for example `composer install`, `cp .env.example .env`, `php artisan migrate --force`) becomes one `App setup` step after the installs and before the app starts. Without it, the step is left out. The runner's PHP and Composer are used as they come; to pin PHP, add `shivammathur/setup-php` yourself.
+
+The kit's browser is installed with `npx --prefix <PATH_TO_SKILL> playwright install --with-deps chromium`. The lint step has no `|| true`: exit 1 (problems found) is tolerated, exit 2 or more fails the job. One blocking job on hosted Linux; no pre-commit hook. Other CI systems come later.
 
 ## Seed (legacy projects)
 
 After the first audit, with the app running:
 
 ```sh
-node scripts/gate/gate.mjs --config a11y.config.json --flows all --lint <report> --seed
+node scripts/gate/gate.mjs --config a11y.config.json --flows all --lint <report> --seed --dry-run
 ```
 
-This prints a summary (count by rule) and writes `gate.knownFailures` (default `docs/accessibility/known-failures.json`) with the current `required` findings, instead of failing. The mode shows the summary to the person before running it for real. It refuses to overwrite a file that already has entries unless you add `--force`. Then edit each entry: a real `reason` and a `ticket`. New projects start with `[]`.
+The dry run prints the summary (count by rule, and by flow) and writes nothing. `--dry-run` only works with `--seed`; without it the gate exits `2`. When the person has agreed, run the same command without `--dry-run`. It prints the same summary and writes `gate.knownFailures` (default `docs/accessibility/known-failures.json`) with the current `required` findings, instead of failing. It refuses to overwrite a file that already has entries unless you add `--force`. Then edit each entry: a real `reason` and a `ticket`. New projects start with `[]`.
 
 ## Remove stale entries
 
@@ -59,4 +68,4 @@ When a fix lands the gate lists the entry as stale. Delete that entry from the f
 
 ## Tests
 
-`npm test`. The gate tests inject findings; no browser, no network. `ci/fill.test.mjs` fills the template for a React + Playwright config and a plain-HTML config and checks the YAML parses with no placeholder left.
+`npm test`. The gate tests inject findings; no browser, no network. `ci/fill.test.mjs` fills the template for React + Playwright, plain HTML, npm/pnpm/yarn and a Laravel config (with `stack.app.setup`) and checks the YAML parses with no placeholder left.
