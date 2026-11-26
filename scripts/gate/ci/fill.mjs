@@ -1,7 +1,8 @@
 #!/usr/bin/env node
 // Fills scripts/gate/ci/github-actions.yml from a11y.config.json and deletes the blocks the project does not use.
 // It reads the project next to the config: Node version file, lockfile (npm, pnpm or yarn), where the kit folder sits.
-// Usage: node fill.mjs --config a11y.config.json [--skill-path <kit folder>] [--out .github/workflows/a11y.yml]
+// Usage: node fill.mjs --config a11y.config.json [--skill-path <kit folder>] [--write [--force] [--out .github/workflows/a11y.yml]]
+// It prints the workflow to stdout. --write saves it; it refuses to replace an existing file unless --force.
 import { readFileSync, writeFileSync, mkdirSync, existsSync } from 'node:fs';
 import { dirname, resolve, relative, join, sep } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
@@ -80,9 +81,11 @@ export function defaultSkillPath(configDir, kitRoot = resolve(dirname(fileURLToP
 export function fillTemplate(template, config, { skillPath = '.agents/skills/a11y', project = { nodeVersionFile: null, packageManager: null } } = {}) {
   const lint = config.stack?.lint ?? {};
   const hasLint = !!lint.tool && lint.tool !== 'none' && !!lint.command;
-  const hasWalk = (config.flows ?? []).length > 0;
+  // Light is lint-only, unless the person chose the walk gate on a PHP project (gate.lightOnPhp: "walk").
+  const walkAllowed = config.triage?.track !== 'Light' || config.gate?.lightOnPhp === 'walk';
+  const hasWalk = (config.flows ?? []).length > 0 && walkAllowed;
   if (lint.tool && lint.tool !== 'none' && !lint.command) throw new Error('stack.lint.command is missing: it is what CI runs to produce the lint report');
-  if (!hasLint && !hasWalk) throw new Error('nothing to gate: the config has no flows and no lint command');
+  if (!hasLint && !hasWalk) throw new Error('nothing to gate: the config has no lint command, and no flows to walk (Light only walks when gate.lightOnPhp is "walk")');
   const app = config.stack?.app ?? {};
   if (hasWalk && (!app.start || !app.baseUrl)) throw new Error('stack.app.start and stack.app.baseUrl are needed to walk the flows in CI');
   const mock = config.stack?.mockBackend?.start;
@@ -97,6 +100,8 @@ export function fillTemplate(template, config, { skillPath = '.agents/skills/a11
   if (mock && hasWalk) used.add('mock-backend');
   if (env.length) used.add('env');
   if (hasLint) used.add('lint');
+  // The kit's packages are needed by the walk, and by a lint command that runs from the kit folder (`--prefix <skill>`).
+  if (hasWalk || (hasLint && /--prefix[ =]/.test(lint.command))) used.add('kit-install');
   if (hasWalk) used.add('walk');
   const body = template.slice(template.indexOf('\nname: a11y') + 1);
   const report = hasLint ? lintReportPath(lint.command) : '';
@@ -120,11 +125,13 @@ export function fillTemplate(template, config, { skillPath = '.agents/skills/a11
 export function main(argv = process.argv.slice(2)) {
   const { values } = parseArgs({ args: argv, options: {
     config: { type: 'string', default: 'a11y.config.json' }, 'skill-path': { type: 'string' },
-    out: { type: 'string', default: '.github/workflows/a11y.yml' },
+    out: { type: 'string', default: '.github/workflows/a11y.yml' }, write: { type: 'boolean', default: false }, force: { type: 'boolean', default: false },
   } });
   const config = JSON.parse(readFileSync(values.config, 'utf8'));
   const dir = dirname(resolve(values.config));
   const text = fillTemplate(readFileSync(TEMPLATE, 'utf8'), config, { skillPath: values['skill-path'] ?? defaultSkillPath(dir), project: detectProject(dir) });
+  if (!values.write) { process.stdout.write(text.endsWith('\n') ? text : `${text}\n`); return; }
+  if (existsSync(values.out) && !values.force) throw new Error(`${values.out} exists: use --force to replace it`);
   mkdirSync(dirname(resolve(values.out)), { recursive: true });
   writeFileSync(values.out, text);
   console.log(`Wrote ${values.out}`);

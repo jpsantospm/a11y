@@ -1,6 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { readFileSync, writeFileSync, mkdtempSync } from 'node:fs';
+import { readFileSync, writeFileSync, mkdtempSync, existsSync } from 'node:fs';
+import { spawnSync } from 'node:child_process';
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -176,4 +177,75 @@ test('the artifact step uploads hidden files: `.a11y/` and the app log start wit
   const text = fillTemplate(template, reactPw, { project: { nodeVersionFile: null, packageManager: 'npm' } });
   const upload = stepsOf(text).find((s) => s.uses?.startsWith('actions/upload-artifact'));
   assert.equal(upload.with['include-hidden-files'], true);
+});
+
+const proj = { nodeVersionFile: null, packageManager: 'npm' };
+const light = (extra = {}, gate) => ({ ...reactPw, triage: { track: 'Light' }, ...(gate ? { gate } : {}), ...extra });
+
+test('Light with flows: lint-only gate, no walk block; lightOnPhp "walk" brings the walk back', () => {
+  const text = fillTemplate(template, light(), { project: proj });
+  assert.match(runs(text), /--lint-only/);
+  assert.doesNotMatch(runs(text), /playwright|wait-on|npm run mock/);
+  const walk = fillTemplate(template, light({}, { lightOnPhp: 'walk' }), { project: proj });
+  assert.match(runs(walk), /playwright install/);
+  assert.match(runs(walk), /--flows main/);
+  for (const choice of ['pest', 'none']) {
+    const cfg = { ...light({}, { lightOnPhp: choice }), stack: { ...reactPw.stack, lint: { tool: 'none' } } };
+    assert.throws(() => fillTemplate(template, cfg, { project: proj }), /nothing to gate/);
+  }
+});
+
+test('the kit install runs before the lint step when the lint command uses --prefix, even with no walk', () => {
+  const cfg = { stack: { framework: 'html', lint: { tool: 'html-validate', command: 'npx --prefix .agents/skills/a11y html-validate -c .htmlvalidate.a11y.json -f json . > hv.json' } }, flows: [] };
+  const text = fillTemplate(template, cfg, { project: { nodeVersionFile: null, packageManager: null } });
+  const steps = stepsOf(text);
+  const kit = steps.findIndex((s) => /npm ci --prefix \.agents\/skills\/a11y/.test(s.run ?? ''));
+  assert.ok(kit >= 0 && kit < steps.findIndex((s) => /html-validate/.test(s.run ?? '')));
+  assert.equal(steps.filter((s) => /npm ci --prefix/.test(s.run ?? '')).length, 1);
+  assert.doesNotMatch(runs(text), /playwright/);
+  // ESLint in the project (no --prefix) and no walk: no kit install at all.
+  const eslintOnly = fillTemplate(template, { stack: { lint: { tool: 'eslint', command: 'npx eslint -f json -o r.json .' } }, flows: [] }, { project: proj });
+  assert.doesNotMatch(runs(eslintOnly), /npm ci --prefix/);
+  // Walk case: still one kit install, before the lint step.
+  const both = fillTemplate(template, { ...cfg, flows: plainHtml.flows, stack: { ...cfg.stack, app: plainHtml.stack.app } }, { project: proj });
+  assert.equal(stepsOf(both).filter((s) => /npm ci --prefix/.test(s.run ?? '')).length, 1);
+});
+
+test('plain HTML fill: html-validate lint with the kit install first, then walk and gate', () => {
+  const cfg = { ...plainHtml, stack: { ...plainHtml.stack, lint: { tool: 'html-validate', command: 'npx --prefix .agents/skills/a11y html-validate -c .htmlvalidate.a11y.json -f json public > html-validate-report.json' } } };
+  const text = fillTemplate(template, cfg, { skillPath: '.agents/skills/a11y', project: { nodeVersionFile: null, packageManager: null } });
+  parse(text);
+  assert.doesNotMatch(text, /<[A-Z_]+>/);
+  assert.match(runs(text), /--lint html-validate-report\.json/);
+  assert.ok(text.indexOf('npm ci --prefix') < text.indexOf('html-validate -c'));
+});
+
+test('pull requests fetch the base branch and the gate gets --base-ref origin/<base>', () => {
+  const text = fillTemplate(template, reactPw, { project: proj });
+  const steps = stepsOf(text);
+  const fetch = steps.find((s) => /git fetch --depth=1 origin/.test(s.run ?? ''));
+  assert.equal(fetch.if, "github.event_name == 'pull_request'");
+  assert.match(fetch.run, /github\.base_ref/);
+  const gate = steps.find((s) => /gate\.mjs/.test(s.run ?? ''));
+  assert.match(gate.env.BASE_REF, /origin\/\{0\}.*github\.base_ref/);
+  assert.match(gate.run, /--base-ref "\$BASE_REF"/);
+  assert.ok(steps.indexOf(fetch) < steps.indexOf(gate));
+  const lintOnly = fillTemplate(template, { stack: { lint: { tool: 'eslint', command: 'npx eslint -f json -o r.json .' } }, flows: [] }, { project: proj });
+  assert.match(runs(lintOnly), /--lint-only.*--base-ref/s);
+});
+
+test('CLI: prints by default, --write saves, an existing file needs --force', () => {
+  const dir = tmp({ 'a11y.config.json': JSON.stringify(plainHtml) });
+  const run = (...a) => spawnSync(process.execPath, [join(dirname(fileURLToPath(import.meta.url)), 'fill.mjs'), '--config', join(dir, 'a11y.config.json'), '--skill-path', '.agents/a11y', ...a], { encoding: 'utf8' });
+  const out = join(dir, '.github', 'workflows', 'a11y.yml');
+  const shown = run();
+  assert.equal(shown.status, 0);
+  assert.match(shown.stdout, /name: a11y/);
+  assert.equal(existsSync(out), false);
+  assert.equal(run('--write', '--out', out).status, 0);
+  assert.equal(existsSync(out), true);
+  const again = run('--write', '--out', out);
+  assert.equal(again.status, 1);
+  assert.match(again.stderr, /--force/);
+  assert.equal(run('--write', '--force', '--out', out).status, 0);
 });
