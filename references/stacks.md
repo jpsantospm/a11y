@@ -56,7 +56,7 @@ The gate takes severity from the lint config: an error is `required`, a warning 
 | `eslint-plugin-jsx-a11y` (6.10.2) | `aria-activedescendant-has-tabindex`, `img-redundant-alt`, `no-access-key`, `no-autofocus`, `no-redundant-roles` |
 | `angular-eslint` (`@angular-eslint/template/`) | `no-autofocus`, `table-scope`, `valid-aria` |
 | `eslint-plugin-vuejs-accessibility` | `no-access-key`, `no-autofocus`, `no-redundant-roles` (its docs pages cite no criterion for any rule; the kit warns only these three, which mirror the jsx-a11y ones, and leaves the rest as errors: its own choice) |
-| `html-validate` | `no-abstract-role`, `no-dup-id`, `no-implicit-button-type`, `no-redundant-aria-label`, `no-redundant-for`, `no-redundant-role`, `prefer-native-element`, `svg-focusable`, `unique-landmark`, `valid-autocomplete` |
+| `html-validate` | `no-abstract-role`, `no-dup-id`, `no-redundant-aria-label`, `no-redundant-for`, `no-redundant-role`, `prefer-native-element`, `unique-landmark`, `valid-autocomplete` |
 | Svelte | none: `svelte/valid-compile` is one rule id for every compiler warning, so it cannot be split |
 
 Rule ids with a WCAG reference (for example `wcag/h37`) stay errors. Re-check the list when you upgrade a plugin.
@@ -123,14 +123,14 @@ export default tseslint.config(
 {
   "extends": ["html-validate:a11y"],
   "rules": {
-    "no-abstract-role": "warn", "no-dup-id": "warn", "no-implicit-button-type": "warn",
-    "no-redundant-aria-label": "warn", "no-redundant-for": "warn", "no-redundant-role": "warn",
-    "prefer-native-element": "warn", "svg-focusable": "warn", "unique-landmark": "warn", "valid-autocomplete": "warn"
+    "no-abstract-role": "warn", "no-dup-id": "warn",
+    "no-implicit-button-type": "off", "no-redundant-aria-label": "warn", "no-redundant-for": "warn", "no-redundant-role": "warn",
+    "prefer-native-element": "warn", "unique-landmark": "warn", "valid-autocomplete": "warn"
   }
 }
 ```
 
-  The `warn` rules are the html-validate row of the list above. Point `<folder>` at the HTML (`public/`, or the project root).
+  The `warn` rules are the html-validate row of the list above. `no-implicit-button-type` is off: it is not an accessibility rule. Point `<folder>` at the HTML (`public/`, or the project root).
 - **Editor:** html-validate has an editor extension (see its docs); the ESLint extension adds nothing here.
 - **Serve for the walk:** any static server, for example `python3 -m http.server <port> -d <folder>` or `npx serve <folder> -l <port>` (`serve` is downloaded on first run). No mock backend, no project install in CI.
 
