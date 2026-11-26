@@ -15,15 +15,16 @@ Patterns follow the W3C ARIA Authoring Practices Guide (APG); check it for detai
 | Checkbox | Space toggles |
 | Radio group | Tab enters the group once; arrows move and select; Shift+Tab leaves |
 | Text field | Typing; Tab leaves; Esc does not clear unexpectedly |
-| Select / listbox | Arrows move; Home/End; type-ahead; Enter or Space picks; Esc closes |
-| Combobox | Arrows open and move; Enter picks; Esc closes, then clears |
+| Listbox | Arrows move; Home/End; type-ahead; Space changes the selection (multi-select) ([APG](https://www.w3.org/WAI/ARIA/apg/patterns/listbox/)) |
+| Select-only combobox | Closed: Enter, Space or Alt+Down opens; Down opens; Up, Home, End open and move to the first or last option; typing opens and jumps to a match. Open: Up/Down move (Home/End, PageUp/PageDown too); Enter or Space sets the value and closes; Tab sets the value, closes and moves on; Esc closes and keeps the value; Alt+Up sets the value and closes ([APG example](https://www.w3.org/WAI/ARIA/apg/patterns/combobox/examples/combobox-select-only/)) |
+| Editable combobox | Arrows open and move; Enter picks; Esc closes, then clears ([APG](https://www.w3.org/WAI/ARIA/apg/patterns/combobox/)) |
 | Tabs | Tab to the tab list; arrows move between tabs; Tab moves into the panel |
-| Menu / menu button | Enter/Space/Down opens; arrows move; Esc closes and returns focus to the button |
+| Menu / menu button | Enter, Space or Down opens (Down/Up optional in APG); arrows move; Esc closes and returns focus to the button |
 | Disclosure / accordion | Enter or Space toggles |
 | Dialog (modal) | Focus moves in on open; Tab cycles inside; Esc closes; focus returns to the opener; page behind is inert |
 | Tooltip | Appears on focus as well as hover; Esc dismisses (1.4.13) |
 | Slider | Arrows step; Home/End; PageUp/PageDown larger steps |
-| Date picker | Arrows move days; PageUp/Down months; Esc closes; typing is possible too (2.5.7 needs a non-drag alternative) |
+| Date picker | Arrows move days; PageUp/Down months; Esc closes; Enter or Space selects the date, closes the dialog and returns focus to the Choose Date button ([APG](https://www.w3.org/WAI/ARIA/apg/patterns/dialog-modal/examples/datepicker-dialog/)); typing is possible too (2.5.7 needs a non-drag alternative) |
 | Carousel | Pause control reachable; previous/next buttons |
 | Toast | Not focus-stealing; announced by `status`/`alert`; dismissable |
 
