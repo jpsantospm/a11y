@@ -145,14 +145,14 @@ Server-rendered pages: the walk saves the rendered HTML and html-validate lints 
   - [Pest 4 browser testing](https://pestphp.com/docs/browser-testing): `assertNoAccessibilityIssues()`, if the project already uses Pest.
   - [`fortephp/sheath`](https://packagist.org/packages/fortephp/sheath) for Blade templates. Optional; the kit doesn't read its output, so it is not part of the gate.
   - [`nielsdeblaauw/twigcs-a11y`](https://packagist.org/packages/nielsdeblaauw/twigcs-a11y) for Twig: last release 0.3.0, February 2022.
-- **WordPress:** the walk on a local `wp-env` site; the "Accessibility Ready" theme tag needs a manual review (to verify: [theme handbook](https://make.wordpress.org/themes/handbook/review/accessibility/)).
+- **WordPress:** the walk on a local `wp-env` site; the accessibility-ready tag needs a manual review by a member of the WordPress accessibility team before a theme may use it; it doesn't mean the theme meets WCAG AA ([theme handbook](https://make.wordpress.org/themes/handbook/review/accessibility/)).
 - **Drupal:** the walk on a local site; [Editoria11y](https://www.drupal.org/project/editoria11y) (in the `drupal_cms_accessibility_tools` package) checks authored content, not templates.
 - **Laravel:** start, setup and CI as above; Pest 4 if present. A suggested `stack.app.setup`: `composer install`, `cp .env.example .env`, `php artisan key:generate`, `php artisan migrate --force` (confirm SQLite or a service first), `npm ci && npm run build`.
 - **Symfony:** twigcs-a11y for Twig, Panther or Playwright for the walk.
 
 ## Editors, in `ACCESSIBILITY.md` only
 
-The ESLint extension (above) and the [Deque axe Linter](https://marketplace.visualstudio.com/items?itemName=deque-systems.vscode-axe-linter) for VS Code (a free VS Code extension; Deque's own, proprietary). The kit does not depend on either.
+The ESLint extension (above) and the [axe Accessibility Linter](https://marketplace.visualstudio.com/items?itemName=deque-systems.vscode-axe-linter) (Deque) for VS Code: free on the VS Code Marketplace (Deque calls it a "free personal edition"). The kit does not depend on either.
 
 ## Not proposed
 
@@ -162,6 +162,6 @@ The ESLint extension (above) and the [Deque axe Linter](https://marketplace.visu
 | codelyzer | Last npm release May 2021 (needs TSLint and Angular ≤ 12) |
 | webhint | The kit found its static setup unreliable (its own finding, not from the tool's docs) |
 | pa11y-ci | LGPL-3.0; HTML_CodeSniffer by default (axe-core is an option); runs in a browser against URLs, not a source linter |
-| Deque axe Linter CLI and API | Need an API key from Deque (free trial; pricing: to verify at [deque.com](https://www.deque.com/axe/devtools/linter/)) |
+| axe DevTools Linter (CLI and API) | Paid product: needs an API key requested from Deque (free trial); prices aren't published; licensed by lines of code scanned ([Deque](https://www.deque.com/axe/devtools/linter/), [API key](https://docs.deque.com/linter/4.0.0/en/axe-linter-api-key)) |
 
 Last checked: 2026-11-25

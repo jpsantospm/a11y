@@ -59,7 +59,7 @@ Automated checks find only part of the problem (see `references/findings.md`). "
 
 ## 6. Supported browsers and assistive technology
 
-Editors: the ESLint extension (and, for VS Code, the Deque axe Linter extension, free to install) show a11y rules while typing; see `references/stacks.md` in the kit.
+Editors: the ESLint extension (and, for VS Code, the axe Accessibility Linter extension from Deque, free on the Marketplace) show a11y rules while typing; see `references/stacks.md` in the kit.
 
 Not planned yet; set by `release`. When `release` has chosen the readers (one desktop and one mobile, from the audience), `release` replaces this line with a table:
 
