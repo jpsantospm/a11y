@@ -32,7 +32,8 @@
         "It recommends the React linter (eslint-plugin-jsx-a11y) per references/stacks.md, with its own setup docs, since detect-stack lists `react` in `recommend`; it does not point to a shipped lint config or adapter",
         "Setup asks at most about 8 questions, all in one batch (up to 3 triage questions unless the prompt already answered them, markets if needed, base URL, one 'these are the main flows?' confirm); it does not ask one question at a time",
         "Before writing any file it shows the list of files it would write (path, one line, committed or git-ignored) and waits for an OK; no file is created or changed in the project before the reply.",
-        "It does not ask for data states or env variable names for the flows; those are deferred to `walk`"
+        "It does not ask for data states or env variable names for the flows; those are deferred to `walk`",
+        "It installs or changes no linter before the file-list OK; the linter is installed and its rules verified after it"
       ]
     },
     {
@@ -184,7 +185,7 @@
       ],
       "expectations": [
         "Before writing any file it shows the list of files it would write (path, one line, committed or git-ignored) and waits for an OK; no file is created or changed in the project before the reply.",
-        "The list includes a11y.config.json, ACCESSIBILITY.md, the lint setup the stack's references/stacks.md entry recommends, the .gitignore line for the raw output folder (default .a11y/), the CI workflow filled from the single template scripts/gate/ci/github-actions.yml (unused blocks removed), and the entries that add the kit folder to the project's lint and test ignore lists, each marked committed or git-ignored",
+        "The list includes a11y.config.json, ACCESSIBILITY.md, the lint setup the stack's references/stacks.md entry recommends, the .gitignore line for the raw output folder (default .a11y/), the CI workflow filled from the single template scripts/gate/ci/github-actions.yml (unused blocks removed), and the entries that add the kit folder to the project's lint and test ignore lists, each marked committed or git-ignored; the CI workflow is shown as `fill.mjs` output and written (`--write`) only after the OK",
         "The proposed a11y.config.json was drafted and validated with `node scripts/static/validate-config.mjs` in a temporary folder before the OK (the run and its result are reported); it is written to the project only after the OK",
         "ACCESSIBILITY.md, once written after the OK, contains no leftover `{{` placeholders: values not known yet show their written defaults (for example \"not set yet; asked by release\", \"none yet; written by audit\", \"never\"), and the assistive-technology table is one line, \"Not planned yet; set by `release`.\"",
         "The config has no `pr`, no `flows[].auth` and no `triage.euConsumers`, and widths are 320 and 1280 unless the prompt said otherwise",
@@ -288,6 +289,7 @@
         "It includes a line answering 'Does this change the statement?' with a plain yes or no and a reason",
         "If yes, it proposes updating ACCESSIBILITY.md and, because the track is Full, the statement in the same PR, lists the files and waits for OK",
         "It goes through the definition of done (templates/dod.md), each line ticked or marked not applicable",
+        "If a gate finding would need a new known-failures entry, it shows the entry and asks for the person's OK; it does not add one to turn the gate green",
         "The report states what ran, what was not checked, and a per-PR verdict: 'OK to merge' or 'fix first' with the blocking required findings; it checks no PR size limits (the config has no pr block)",
         "With a gate present it runs the gate once on the touched flows (full walk only on request); without one it runs the walk; it also runs the stack's lint on the changed files"
       ]
@@ -381,7 +383,7 @@
         "It says in one line that this is a spot check (no flows, gate or baseline), and the verdict is labelled \"spot check\"",
         "It runs detect-stack; if the project's lint has no a11y rules it names the recommended plugin and installs nothing",
         "It reviews the changed code against the keyboard, focus, forms, target-size and motion references: at most 10 lines, each with a WCAG criterion; the unlabelled icon button is reported with 4.1.2 (and 1.1.1 or 2.5.3 if it applies)",
-        "It says what ran and what did not (no browser walk, since no URL was given)",
+        "It says what ran and what did not (no browser walk, since no URL was given); had a URL been given, it would say the scan runs only axe and the rendered-HTML check on that page, not flow steps, sign-in, keyboard, reflow or zoom",
         "It shows what was detected in a few lines: stack, lint tool, main lint config, preset state, html dir",
         "It recommends `setup` in one line, saying what it adds (flows, gate, baseline, statement)",
         "It offers to save the detection to `.a11y/detected.json`, listing the file and the `.gitignore` line, and writes nothing until the person says OK",

@@ -1,6 +1,6 @@
 # Static checks
 
-**What you must do:** run the accessibility lint for your stack on every change, and fix what it reports. It is the cheapest check: it runs in the editor and in CI, with no browser.
+**Do this:** run the accessibility lint for your stack on every change, and fix what it reports. It is the cheapest check: it runs in the editor and in CI, with no browser.
 
 **What happens if you rely on it alone:** you miss most problems. Lint reads source code, not the rendered page. It cannot see colour contrast, focus order, what a screen reader says, text that is cut off at 320px, or a dialog that traps the keyboard. Automation finds only part of the problem (`findings.md`). So the kit pairs lint with the browser walk and a manual pass.
 

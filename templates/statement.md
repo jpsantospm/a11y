@@ -1,5 +1,5 @@
 <!--
-Filled by: `audit` drafts it (Full; Middle only if a contract or tender asks), into docs/accessibility/statement.md; `release` updates "Last reviewed" and the lines that changed. Page lives in the product, text in the project's own locale files; publishing it is a normal product change.
+Filled by: `walk` drafts it after the first walked chunk (Full; Middle only if a contract or tender asks, recorded by `audit`), into docs/accessibility/statement.md; `release` updates "Last reviewed" and the lines that changed. Page lives in the product, text in the project's own locale files; publishing it is a normal product change.
 Config fields: project.name, project.languages.statement, target, markets, flows, docs.statement, people.accountOwner.
 Track: Full = write it. Middle = only if a contract or tender asks. Light = never.
 Language: the agent translates this template into project.languages.statement.
@@ -46,7 +46,7 @@ Write to us first at {{people.contact}}. If the reply does not solve it, you can
 
 ## How we keep it compliant [optional]
 
-{{What runs on every change (automated check, known-failures list), the manual screen-reader pass before each release, and the date of the last review.}} {{Where the law asks us to tell the authority about non-conformity: who does it.}}
+{{What runs on every change (automated check, known-failures list), the manual screen-reader pass before each release (include this only once a release has run one), and the date of the last review.}} {{Where the law asks us to tell the authority about non-conformity: who does it.}}
 
 ## Where this is documented [optional]
 
