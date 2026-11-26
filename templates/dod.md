@@ -1,7 +1,7 @@
 <!--
 Filled by: `gate`, which writes this file into the project as `<docs.dir>/dod.md` and offers its lines for the project's UI checklist or PR template. This is the one source of the definition of done; other files link here.
 Config fields: gate.ci, docs.dir, docs.statement, flows, widths.
-Track: Full = all lines. Middle = drop the statement line. Light = keep the first five lines only.
+Track: Full = all lines. Middle = drop the statement line. Light = keep the first four lines only (no author screen-reader line).
 -->
 # Accessibility: definition of done for a UI change
 

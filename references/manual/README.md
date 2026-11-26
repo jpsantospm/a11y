@@ -2,11 +2,11 @@
 
 Automated checks cover only part of the problem. Automation finds only part of the problem (see `../findings.md`). Only a person using the product the way a disabled user would can find the rest: wrong reading order, unclear announcements, focus that gets lost, controls that don't work by voice.
 
-**What to do:** before a release that changes a flow, run the manual pass in `templates/manual-pass.md` on the minimum set below. **What happens if you don't:** the kit can only say "automated checks passed", never "this works with a screen reader".
+**What to do:** before a release that changes a flow, run the manual pass in `templates/manual-pass.md` on the minimum below: one desktop and one mobile reader, chosen from your audience. The default is NVDA with Firefox or Chrome, and VoiceOver on iOS. One file per release, one section per platform. **What happens if you don't:** the kit can only say "automated checks passed", never "this works with a screen reader".
 
 A simulation (a browser extension, a speech log, an AI that "pretends to be a screen reader") is not a real screen reader. It is fine for a quick look, and it does not count as a manual pass.
 
-## Minimum set
+## Guides
 
 | Platform | Reader | Browser | Guide |
 |---|---|---|---|
@@ -15,7 +15,7 @@ A simulation (a browser extension, a speech log, an AI that "pretends to be a sc
 | iOS | VoiceOver | Safari | [voiceover-ios.md](voiceover-ios.md) |
 | Android | TalkBack | Chrome | [talkback.md](talkback.md) |
 
-The four guides above are final. These five are **drafts**: add them when the audience or a contract asks for them, and check the commands on your own setup.
+The four guides above are final. Use VoiceOver on macOS and TalkBack when your audience or a contract asks for them (for example a Mac-heavy audience, or Android users). These five are **drafts**: add them on the same terms, and check the commands on your own setup.
 
 | Tool | Browser | Guide |
 |---|---|---|
