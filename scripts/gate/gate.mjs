@@ -10,8 +10,6 @@ import { lintReportProblem, readLintReport } from './lint-readers.mjs';
 
 // Heuristic checks (focus visibility, contrast estimates, order, reflow...) are too noisy for a gate.
 export const GATE_SOURCES = [SOURCE.AXE, SOURCE.DIALOG, SOURCE.RENDERED_HTML, SOURCE.LINT];
-// What the gate asks the walk to run (runChecks `only`).
-export const GATE_CHECKS = ['dialog', 'axe', 'rendered-html'];
 
 /** Count by rule, most frequent first: what a person reads before seeding for real. */
 export function seedSummary(entries) {
@@ -83,6 +81,7 @@ export async function runGate({ walk, lint, knownFailures = [], seed: seedOpts }
 
 /** Real walk through the shared walkFlows: only axe, the dialog check and rendered-html run. */
 export async function browserWalk(config, flows, { evidence }) {
+  const { GATE_CHECKS } = await import('../walk/checks.mjs'); // the gate's checks live with the walk
   const { walkFlows } = await import('../walk/run.mjs'); // loaded only when walking: a lint-only gate needs none of the kit's dependencies
   return walkFlows(config, flows, { evidence, only: GATE_CHECKS });
 }

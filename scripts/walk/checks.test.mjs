@@ -1,7 +1,8 @@
 import test, { before, after } from 'node:test';
 import assert from 'node:assert/strict';
 import { chromium } from '@playwright/test';
-import { checkAxe, checkLabels, checkKeyboard, checkReflow, checkDialog, checkContrastNonText, checkStructure, runChecks } from './checks.mjs';
+import { checkAxe, checkLabels, checkKeyboard, checkReflow, checkDialog, checkContrastNonText, checkStructure, runChecks, GATE_CHECKS } from './checks.mjs';
+import { RENDERED_CONFIG } from './rendered-html.mjs';
 import { a11yScan } from './e2e.mjs';
 
 let browser, skip = false;
@@ -158,4 +159,26 @@ test('`only` limits the checks; the dialog check runs first; focus and scroll ar
   assert.deepEqual(r.res.ran, ['dialog', 'axe', 'keyboard']);
   assert.equal(r.state.y, 400);
   assert.ok(['in', 'open'].includes(r.state.active)); // focus is where the dialog left it, not wherever the tab walk ended
+});
+
+test('rendered-html: rules with no WCAG criterion are warnings, so recommended; criterion rules stay required', async (t) => {
+  if (skip) return t.skip(skip);
+  const html = '<!DOCTYPE html><html lang="en"><head><title>t</title></head><body><main><h1>x</h1><button role="button">ok</button><img src="a.png"></main></body></html>';
+  const r = await withPage(html, (p) => runChecks(p, { flow: 'f', checkpoint: 'c' }, { only: ['rendered-html'] }));
+  assert.equal(has(r.findings, 'no-redundant-role').severity, 'recommended');
+  assert.equal(has(r.findings, 'wcag/h37').severity, 'required');
+  for (const rule of ['no-abstract-role', 'no-dup-id', 'no-redundant-aria-label', 'no-redundant-for', 'no-redundant-role', 'prefer-native-element', 'unique-landmark', 'valid-autocomplete']) {
+    assert.equal(RENDERED_CONFIG.rules[rule], 'warn', rule);
+  }
+});
+
+test('GATE_CHECKS lives in checks.mjs; a11yScan runs only those by default, `checks: "all"` runs all ten', async (t) => {
+  assert.deepEqual(GATE_CHECKS, ['dialog', 'axe', 'rendered-html']);
+  if (skip) return t.skip(skip);
+  const sources = (fs) => new Set(fs.map((f) => f.source));
+  const dflt = await withPage('<body><input><nav>n</nav></body>', (p) => a11yScan(p, { flow: 'f', checkpoint: 'c' }));
+  assert.ok(dflt.length > 0 && [...sources(dflt)].every((s) => ['axe', 'dialog', 'rendered-html'].includes(s)));
+  const all = await withPage('<body><input><nav>n</nav></body>', (p) => a11yScan(p, { flow: 'f', checkpoint: 'c', checks: 'all' }));
+  assert.ok([...sources(all)].some((s) => !['axe', 'dialog', 'rendered-html'].includes(s)));
+  await assert.rejects(a11yScan({}, { flow: 'f', checkpoint: 'c', checks: 'some' }), /checks/);
 });

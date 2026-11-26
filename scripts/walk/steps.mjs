@@ -1,4 +1,4 @@
-// Turns config steps (docs/decisions.md, Config) into Playwright actions.
+// Turns config steps (see schema/a11y.config.schema.json) into Playwright actions.
 
 const LOCATOR_KEYS = ['role', 'label', 'text', 'testId', 'css'];
 const ACTIONS = ['goto', 'click', 'fill', 'press', 'waitFor', 'scan'];
