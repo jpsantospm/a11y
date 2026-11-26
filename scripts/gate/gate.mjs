@@ -2,9 +2,10 @@
 // Failure-baseline gate. Usage: see README.md in this folder.
 import { readFileSync, writeFileSync, existsSync, mkdirSync } from 'node:fs';
 import { dirname, join, resolve } from 'node:path';
+import { execFileSync } from 'node:child_process';
 import { parseArgs } from 'node:util';
 import { pathToFileURL } from 'node:url';
-import { compare, seed } from './ratchet.mjs';
+import { compare, seed, addedSince } from './ratchet.mjs';
 import { SOURCE } from '../findings.mjs';
 import { lintReportProblem, readLintReport } from './lint-readers.mjs';
 
@@ -29,13 +30,25 @@ export function lintMissing(config, lintPaths) {
 }
 
 const line = (f) => `  - ${f.rule} at ${f.flow} / ${f.checkpoint}: ${f.target}`;
+const lineWithId = (f) => `${line(f)} (id ${f.id})`;
+
+/** Paste-ready known-failure entries for findings, with an empty reason. */
+export const newEntries = (findings, today = new Date().toISOString().slice(0, 10)) => seed(findings, { reason: '', ticket: '', today });
+
+/** known-failures at a git ref: array, null when the file is absent there, or 'failed' for any other git error. */
+export function knownFailuresAt(ref, path, git = (args) => execFileSync('git', args, { encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'] })) {
+  try { return JSON.parse(git(['show', `${ref}:${path}`])); } catch (e) {
+    const msg = String(e.stderr ?? e.message);
+    return /exists on disk, but not in|does not exist in|path .* does not exist|Path '.*' does not exist/i.test(msg) ? null : 'failed';
+  }
+}
 
 /**
  * Pure core. walk() -> [{ flow, findings, checkpoints }] (omit for a lint-only gate); lint() -> findings[] (omit when lint
  * was not asked for). Returns { code, output, findings }: 0 pass, 1 a new `required` finding or a stale entry, 2 a tool
  * produced no valid result (a flow failed, a report is missing or invalid).
  */
-export async function runGate({ walk, lint, knownFailures = [], seed: seedOpts }) {
+export async function runGate({ walk, lint, knownFailures = [], seed: seedOpts, baseRef, baseKnown, configFlows }) {
   let flows = [], lintFindings = [];
   try {
     if (!walk && !lint) throw new Error('nothing to check: no walk and no lint report');
@@ -63,7 +76,7 @@ export async function runGate({ walk, lint, knownFailures = [], seed: seedOpts }
     if (knownFailures.length && !seedOpts.force && !seedOpts.dryRun) {
       return { code: 2, findings, output: `Not seeding: ${seedOpts.file} already has ${knownFailures.length} entr${knownFailures.length === 1 ? 'y' : 'ies'}. Use --force to overwrite them (their reasons and tickets are lost).\n` };
     }
-    const entries = seed(findings, seedOpts);
+    const entries = seed(findings, seedOpts, seedOpts.force ? knownFailures : []);
     if (seedOpts.dryRun) return { code: 0, findings, output: `${seedSummary(entries)}Dry run: nothing written. ${seedOpts.file} is unchanged.\n` };
     mkdirSync(dirname(resolve(seedOpts.file)), { recursive: true });
     writeFileSync(seedOpts.file, JSON.stringify(entries, null, 2) + '\n');
@@ -74,13 +87,24 @@ export async function runGate({ walk, lint, knownFailures = [], seed: seedOpts }
   if (lint) scope.add('static');
   const { newFailures, stale, accepted, ignored } = compare(findings, knownFailures.filter((e) => scope.has(e.flow)));
   const out = [];
-  if (newFailures.length) out.push(`New required failures (${newFailures.length}): fix them, or add to known-failures with a reason and ticket.`, ...newFailures.map(line));
+  if (newFailures.length) out.push(`New required failures (${newFailures.length}): fix them, or add to known-failures with a reason and ticket.`, ...newFailures.map(lineWithId));
   if (stale.length) out.push(`Stale entries (${stale.length}): no longer found. Remove them from known-failures.`, ...stale.map(line));
   const bad = newFailures.length + stale.length;
+  const skipped = knownFailures.filter((e) => !scope.has(e.flow));
+  if (skipped.length) {
+    const inConfig = (e) => !configFlows || e.flow === 'static' || configFlows.includes(e.flow);
+    const a = skipped.filter(inConfig).length;
+    out.push(`Not judged in this run: ${skipped.length} entries (${a} from flows not walked, ${skipped.length - a} from flows not in the config).`);
+  }
+  if (baseRef && baseKnown === 'failed') out.push(`Couldn't compare known failures with ${baseRef}.`);
+  else if (baseRef && baseKnown !== undefined) {
+    const added = addedSince(knownFailures, baseKnown);
+    if (added.length) out.push(`Added to known failures since ${baseRef}: ${added.length}`, ...added.map((e) => `  - ${e.id}: ${e.reason || '(no reason)'}`));
+  }
   out.push(`${bad ? 'FAIL' : 'PASS'}: ${newFailures.length} new, ${stale.length} stale, ${accepted.length} known, ${ignored.length} not gated (recommended / optional / needs-human).`);
   if (!walk) out.push('Lint only: the browser walk was not run.');
   out.push('Automated checks cover only part of the problem; this gate is not proof of accessibility.');
-  return { code: bad ? 1 : 0, findings, output: out.join('\n') + '\n' };
+  return { code: bad ? 1 : 0, findings, newEntries: newEntries(newFailures), output: out.join('\n') + '\n' };
 }
 
 /** Real walk through the shared walkFlows: only axe, the dialog check and rendered-html run. */
@@ -94,7 +118,7 @@ export async function main(argv = process.argv.slice(2)) {
   const { values } = parseArgs({ args: argv, options: {
     config: { type: 'string', default: 'a11y.config.json' }, flows: { type: 'string', default: 'main' }, lint: { type: 'string', multiple: true, default: [] },
     'lint-only': { type: 'boolean', default: false }, 'dry-run': { type: 'boolean', default: false },
-    evidence: { type: 'string', default: 'browser' }, seed: { type: 'boolean', default: false }, force: { type: 'boolean', default: false },
+    evidence: { type: 'string', default: 'browser' }, 'base-ref': { type: 'string' }, seed: { type: 'boolean', default: false }, force: { type: 'boolean', default: false },
   } });
   if (values['dry-run'] && !values.seed) { console.error('Gate could not run: --dry-run only works with --seed'); return 2; }
   const lintOnly = values['lint-only'];
@@ -119,7 +143,8 @@ export async function main(argv = process.argv.slice(2)) {
       if (problem) throw new Error(`${path}: ${problem}`);
       return readLintReport(report);
     }) : undefined,
-    knownFailures,
+    knownFailures, baseRef: values['base-ref'], configFlows: (config.flows ?? []).map((f) => f.id),
+    baseKnown: values['base-ref'] ? knownFailuresAt(values['base-ref'], kfPath) : undefined,
     seed: values.seed ? { file: kfPath, force: values.force, dryRun: values['dry-run'], reason: 'Seeded from the first audit', ticket: '', today: new Date().toISOString().slice(0, 10) } : undefined,
   });
   process.stdout.write(res.output);
@@ -129,6 +154,11 @@ export async function main(argv = process.argv.slice(2)) {
   mkdirSync(dir, { recursive: true });
   writeFileSync(join(dir, 'findings.json'), JSON.stringify(res.findings, null, 2) + '\n');
   writeFileSync(join(dir, 'result.txt'), `exit code ${res.code}\n${res.output}`);
+  if (res.newEntries?.length) {
+    const p = join(dir, 'new-entries.json');
+    writeFileSync(p, JSON.stringify(res.newEntries, null, 2) + '\n');
+    console.log(`Paste-ready entries for the new findings (fill in each reason): ${p}`);
+  }
   if (walked.some((r) => r.html?.length)) {
     const { writeRenderedHtml } = await import('../walk/run.mjs');
     for (const r of walked) writeRenderedHtml(join(dir, 'html', r.flow), r.html);
