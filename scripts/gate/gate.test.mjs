@@ -187,3 +187,21 @@ test('knownFailuresAt tells an absent file from another git failure', async () =
   assert.equal(knownFailuresAt('r', 'p', err('fatal: bad revision')), 'failed');
   assert.deepEqual(knownFailuresAt('r', 'p', () => '[{"id":"a"}]'), [{ id: 'a' }]);
 });
+
+const lintProblems = (...problems) => () => { throw Object.assign(new Error(problems.join('; ')), { problems }); };
+
+test('a lint fatal and a walk error are both reported, exit 2', async () => {
+  const walk = async () => [{ flow: 'help', findings: [], checkpoints: [], errors: ['locator.click timeout'] }];
+  const r = await runGate({ walk, lint: lintProblems('Help.jsx: Parsing error (the file could not be linted)'), knownFailures: [] });
+  assert.equal(r.code, 2);
+  assert.match(r.output, /Gate could not finish: 2 problem\(s\)/);
+  assert.match(r.output, /^ {2}- help: locator\.click timeout$/m);
+  assert.match(r.output, /^ {2}- Help\.jsx: Parsing error \(the file could not be linted\)$/m);
+});
+
+test('two lint fatals in different files are both listed, exit 2', async () => {
+  const r = await runGate({ walk: walkOf([]), lint: lintProblems('a.jsx: x (the file could not be linted)', 'b.jsx: y (the file could not be linted)'), knownFailures: [] });
+  assert.equal(r.code, 2);
+  assert.match(r.output, /a\.jsx: x/);
+  assert.match(r.output, /b\.jsx: y/);
+});
