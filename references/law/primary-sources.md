@@ -30,8 +30,8 @@ This is guidance, not legal advice; check with a lawyer for your case.
 | Employers | [Directive 2000/78/EC](https://eur-lex.europa.eu/legal-content/EN/TXT/HTML/?uri=CELEX:32000L0078) | 2026-11-25 |
 | EN 301 549 v3.2.1 citation | [Implementing Decision (EU) 2021/1339](https://eur-lex.europa.eu/eli/dec_impl/2021/1339/oj) | 2026-11-25 |
 | EN 301 549 v4.1.1 | [ETSI PDF](https://www.etsi.org/deliver/etsi_en/301500_301599/301549/04.01.01_60/en_301549v040101p.pdf) | 2026-11-25 |
-| v4.1.1 status | [AccessibleEU, 7 Sep 2026](https://accessible-eu-centre.ec.europa.eu/content-corner/news/european-accessibility-standard-en-301-549-has-been-updated-2026-09-07_en); (ETSI press release 17 Nov 2026 and NDA Ireland were not re-read on 2026-11-25: to verify) | 2026-11-25 |
-| Portugal | DL 82/2022 and DL 433/82 on [dgsl.pt](https://www.dgsl.pt); Diário da República; pgdlisboa.pt; Portaria 220/2023 on anacom.pt; [IDiPD form](https://idipd.mtsss.gov.pt/formulario-de-queixa-e-reclamacao-sobre-acessibilidade-a-produtos-e-servicos) | 2026-11-24 |
+| v4.1.1 status | [AccessibleEU, 7 Sep 2026](https://accessible-eu-centre.ec.europa.eu/content-corner/news/european-accessibility-standard-en-301-549-has-been-updated-2026-09-07_en); [ETSI press release, 17 Nov 2026](https://www.etsi.org/newsroom/press-releases/etsi-advances-digital-accessibility-across-europe-with-two-standards/) (announces EN 301 549 4th edition and EN 303 919; no OJ date); NDA Ireland not re-read: to verify | 2026-11-25 |
+| Portugal | DL 82/2022 and DL 433/82 on [dgsl.pt](https://www.dgsl.pt); Diário da República (incl. Rect. 5/2023); Portaria 220/2023 on anacom.pt; [IDiPD form (ex-INR, I.P.)](https://idipd.mtsss.gov.pt/formulario-de-queixa-e-reclamacao-sobre-acessibilidade-a-produtos-e-servicos) | 2026-11-24 |
 
 To re-check in January 2027: whether EUR-Lex or the Commission's list of harmonised standards now cites EN 301 549 v4.1.1 "in support of Directive (EU) 2019/882".
 
@@ -48,7 +48,7 @@ To re-check in January 2027: whether EUR-Lex or the Commission's list of harmoni
 ### Brazil
 
 - **LBI (Lei 13.146/2015) art. 63:** "É obrigatória a acessibilidade nos sítios da internet mantidos por empresas com sede ou representação comercial no País ou por órgãos de governo… conforme as melhores práticas e diretrizes de acessibilidade adotadas internacionalmente" ([planalto.gov.br](https://www.planalto.gov.br/ccivil_03/_ato2015-2018/2015/lei/l13146.htm)). It names no version or level.
-- **eMAG 3.1**, based on WCAG 2.0: mandatory only for the federal executive (SISP, Portaria nº 3/2007) ([eMAG](https://emag.governoeletronico.gov.br)).
-- **ABNT NBR 17225:2025** (web content and apps, 146 requirements, based on WCAG): **unverified** whether any law makes it mandatory (ABNT standards are voluntary unless a law cites them). Its edition date (11 Mar 2025) comes from secondary sources ([Ceweb.br](https://ceweb.br/projetos/norma-abnt/)).
+- **eMAG 3.1**, based on WCAG 2.0: eMAG 3.1 (April 2014); Portaria nº 3 of 7 May 2007 made it mandatory for Brazilian government sites and portals within SISP ([eMAG](https://emag.governoeletronico.gov.br)).
+- **ABNT NBR 17225:2025** (web content and apps): 146 items: 96 requirements (WCAG levels A and AA) and 50 recommendations (AAA), based on WCAG 2.2; first edition 11 Mar 2025 (read in the ABNT document; [Ceweb.br](https://ceweb.br/projetos/norma-abnt/)). **Unverified** whether any law makes it mandatory; ABNT says its documents are voluntary unless cited in regulation.
 
 Last checked: 2026-11-25
