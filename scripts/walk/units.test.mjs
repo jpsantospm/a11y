@@ -39,6 +39,7 @@ test('fill with a missing env var names the variable, not a value', async () => 
   await assert.rejects(runStep(page, { fill: { label: 'P' }, valueEnv: 'A11Y_MISSING' }, { env: {} }), /A11Y_MISSING is not set/);
   let filled;
   const page2 = { getByLabel: () => ({ fill: async (v) => { filled = v; } }) };
+  await assert.rejects(runStep(page, { fill: { label: 'P' }, valueEnv: 'A11Y_EMPTY' }, { env: { A11Y_EMPTY: '' } }), /A11Y_EMPTY is not set/);
   await runStep(page2, { fill: { label: 'P' }, valueEnv: 'S' }, { env: { S: 'secret' } });
   assert.equal(filled, 'secret');
 });
@@ -84,6 +85,18 @@ test('summary counts by severity, lists top items and what was not checked', () 
   assert.equal(dedupe([fs[0], { ...fs[0], width: 1280 }]).length, 1);
 });
 
+test('summary names the checks run, the checks not run, and the final URL of each page', () => {
+  const md = summarize([], {
+    flow: 'f', date: '2026-01-01', widths: [320], checkpoints: ['home'],
+    ran: ['axe', 'rendered-html'],
+    scanned: [{ url: 'https://x.test/login', from: 'https://x.test/' }, { url: 'https://x.test/about' }],
+  });
+  assert.match(md, /^Checks run: axe, rendered-html$/m);
+  assert.match(md, /^Not run: dialog, structure, keyboard, labels, contrast, reflow, zoom, spacing$/m);
+  assert.match(md, /^Scanned: https:\/\/x.test\/login \(redirected from https:\/\/x.test\/\)$/m);
+  assert.match(md, /^Scanned: https:\/\/x.test\/about$/m);
+});
+
 test('locator nth is optional and applied; no .first() hides ambiguity', async () => {
   assert.deepEqual(locatorSpec({ role: 'button', name: 'Save', nth: 1 }), { method: 'getByRole', args: ['button', { name: 'Save' }], nth: 1 });
   assert.throws(() => locatorSpec({ text: 'x', nth: -1 }), /nth/);
@@ -127,6 +140,7 @@ test('missingEnv names the variables that are not set, never their values', () =
   const flows = [{ steps: [{ fill: { label: 'x' }, valueEnv: 'T' }, { fill: { label: 'y' }, valueEnv: 'P' }] }];
   assert.deepEqual(missingEnv(flows, { T: 'secret' }), ['P']);
   assert.deepEqual(missingEnv(flows, { P: '2', T: '3' }), []);
+  assert.deepEqual(missingEnv(flows, { P: '', T: '3' }), ['P']); // an empty secret counts as unset
 });
 
 test('check plan: reflow at 320 or the narrowest up to 400; zoom at the widest from 1280', () => {

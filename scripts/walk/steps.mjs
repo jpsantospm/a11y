@@ -61,7 +61,7 @@ export async function runStep(page, step, { baseUrl = '', env = process.env, sta
     let value = step.value;
     if (step.valueEnv !== undefined) {
       value = env[step.valueEnv];
-      if (value === undefined) throw new Error(`Environment variable ${step.valueEnv} is not set (needed by a fill step)`);
+      if (value === undefined || value === '') throw new Error(`Environment variable ${step.valueEnv} is not set (needed by a fill step)`);
     }
     await resolveLocator(page, arg).fill(String(value ?? ''));
   }

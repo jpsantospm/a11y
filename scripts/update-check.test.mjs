@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 import { mkdtempSync, mkdirSync, writeFileSync, readFileSync, existsSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
+import { execFileSync } from 'node:child_process';
 import { updateCheck, localVersion, repoFromSource, DEFAULT_SOURCE } from './update-check.mjs';
 
 const A = 'a'.repeat(40), B = 'b'.repeat(40);
@@ -93,4 +94,30 @@ test('a lock entry with a ref (installed from a branch or tag) is compared with 
   const out = await updateCheck(base({ projectDir, lsRemote: async (url, ref) => { asked.push(ref); return A; } }));
   assert.deepEqual(asked, ['real-run']);
   assert.match(out, /up to date/i);
+});
+
+test('git HEAD is used only when the kit folder is its own repo root; a copy inside another repo is "installed by copy"', () => {
+  const git = (cwd, ...a) => execFileSync('git', a, { cwd, encoding: 'utf8' }).trim();
+  const outer = dir();
+  git(outer, 'init', '-q');
+  git(outer, '-c', 'user.name=t', '-c', 'user.email=t@t', 'commit', '-q', '--allow-empty', '-m', 'x');
+  const inner = join(outer, 'vendor', 'a11y');
+  mkdirSync(inner, { recursive: true });
+  assert.equal(localVersion({ projectDir: dir(), skillDir: inner }).local, null);
+  assert.match(localVersion({ projectDir: dir(), skillDir: outer }).local, /^[0-9a-f]{40}$/);
+});
+
+test('a failed check is cached for the day: the failure line shows once, --force tries again', async () => {
+  const projectDir = dir();
+  mkdirSync(join(projectDir, '.a11y'));
+  const fail = async () => { throw new Error('boom'); };
+  const o = (over) => base({ projectDir, gitHead: () => A, ...over });
+  assert.match(await updateCheck(o({ lsRemote: fail })), /Couldn't check/);
+  const cached = JSON.parse(readFileSync(join(projectDir, '.a11y', 'update-check.json'), 'utf8'));
+  assert.deepEqual(cached, { checkedAt: 1_000_000, local: A, remote: null, failed: true });
+  let called = false;
+  assert.equal(await updateCheck(o({ now: 1_000_000 + 1000, lsRemote: async () => { called = true; return B; } })), null);
+  assert.equal(called, false);
+  assert.match(await updateCheck(o({ now: 1_000_000 + 1000, force: true })), /newer kit/);
+  assert.match(await updateCheck(o({ now: 1_000_000 + 25 * 3600 * 1000, lsRemote: fail })), /Couldn't check/);
 });

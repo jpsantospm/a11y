@@ -1,7 +1,7 @@
 import test, { before, after } from 'node:test';
 import assert from 'node:assert/strict';
 import { chromium } from '@playwright/test';
-import { checkAxe, checkLabels, checkKeyboard, checkReflow, checkDialog, checkContrastNonText, checkStructure, runChecks, GATE_CHECKS } from './checks.mjs';
+import { checkAxe, checkLabels, checkKeyboard, checkReflow, checkDialog, checkContrastNonText, checkSpacing, checkStructure, runChecks, GATE_CHECKS } from './checks.mjs';
 import { RENDERED_CONFIG } from './rendered-html.mjs';
 import { a11yScan } from './e2e.mjs';
 
@@ -48,6 +48,7 @@ test('keyboard: missing focus indicator found, tidy page clean', async (t) => {
   if (skip) return t.skip(skip);
   const bad = await withPage('<body><style>button:focus{outline:none}</style><button>One</button></body>', (p) => checkKeyboard(p, ctx));
   assert.ok(has(bad, 'no-focus-indicator'));
+  assert.equal(has(bad, 'no-focus-indicator').severity, 'needs-human'); // a heuristic: a person confirms
   const good = await withPage('<body><button>One</button><a href="#x">Two</a></body>', (p) => checkKeyboard(p, ctx));
   assert.deepEqual(good, []);
 });
@@ -75,6 +76,14 @@ test('reflow at 320 and non-text contrast', async (t) => {
   assert.equal(wide[0]?.rule, 'horizontal-scroll-320');
   const c = await withPage('<body><input aria-label="a" style="border:1px solid #ddd;background:#fff"><input aria-label="b" style="border:1px solid #444"></body>', (p) => checkContrastNonText(p, ctx));
   assert.equal(c.filter((f) => f.rule === 'non-text-contrast').length, 1);
+  assert.equal(c.find((f) => f.rule === 'non-text-contrast').severity, 'needs-human');
+});
+
+test('text spacing: clipped text is rated needs-human (heuristic)', async (t) => {
+  if (skip) return t.skip(skip);
+  const f = await withPage('<body><div style="height:36px;overflow:hidden;width:200px;font:14px/1.2 sans-serif">Two lines of text here, no more</div></body>', (p) => checkSpacing(p, ctx));
+  assert.equal(f[0]?.rule, 'text-spacing-clipped');
+  assert.equal(f[0].severity, 'needs-human');
 });
 
 const dialogPage = (closeOnEsc, focusIn) => `<body><button id="o">Open</button><div id="d" role="dialog" aria-label="D" hidden><button id="x">Close</button></div><script>

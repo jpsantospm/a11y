@@ -281,7 +281,7 @@ export async function checkKeyboard(page, ctx, { maxTabs = 70, stops } = {}) {
   const out = [];
   const f = (rule, wcag, severity, target, message, source = SOURCE.KEYBOARD) => out.push(makeFinding(ctx, { source, rule, wcag, severity, target, message }));
   for (const s of stops) {
-    if (s.el && s.indicator === false) f('no-focus-indicator', ['2.4.7'], severityFor(['2.4.7'], ctx.target), where(s), 'Focus moves here but nothing visible changes');
+    if (s.el && s.indicator === false) f('no-focus-indicator', ['2.4.7'], SEVERITY.NEEDS_HUMAN, where(s), 'Focus moves here but nothing visible changes (a heuristic: confirm by hand)');
     if (s.offscreen) f('focus-offscreen', ['2.4.7', '2.4.11'], SEVERITY.NEEDS_HUMAN, where(s), 'Focus lands outside the viewport or hidden: confirm it scrolls into view and is not covered');
   }
   // keyboard trap: Tab cycles among some stops while others stay unreachable (a full wrap is normal), and not inside a dialog (the dialog check covers those)
@@ -345,7 +345,7 @@ export async function checkContrastNonText(page, ctx) {
   for (const r of rows) {
     const target = `${r.el}${r.name ? ` "${r.name}"` : ''}`;
     if (r.ratio === null) out.push(makeFinding(ctx, { source: SOURCE.CONTRAST, rule: 'non-text-contrast-unknown', wcag: ['1.4.11'], severity: SEVERITY.NEEDS_HUMAN, target, message: 'No border or ring found to measure (fill-only control or unknown): check the control against its background by hand' }));
-    else if (r.fail) out.push(makeFinding(ctx, { source: SOURCE.CONTRAST, rule: 'non-text-contrast', wcag: ['1.4.11'], severity: severityFor(['1.4.11'], ctx.target), target, message: `Control edge contrast ${r.ratio}:1 against its background (needs 3:1), from rendered colours` }));
+    else if (r.fail) out.push(makeFinding(ctx, { source: SOURCE.CONTRAST, rule: 'non-text-contrast', wcag: ['1.4.11'], severity: SEVERITY.NEEDS_HUMAN, target, message: `Control edge contrast ${r.ratio}:1 against its background (needs 3:1), from rendered colours: a heuristic, confirm by hand` }));
   }
   return out;
 }
@@ -367,7 +367,7 @@ export async function checkZoom(page, ctx) {
 
 export async function checkSpacing(page, ctx) {
   const r = await textSpacing(page);
-  return r.newlyClipped.map((c) => makeFinding(ctx, { source: SOURCE.SPACING, rule: 'text-spacing-clipped', wcag: ['1.4.12'], severity: severityFor(['1.4.12'], ctx.target), target: c, message: 'Text is clipped once WCAG 1.4.12 text spacing is applied' }));
+  return r.newlyClipped.map((c) => makeFinding(ctx, { source: SOURCE.SPACING, rule: 'text-spacing-clipped', wcag: ['1.4.12'], severity: SEVERITY.NEEDS_HUMAN, target: c, message: 'Text looks clipped once WCAG 1.4.12 text spacing is applied (a heuristic: confirm by hand)' }));
 }
 
 const DIALOG_SEL = '[role=dialog],[role=alertdialog],dialog[open],[aria-modal=true]';

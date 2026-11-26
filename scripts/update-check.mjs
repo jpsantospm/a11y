@@ -1,7 +1,7 @@
 #!/usr/bin/env node
 // Says whether a newer kit exists. Run at the start of any `a11y` call; never updates anything, always exits 0.
 // Not for the gate or CI scripts. Usage: node update-check.mjs [--force] [--project <dir>]
-import { readFileSync, writeFileSync, existsSync } from 'node:fs';
+import { readFileSync, writeFileSync, existsSync, realpathSync } from 'node:fs';
 import { execFile, execFileSync } from 'node:child_process';
 import { promisify } from 'node:util';
 import { tmpdir } from 'node:os';
@@ -31,8 +31,14 @@ function lockEntry(projectDir) {
   return skills[SKILL] ?? Object.values(skills).find((e) => e?.skillName === SKILL) ?? null;
 }
 
+const git = (dir, ...args) => execFileSync('git', ['-C', dir, ...args], { encoding: 'utf8', stdio: ['ignore', 'pipe', 'ignore'], timeout: 3000 }).trim();
+
+/** The kit folder's own git HEAD. A copy inside someone else's repo (its toplevel is not the kit folder) has no version of its own. */
 const gitHeadOf = (dir) => {
-  try { return execFileSync('git', ['-C', dir, 'rev-parse', 'HEAD'], { encoding: 'utf8', stdio: ['ignore', 'pipe', 'ignore'], timeout: 3000 }).trim() || null; } catch { return null; }
+  try {
+    if (realpathSync(git(dir, 'rev-parse', '--show-toplevel')) !== realpathSync(dir)) return null;
+    return git(dir, 'rev-parse', 'HEAD') || null;
+  } catch { return null; }
 };
 
 /** { local, source, ref? }: the lock's commit, else the kit folder's own git HEAD, else null. */
@@ -69,9 +75,12 @@ export async function updateCheck({ projectDir = process.cwd(), skillDir = resol
     const file = cachePath(projectDir, tmp);
     const cached = readJson(file);
     if (!force && cached && cached.local === local && now - cached.checkedAt < DAY && cached.remote) return message(local, cached.remote, slug);
-    const remote = await lsRemote(url, ref);
-    if (!/^[0-9a-f]{40}$/i.test(remote ?? '')) return FAILED;
-    try { writeFileSync(file, JSON.stringify({ checkedAt: now, local, remote }) + '\n'); } catch { /* cache is optional */ }
+    if (!force && cached?.failed && cached.local === local && now - cached.checkedAt < DAY) return null; // already said so today
+    const save = (entry) => { try { writeFileSync(file, JSON.stringify(entry) + '\n'); } catch { /* cache is optional */ } };
+    let remote;
+    try { remote = await lsRemote(url, ref); } catch { remote = null; }
+    if (!/^[0-9a-f]{40}$/i.test(remote ?? '')) { save({ checkedAt: now, local, remote: null, failed: true }); return FAILED; }
+    save({ checkedAt: now, local, remote });
     return message(local, remote, slug);
   } catch {
     return FAILED;
