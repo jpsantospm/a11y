@@ -2,6 +2,22 @@
 
 For one UI card or pull request. Short output. Done when every item has a result, says what ran, and ends in one verdict.
 
+## No `a11y.config.json`
+
+A spot check: no flows, gate or baseline. Say so in one line, then:
+
+1. **Scope.** The changed files, as in step 1 below (the files given, else `git diff --name-only HEAD`).
+2. **Detect.** `node <skill>/scripts/static/detect-stack.mjs` (`stack`, `lint.mainConfig`, `htmlDir`, `hints`).
+3. **Lint.** If `hints[<id>].state` is `present` for the stack, run the project's own lint on the changed files and report only those. Otherwise name the recommended plugin (`references/stacks.md`) and install nothing.
+4. **Review the changed code** against `references/keyboard.md`, `focus.md`, `forms.md`, `target-size.md` and `motion-and-zoom.md`: at most 10 lines, each with its WCAG criterion (`references/findings.md`).
+5. **A running page.** Ask once, optional: "Is it running at a URL?" If so, `node <skill>/scripts/walk/run.mjs --url <url>`. It writes to a temp folder, not the project. It needs the kit's packages and browser (`npm ci --prefix <skill>`, `npx --prefix <skill> playwright install chromium`): if they are missing, say so and ask before installing; without them, skip this step and say it was not run.
+6. **Verdict** as step 7 below, labelled "spot check".
+7. **Show what was detected**, a few lines: stack, lint tool, main lint config, preset state, html dir.
+8. **Recommend `setup`** in one line: it adds flows, a CI gate, a baseline and the statement.
+9. **Offer to save the detection** so `setup` doesn't redo it. List the file (`.a11y/detected.json`, git-ignored) and the `.gitignore` line (`.a11y/`, if missing), and wait for OK. Nothing else is written.
+
+## With a config
+
 1. **Scope.** Ask only if unclear: "Which card or branch?" List changed files (`git diff --name-only <base>...HEAD`). With no branch (a list of changed files, or uncommitted work), use the files given, or `git diff --name-only HEAD`, and say that no base was available. Read `ACCESSIBILITY.md`.
 2. **New UI, before build: design review.** If no code exists yet, review the design against `references/` (`keyboard.md`, `focus.md`, `forms.md`, `target-size.md`, `motion-and-zoom.md`): states, focus order, labels, 320px behaviour, what is announced. At most 10 lines; stop there.
 3. **Lint on the changed files.** Run the stack's lint (`stack.lint.command`, a11y rules) and report findings in changed files only.

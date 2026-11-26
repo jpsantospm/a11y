@@ -2,9 +2,10 @@
 // Walk config flows in a real browser. Usage: see README.md in this folder.
 import { readFileSync, mkdirSync, writeFileSync } from 'node:fs';
 import { join, resolve } from 'node:path';
+import { tmpdir } from 'node:os';
 import { parseArgs } from 'node:util';
 import { pathToFileURL } from 'node:url';
-import { runChecks, planChecks } from './checks.mjs';
+import { runChecks, planChecks, GATE_CHECKS } from './checks.mjs';
 import { SEVERITIES, DEFAULT_TARGET } from '../findings.mjs';
 import { runStep, describeStep } from './steps.mjs';
 
@@ -168,15 +169,37 @@ export function loadConfig(path) {
   return JSON.parse(readFileSync(path, 'utf8'));
 }
 
-export async function main(argv = process.argv.slice(2)) {
-  const { values } = parseArgs({ args: argv, options: { config: { type: 'string', default: 'a11y.config.json' }, flow: { type: 'string' }, widths: { type: 'string' }, evidence: { type: 'string', default: 'browser' } } });
+/** A one-page config for a spot check: one flow, one scan on the URL, the walk's default widths. */
+export function spotConfig(url) {
+  return { flows: [{ id: 'spot-check', steps: [{ goto: url }, { scan: 'page' }] }] };
+}
+
+/**
+ * What to walk and where to write it. With `url` (spot check): the in-memory config, the gate's checks, raw output in
+ * a temp folder (or `out`); `--url` wins over `--config`, with a note.
+ */
+export function resolveRun(values) {
+  if (values.url) {
+    if (!/^https?:\/\/\S+$/.test(values.url)) throw new Error(`--url must be an http(s) address, got "${values.url}"`);
+    const config = spotConfig(values.url);
+    return {
+      config, flows: config.flows, only: GATE_CHECKS, raw: resolve(values.out ?? join(tmpdir(), 'a11y-spot-check')),
+      widths: values.widths ? values.widths.split(',').map(Number) : undefined,
+      note: values.configGiven ? '--url given: ignoring --config, running a spot check on that page.' : undefined,
+    };
+  }
   const config = loadConfig(values.config);
   const ids = values.flow ? values.flow.split(',') : config.flows.map((f) => f.id);
   const flows = ids.map((id) => config.flows.find((f) => f.id === id) ?? (() => { throw new Error(`Flow "${id}" is not in ${values.config}`); })());
-  const widths = values.widths ? values.widths.split(',').map(Number) : undefined;
-  const raw = resolve(config.docs?.rawOutput ?? '.a11y/');
+  return { config, flows, only: undefined, raw: resolve(values.out ?? config.docs?.rawOutput ?? '.a11y/'), widths: values.widths ? values.widths.split(',').map(Number) : undefined };
+}
+
+export async function main(argv = process.argv.slice(2)) {
+  const { values } = parseArgs({ args: argv, options: { config: { type: 'string' }, url: { type: 'string' }, out: { type: 'string' }, flow: { type: 'string' }, widths: { type: 'string' }, evidence: { type: 'string', default: 'browser' } } });
+  const { config, flows, only, raw, widths, note } = resolveRun({ ...values, config: values.config ?? 'a11y.config.json', configGiven: values.config !== undefined });
+  if (note) console.log(note);
   const date = new Date().toISOString().slice(0, 10);
-  const results = await walkFlows(config, flows, { widths, evidence: values.evidence, log: console.log });
+  const results = await walkFlows(config, flows, { widths, evidence: values.evidence, log: console.log, only });
   for (const r of results) {
     const dir = join(raw, date, r.flow);
     mkdirSync(dir, { recursive: true });

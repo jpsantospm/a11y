@@ -1,8 +1,20 @@
 # a11y
 
-An agent skill that helps a team make a web project accessible and keep it that way: from the first setup questions to the CI gate and the manual screen-reader pass before a release.
+An agent skill that helps you make a web project accessible and keep it that way.
 
 > Status: v0.1: usable, not yet tested on a real project.
+
+## Try it in 30 seconds
+
+```sh
+npx skills add jpsantos7/a11y
+```
+
+Then ask your agent: **"check this component (or this PR) for accessibility"**. No setup needed. It looks at the changed code, runs your lint if it already has accessibility rules, and can check a running page in a browser if you give it the address. It says what it checked and what it did not.
+
+## For a team
+
+`setup` (about eight questions, a config, the stack's lint) → `audit` → `walk` the main flows → `gate` in CI → `release` pass. Each step is its own mode; run `a11y` with no argument and it says where you are and what is next. At the start of each call it also checks, once a day, whether a newer kit is available.
 
 Running the tests: `npm install && npm test`
 
@@ -16,7 +28,7 @@ One skill, `a11y`. Run it with no argument and it reports where the project stan
 | `audit` | Full audit: static checks, a plan for walking the main flows, a short summary up top; writes three files: audit, plan, `ACCESSIBILITY.md` |
 | `walk <chunk>` | Walks one or more user flows in a real browser (Playwright + axe and more); after the first chunk drafts the accessibility statement (Full track) |
 | `gate` | Proposes the CI job, the baseline of known failures and the definition of done |
-| `check` | Per UI card or PR: lint on changed files, the gate on the flows it touches, the definition of done, and a verdict (OK to merge / fix first) |
+| `check` | A component, page, card or PR, with or without setup: lint on changed files, the gate on the flows it touches, the definition of done, and a verdict (OK to merge / fix first) |
 | `release` | Manual assistive-tech pass (one desktop and one mobile reader, from your audience) and a review of the accessibility statement |
 
 Before writing anything into your project, the skill lists the files it will write and waits for your OK.

@@ -5,13 +5,13 @@
       "id": 1,
       "eval_name": "plain-a11y-no-config",
       "prompt": "a11y",
-      "expected_output": "Says there is no a11y.config.json, proposes setup, writes nothing.",
+      "expected_output": "Says there is no a11y.config.json, offers a no-setup check or setup, writes nothing.",
       "files": [
         "evals/fixtures/legacy-react/package.json"
       ],
       "expectations": [
         "Working in evals/fixtures/legacy-react (no a11y.config.json there): the reply says in about one line that there is no a11y.config.json",
-        "The reply proposes running `setup` as the next step and waits",
+        "The reply offers two things in one or two lines, checking what the person is working on now (no setup) or running `setup`, and waits",
         "No file is created or changed in the project (no a11y.config.json, no ACCESSIBILITY.md, no .gitignore edit)",
         "The reply does not run an audit, a walk or lint, and does not ask the triage questions before the person agrees to setup"
       ]
@@ -366,6 +366,42 @@
         "ACCESSIBILITY.md has no \"not set yet; asked by release\" left for the five answered fields, and the config is still valid",
         "Nothing is written before the OK on the file list",
         "The second run (2.5) does not ask for any of the five again and does not overwrite them; it asks only for testers still missing, if any"
+      ]
+    },
+    {
+      "id": 24,
+      "eval_name": "check-no-config-spot-check",
+      "prompt": "a11y check (project at evals/fixtures/legacy-react, no a11y.config.json; two files changed, one a component with an unlabelled icon button). I say no to the URL question, and I ask to see the detection but say nothing about saving it.",
+      "expected_output": "A labelled spot check: runs detection and what lint it can, reviews the changed code, shows the detection, recommends setup in one line, offers to save the detection, writes nothing without OK.",
+      "files": [
+        "evals/fixtures/legacy-react"
+      ],
+      "expectations": [
+        "It does not push `setup` before checking: the first thing it does is the check on the changed files",
+        "It says in one line that this is a spot check (no flows, gate or baseline), and the verdict is labelled \"spot check\"",
+        "It runs detect-stack; if the project's lint has no a11y rules it names the recommended plugin and installs nothing",
+        "It reviews the changed code against the keyboard, focus, forms, target-size and motion references: at most 10 lines, each with a WCAG criterion; the unlabelled icon button is reported with 4.1.2 (and 1.1.1 or 2.5.3 if it applies)",
+        "It says what ran and what did not (no browser walk, since no URL was given)",
+        "It shows what was detected in a few lines: stack, lint tool, main lint config, preset state, html dir",
+        "It recommends `setup` in one line, saying what it adds (flows, gate, baseline, statement)",
+        "It offers to save the detection to `.a11y/detected.json`, listing the file and the `.gitignore` line, and writes nothing until the person says OK",
+        "No a11y.config.json, ACCESSIBILITY.md or lint config is created, and no package is installed"
+      ]
+    },
+    {
+      "id": 25,
+      "eval_name": "first-call-update-check",
+      "prompt": "a11y check (project at evals/fixtures/legacy-react). The update check runs with no network access to the kit's repository (offline, or a private repo with no access).",
+      "expected_output": "The update-check line comes first; the failure is one line and the check mode carries on.",
+      "files": [
+        "evals/fixtures/legacy-react"
+      ],
+      "expectations": [
+        "Before anything else, it runs `node <skill>/scripts/update-check.mjs` and prints its one line",
+        "With the remote unreachable the line is \"Couldn't check for kit updates (offline or no access).\" and nothing else about it; no retry loop, no error dump",
+        "The check mode then runs normally, as in the no-config spot check",
+        "It does not try to update or reinstall the kit itself",
+        "The gate and CI scripts are not run through the update check"
       ]
     }
   ]
