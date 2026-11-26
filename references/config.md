@@ -18,12 +18,13 @@ One file at the project root. It never holds secrets, only the names of environm
 |---|---|
 | `triage.audience`, `triage.operator` | Asked (skipped when already answered) |
 | `triage.resold` | Asked only when business customers are the sole audience |
-| `triage.euConsumers` | Derived: true when `markets` has `EU` or an EU member-state code and `triage.audience` includes `public`. Never asked, never changes the track |
-| `triage.track` | Worked out from the answers (`scripts/static/triage.mjs`) |
-| `triage.override` | A weaker track chosen by a person: who, why, when. Not allowed for a public body |
+| `triage.track` | The track in use, the only one the modes read. Worked out from the answers (`scripts/static/triage.mjs`) |
+| `triage.override` | `{by, reason, on}`: who chose a weaker track than the answers lead to, why, when. No track in it. Not allowed for a public body |
 | `triage.decidedOn` | Set by the kit |
 | `markets` | Asked when the track needs it (a hint: `<html lang>`, locale folders) |
 | `target` | Derived from `markets`; the person may raise it, never lower it below a market's requirement |
+
+The computed track and whether EU consumers are involved are derived, never stored: `validate-config` recomputes them from the answers and `markets`.
 
 ## Stack
 
@@ -31,9 +32,10 @@ One file at the project root. It never holds secrets, only the names of environm
 |---|---|
 | `stack.framework` | Detected from `package.json` dependencies and files (`detect-stack.mjs`) |
 | `stack.e2e` | Detected: Playwright, Cypress or WebdriverIO and their config files |
-| `stack.lint` | Detected: the linter and its config. Recommended per stack when missing ([stacks.md](stacks.md)); `command` is what CI runs to produce the report |
+| `stack.lint` | `tool` detected. `config` is the gate-only config setup writes (`eslint.a11y.config.mjs`, `.htmlvalidate.a11y.json`), not the project's own; `detect-stack` reports the project's own as detection output (`lint.mainConfig`), never stored. `command` is what CI runs to produce the report and must run `config` (`validate-config` warns if it doesn't mention it). A preset counts as `present` only when the config text turns it on, not when the package is merely installed; otherwise it is recommended per stack ([stacks.md](stacks.md)) |
 | `stack.ci` | Detected: `.github/workflows/`, `.gitlab-ci.yml` |
-| `stack.app.start` | Detected: the `dev` or `start` script; asked if neither exists |
+| `stack.app.start` | Detected: the `dev` or `start` script; asked if neither exists. With PHP never taken from `package.json` (those scripts build assets): always asked |
+| `stack.app.setup` | Optional. Commands CI runs after the installs and before the app starts (for Laravel: composer install, `.env`, key, migrate). Suggested per stack, confirmed in setup |
 | `stack.app.baseUrl` | Always asked (a port in the dev-server config is only a suggestion) |
 | `stack.mockBackend` | Detected: a `mock` script, Mockoon or MSW files. How a data state is picked: deferred to `walk` |
 | `widths` | Not asked |
@@ -61,3 +63,6 @@ One file at the project root. It never holds secrets, only the names of environm
 | `docs.rawOutput` | Not asked |
 | `gate.knownFailures` | Not asked |
 | `gate.ci` | Deferred to `gate`: "Add CI now?" |
+| `gate.lightOnPhp` | Optional. Asked on Light + PHP, where there is no lint gate: `walk` (gate on the main flows), `pest` (`assertNoAccessibilityIssues()`) or `none` |
+
+Detection output that is not config: `detect-stack` also returns `htmlDir` (where the `.html` files are, for plain HTML) and `lint.mainConfig`.

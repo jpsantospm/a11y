@@ -52,6 +52,31 @@ test('internal tool of a public body never gets light', () => {
   assert.equal(r.track, 'full');
   assert.ok(r.reasons.some((x) => /2016\/2102|intranet/i.test(x)));
 });
+test('business only: contracts and tenders "may require" EN 301 549, never "often"', () => {
+  const r = t({ audience: ['business'] }).reasons.join(' ');
+  assert.match(r, /contracts and tenders may require EN 301 549/);
+  assert.doesNotMatch(r, /often/);
+});
+test('public body, EU market: cites Directive (EU) 2016/2102 with the 23 September 2019 line', () => {
+  const r = t({ operator: 'public-body', markets: ['PT'] });
+  assert.equal(r.track, 'full');
+  const text = r.reasons.join(' ');
+  assert.match(text, /Directive \(EU\) 2016\/2102/);
+  assert.match(text, /intranets and extranets published or substantially revised after 23 September 2019/);
+});
+test('public body, EU market even for a staff-only audience', () => {
+  assert.match(t({ operator: 'public-body', audience: ['staff'], markets: ['EU'] }).reasons.join(' '), /2016\/2102/);
+});
+test('public body, no EU market: no directive cited, track stays full', () => {
+  const r = t({ operator: 'public-body', markets: ['US'] });
+  assert.equal(r.track, 'full');
+  const text = r.reasons.join(' ');
+  assert.doesNotMatch(text, /2016\/2102/);
+  assert.match(text, /public-sector accessibility law in your market applies; check it/);
+});
+test('public body, no markets given: treated as no EU market', () => {
+  assert.doesNotMatch(decideTrack({ audience: ['public'], operator: 'public-body' }).reasons.join(' '), /2016\/2102/);
+});
 test('every result has at least one reason', () => {
   for (const audience of [['public'], ['business'], ['staff']]) {
     assert.ok(t({ audience }).reasons.length > 0);

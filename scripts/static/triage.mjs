@@ -1,5 +1,5 @@
 // Triage: pick the a11y track from three answers. Pure, no I/O.
-// Rules live in docs/decisions.md § Triage and references/triage.md.
+// Rules: references/triage.md.
 
 import { pathToFileURL } from 'node:url';
 
@@ -11,6 +11,8 @@ export const EU_MEMBERS = ['AT', 'BE', 'BG', 'HR', 'CY', 'CZ', 'DK', 'EE', 'FI',
 export function deriveEuConsumers(markets = [], audience = []) {
   return audience.includes('public') && markets.some((m) => m === 'EU' || EU_MEMBERS.includes(m));
 }
+
+const hasEuMarket = (markets) => markets.some((m) => m === 'EU' || EU_MEMBERS.includes(m));
 
 /**
  * @param {{audience: string[], operator: 'private'|'public-body', markets?: string[], resold?: boolean}} a
@@ -24,7 +26,9 @@ export function decideTrack({ audience, operator, markets = [], resold = false }
 
   const reasons = [];
   if (operator === 'public-body') {
-    reasons.push('Run by a public body: Directive 2016/2102 covers its sites and apps, intranets and extranets included. Public bodies never get Light.');
+    reasons.push(hasEuMarket(markets)
+      ? 'Run by a public body in the EU: Directive (EU) 2016/2102 applies, intranets and extranets published or substantially revised after 23 September 2019 included. Public bodies never get Light.'
+      : 'Run by a public body: public-sector accessibility law in your market applies; check it. Public bodies never get Light.');
     return { track: 'full', reasons };
   }
   if (audience.includes('public')) {
@@ -37,7 +41,7 @@ export function decideTrack({ audience, operator, markets = [], resold = false }
     return { track: 'full', reasons };
   }
   if (audience.includes('business')) {
-    reasons.push('Used by business customers: check contracts and tenders (EN 301 549 is often required in them).');
+    reasons.push('Used by business customers: contracts and tenders may require EN 301 549.');
     return { track: 'middle', reasons };
   }
   reasons.push("A private company's internal tool for its own staff.");
