@@ -5,7 +5,7 @@ import { join, resolve } from 'node:path';
 import { tmpdir } from 'node:os';
 import { parseArgs } from 'node:util';
 import { pathToFileURL } from 'node:url';
-import { runChecks, planChecks, GATE_CHECKS } from './checks.mjs';
+import { runChecks, planChecks, GATE_CHECKS, CHECK_NAMES } from './checks.mjs';
 import { SEVERITIES, DEFAULT_TARGET } from '../findings.mjs';
 import { runStep, describeStep } from './steps.mjs';
 
@@ -33,13 +33,18 @@ export async function walkFlow(page, flow, { baseUrl = '', width, target, eviden
   if (width) await page.setViewportSize(viewportFor(width));
   const w = page.viewportSize().width;
   const state = {};
-  const findings = [], checkpoints = [], html = [], ran = new Set(), skipped = new Set();
+  const findings = [], checkpoints = [], html = [], scanned = [], ran = new Set(), skipped = new Set();
   try {
     for (const step of flow.steps) {
       if (!runsAt(step, w)) continue;
       log(`  ${describeStep(step).text}`);
       const hit = await runStep(page, step, { baseUrl, env, state });
+      if (step.goto !== undefined) state.requested = new URL(step.goto, baseUrl || undefined).href;
+      else if (step.click !== undefined) state.requested = undefined;
       if (!hit || !scan) continue;
+      const url = page.url();
+      scanned.push({ checkpoint: hit.scan, url, ...(state.requested && state.requested !== url ? { from: state.requested } : {}) });
+      state.requested = undefined;
       const ctx = { flow: flow.id, checkpoint: hit.scan, width: w, evidence, target };
       const r = await runChecks(page, ctx, { dialog: !!hit.dialog, opener: state.lastClick, plan, only });
       findings.push(...r.findings);
@@ -49,10 +54,10 @@ export async function walkFlow(page, flow, { baseUrl = '', width, target, eviden
       r.skipped.forEach((x) => skipped.add(x));
     }
   } catch (e) {
-    e.partial = { findings, checkpoints, ran: [...ran], skipped: [...skipped], html };
+    e.partial = { findings, checkpoints, scanned, ran: [...ran], skipped: [...skipped], html };
     throw e;
   }
-  return { findings, checkpoints, ran: [...ran], skipped: [...skipped], html };
+  return { findings, checkpoints, scanned, ran: [...ran], skipped: [...skipped], html };
 }
 
 /** One finding per id; the first seen wins (widths run narrowest first). */
@@ -66,7 +71,7 @@ export function countBySeverity(findings) {
   return Object.fromEntries(SEVERITIES.map((s) => [s, findings.filter((f) => f.severity === s).length]));
 }
 
-export function summarize(findings, { flow, date, widths, checkpoints = [], skipped = [], evidence = 'browser', errors = [] }) {
+export function summarize(findings, { flow, date, widths, checkpoints = [], skipped = [], evidence = 'browser', errors = [], ran = [], scanned = [] }) {
   const counts = countBySeverity(findings);
   const order = (f) => SEVERITIES.indexOf(f.severity);
   const top = [...findings].sort((a, b) => order(a) - order(b)).slice(0, 10);
@@ -74,6 +79,10 @@ export function summarize(findings, { flow, date, widths, checkpoints = [], skip
     `# Walk: ${flow} (${date})`,
     '',
     `Widths: ${widths.join(', ')} px. Checkpoints: ${checkpoints.join('; ') || 'none'}. Evidence: ${evidence}${evidence === 'mock-data' ? ' (recheck on real data)' : ''}.`,
+    '',
+    `Checks run: ${ran.join(', ') || 'none'}`,
+    `Not run: ${CHECK_NAMES.filter((n) => !ran.includes(n)).join(', ') || 'none'}`,
+    ...scanned.map((p) => `Scanned: ${p.url}${p.from ? ` (redirected from ${p.from})` : ''}`),
     '',
     ...(errors.length ? ['## Errors', '', 'The flow did not finish. What was found before the error is kept below.', '', ...errors.map((e) => `- ${e}`), ''] : []),
     '## Counts',
@@ -95,13 +104,13 @@ export function summarize(findings, { flow, date, widths, checkpoints = [], skip
   return lines.join('\n');
 }
 
-/** Names of the environment variables the flows' fill steps need (`valueEnv`) that are not set. Names only, never values. */
+/** Names of the environment variables the flows' fill steps need (`valueEnv`) that are not set. Names only, never values. An empty value counts as unset. */
 export function missingEnv(flows, env = process.env) {
   const names = new Set();
   for (const f of flows) {
     for (const s of f.steps) if (s.valueEnv) names.add(s.valueEnv);
   }
-  return [...names].filter((n) => env[n] === undefined).sort();
+  return [...names].filter((n) => !env[n]).sort();
 }
 
 /**
@@ -141,8 +150,9 @@ export async function walkFlows(config, flows, { widths, baseUrl, evidence = 'br
       log(`Flow ${flow.id}`);
       const flowWidths = (flow.widths ?? defaults).slice().sort((a, b) => a - b);
       const plan = planChecks(flowWidths);
-      const all = [], html = [], errors = [], checkpoints = new Set();
+      const all = [], html = [], errors = [], checkpoints = new Set(), ran = new Set(), scanned = new Map();
       let skippedEverywhere = null;
+      const noteRun = (r) => { r.ran.forEach((x) => ran.add(x)); r.scanned.forEach((p) => scanned.set(`${p.checkpoint}|${p.url}|${p.from ?? ''}`, p)); };
       for (const width of flowWidths) {
         log(` ${width}px`);
         let context;
@@ -151,15 +161,15 @@ export async function walkFlows(config, flows, { widths, baseUrl, evidence = 'br
           context = await browser.newContext({ viewport: viewportFor(width), ...(storageState ? { storageState } : {}) });
           const page = await context.newPage();
           const r = await walkFlow(page, flow, { baseUrl, width, target, evidence, env, plan, only, log });
-          all.push(...r.findings); html.push(...r.html); r.checkpoints.forEach((c) => checkpoints.add(c));
+          all.push(...r.findings); html.push(...r.html); r.checkpoints.forEach((c) => checkpoints.add(c)); noteRun(r);
           skippedEverywhere = skippedEverywhere ? skippedEverywhere.filter((x) => r.skipped.includes(x)) : r.skipped;
         } catch (e) {
           errors.push(`${width}px: ${String(e.message).split('\n')[0]}`);
-          if (e.partial) { all.push(...e.partial.findings); html.push(...e.partial.html); e.partial.checkpoints.forEach((c) => checkpoints.add(c)); }
+          if (e.partial) { all.push(...e.partial.findings); html.push(...e.partial.html); e.partial.checkpoints.forEach((c) => checkpoints.add(c)); noteRun(e.partial); }
           log(`  failed: ${String(e.message).split('\n')[0]}`);
         } finally { await context?.close(); }
       }
-      results.push({ flow: flow.id, findings: dedupe(all), checkpoints: [...checkpoints], skipped: skippedEverywhere ?? [], widths: flowWidths, html, errors });
+      results.push({ flow: flow.id, findings: dedupe(all), checkpoints: [...checkpoints], skipped: skippedEverywhere ?? [], widths: flowWidths, html, errors, ran: [...ran], scanned: [...scanned.values()] });
     }
     return results;
   } finally { await browser.close(); }
@@ -204,7 +214,7 @@ export async function main(argv = process.argv.slice(2)) {
     const dir = join(raw, date, r.flow);
     mkdirSync(dir, { recursive: true });
     writeFileSync(join(dir, 'findings.json'), JSON.stringify(r.findings, null, 2) + '\n');
-    writeFileSync(join(dir, 'summary.md'), summarize(r.findings, { flow: r.flow, date, widths: r.widths, checkpoints: r.checkpoints, skipped: r.skipped, evidence: values.evidence, errors: r.errors }));
+    writeFileSync(join(dir, 'summary.md'), summarize(r.findings, { flow: r.flow, date, widths: r.widths, checkpoints: r.checkpoints, skipped: r.skipped, evidence: values.evidence, errors: r.errors, ran: r.ran, scanned: r.scanned }));
     writeRenderedHtml(dir, r.html);
     console.log(` wrote ${dir} (${r.findings.length} findings${r.errors.length ? `, ${r.errors.length} error(s)` : ''})`);
   }
