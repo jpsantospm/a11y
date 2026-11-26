@@ -28,11 +28,11 @@ Clauses 12.2, 12.3 and 4.2.11 are EN 301 549 v4.1.1 clauses, and 3.2.6 is a WCAG
 | Help in the same place on every page | WCAG 3.2.6 |
 | Accessibility features cost no privacy | 4.2.11 |
 
-## Required vs good practice
+## Core vs optional
 
-The template marks each section **[required]** or **[good practice]**, so good practice can be cut without breaking the core. The kit marks as required only three things:
+The template marks each section **[core]** or **[optional]**, so optional sections can be cut without breaking the core. `[core]` is what the kit recommends you always keep; where a law asks for a section, the line next to it cites the article. The kit marks only three things as core:
 
-| Required (the kit's reading of Art. 13 and Annex V) | Good practice |
+| Core (the kit's reading of Art. 13 and Annex V) | Optional |
 |---|---|
 | Conformance status (partially conformant, against which standard, last reviewed) | Scope, per-criterion status, dated known-issues list |
 | Contact and feedback route | Features list, privacy sentence, "where this is documented" |

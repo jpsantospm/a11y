@@ -6,7 +6,7 @@
 
 ## Severity (the order every report uses)
 
-The rule lives in one place, `severityFor` in `scripts/findings.mjs`; walk, lint and gate all go through it. This table explains it.
+The rule lives in one place, `severityFor` in `scripts/findings.mjs`. The walk checks go through it. Lint and rendered-HTML findings take their severity from the lint config (error → `required`, warning → `recommended`); the kit's configs set rules that cite no WCAG criterion to warn (list in `stacks.md`). This table explains the levels.
 
 | Level | Meaning |
 |---|---|
@@ -15,7 +15,7 @@ The rule lives in one place, `severityFor` in `scripts/findings.mjs`; walk, lint
 | **optional** | Nice to have |
 | **needs-human** | A check that cannot decide alone (never claim a contrast ratio from a screenshot) |
 
-Axe impact (critical … minor) is input, not the verdict: judge by who is blocked from what. A check that cites no criterion (best practice) is never `required`. Only `required` fails the gate (`failure-baseline-gate.md`).
+Axe impact (critical … minor) is input, not the verdict: judge by who is blocked from what. A walk check that cites no criterion (best practice) is never `required`; a lint rule that cites none is a warning in the kit's configs, so the same holds. Only `required` fails the gate (`failure-baseline-gate.md`).
 
 ## Sources and evidence
 

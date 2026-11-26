@@ -2,7 +2,7 @@
 
 This is guidance, not legal advice; check with a lawyer for your case.
 
-**In short.** If you sell a service to consumers in the EU (a web shop, a subscription, banking, e-books, passenger transport and similar), the European Accessibility Act (EAA) has applied to you since **28 June 2025**. Your product must be accessible, you must publish how it meets the requirements, and you must tell the national authority if it doesn't. The Act itself names no technical standard version. The technical yardstick used in practice is EN 301 549, which for the web means WCAG 2.1 AA today (v3.2.1). Public bodies follow a separate directive and cover their intranets too. Staff tools are not under the EAA, but employers must still adapt work for a disabled employee.
+**In short.** If you sell a service to consumers in the EU (a web shop, a subscription, banking, e-books, passenger transport and similar), the European Accessibility Act (EAA) has applied to you since **28 June 2025**. Your product must be accessible, you must publish how it meets the requirements, and you must tell the national authority if it doesn't. The Act itself names no technical standard version. The technical yardstick used in practice is EN 301 549, which for the web means WCAG 2.1 AA today (v3.2.1). Public bodies follow a separate directive and cover their intranets too. Microenterprises (fewer than 10 staff and turnover or balance sheet of €2 million or less) are exempt for services (Art. 4(5), Art. 3(23)); the provider decides whether that applies. Staff tools are not under the EAA, but employers must still adapt work for a disabled employee.
 
 Which rules apply to you is decided by the **service provider** (the business that sells the service), not by the team that builds the app. Questions about exemptions are legal questions: pass them to the provider.
 
@@ -35,13 +35,13 @@ Anything beyond the directive (extra statement content, complaint channels, cons
 
 ## EN 301 549: the technical standard
 
-The reference used today is EN 301 549 v3.2.1 (WCAG 2.1 AA). v4.1.1 (WCAG 2.2 AA) is published but not yet cited in the Official Journal. Status, expected date and what changes in v4.1.1: [../en-301-549.md](../en-301-549.md); that file is the only place the status is kept.
+The reference used today is EN 301 549 v3.2.1 (WCAG 2.1 AA). v4.1.1 (WCAG 2.2 AA) is published but not yet cited in the Official Journal. Status and what changes in v4.1.1: [../en-301-549.md](../en-301-549.md); that file is the only place the status is kept.
 
 What the kit does meanwhile: it aims at **WCAG 2.2 AA (v4.1.1)**, and uses **WCAG 2.1 AA (EN 301 549 v3.2.1, the version used in practice today)** as its working floor. That is the kit's choice, not a legal finding: the Act names no version. Because 2.2 AA includes everything in 2.1 AA (apart from the removed 4.1.1), one checklist covers both.
 
 ## Public sector (Directive (EU) 2016/2102)
 
-Public bodies' websites and apps must meet EN 301 549 and publish an accessibility statement. **Intranets and extranets are covered** if published, or substantially revised, after **23 September 2019** (Art. 1(4)(g) excludes only those published before that date). Recital 34 lets Member States extend this to other workplace intranets. Public bodies are therefore never "internal tool, no rules". Checked on EUR-Lex 2026-11-25.
+Public bodies' websites and apps must meet the directive's accessibility requirements (Art. 4); content that meets EN 301 549 is presumed to conform (Art. 6). They must also publish an accessibility statement. **Intranets and extranets are covered** if published, or substantially revised, after **23 September 2019** (Art. 1(4)(g) excludes only those published before that date). Recital 34 lets Member States extend this to other workplace intranets. Public bodies are therefore never "internal tool, no rules". Checked on EUR-Lex 2026-11-25 (Art. 4, Art. 6).
 
 ## Staff tools (Directive 2000/78/EC Art. 5)
 

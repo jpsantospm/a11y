@@ -3,21 +3,21 @@ Filled by: `audit` drafts it (Full; Middle only if a contract or tender asks), i
 Config fields: project.name, project.languages.statement, target, markets, flows, docs.statement, people.accountOwner.
 Track: Full = write it. Middle = only if a contract or tender asks. Light = never.
 Language: the agent translates this template into project.languages.statement.
-Only three sections are [required]: conformance status, contact/feedback, enforcement procedure. The rest is [good practice], so the team can cut it. This is a template, not legal advice; check with a lawyer for your case. [required] marks the kit's reading of Directive (EU) 2019/882 Art. 13 and Annex V (the enforcement section is the kit's recommendation for private services), not a legal finding.
+Only three sections are [core]: conformance status, contact/feedback, enforcement procedure. The rest is [optional], so the team can cut it. [core] is what the kit recommends you always keep; where a law asks for a section, the line next to it cites the article. This is a template, not legal advice; check with a lawyer for your case. [core] marks the kit's reading of Directive (EU) 2019/882 Art. 13 and Annex V (the enforcement section is the kit's recommendation for private services), not a legal finding.
 No conformance claim before the fixes: start as partially conformant.
 -->
 # Accessibility statement for {{project.name}}
 
-## About this statement [good practice]
+## About this statement [optional]
 
 This statement covers {{product and address}}. It does not cover {{named exclusions, e.g. other apps, partner sites}}.
 We assessed only the flows we have walked so far: {{walked flow names in plain words}}. Other parts have not been assessed.
 
-## How accessible is it [required]
+## How accessible is it [core]
 
 {{project.name}} is **partially conformant** with WCAG {{target.wcag}} level {{target.level}} {{and EN 301 549 if EU}}, because of the gaps listed below. Last reviewed: {{YYYY-MM-DD}}.
 
-## Known gaps [good practice]
+## Known gaps [optional]
 
 Grouped by what you are trying to do. Each has what we plan to do.
 
@@ -27,28 +27,28 @@ Grouped by what you are trying to do. Each has what we plan to do.
 
 A gap listed here is a statement of fact, not a claim of exemption.
 
-## Accessibility features [good practice]
+## Accessibility features [optional]
 
 Only what works today, one line each on how to use it: {{keyboard and screen reader use; zoom to 200% and layout at 320px width; respect for reduced motion, high contrast and text size; language switcher; features for real-time communication, if the product has it}}.
 
-## Privacy [good practice]
+## Privacy [optional]
 
 Using accessibility features does not change what we collect. {{Legal wording confirmed by: {{person}}.}}
 
-## Help and feedback [required]
+## Help and feedback [core]
 
 Tell us about a barrier or ask for help: {{mailto link with "Accessibility" as the subject, or form}}. {{Reply time, or leave out if none is promised.}} The same help entry is in {{consistent place, e.g. footer, account page}} on every page.
 
-## If you are not satisfied [required]
+## If you are not satisfied [core]
 
 Write to us first at {{contact}}. If the reply does not solve it, you can complain to {{enforcement body and link for the country: {{country}}}}.
 <!-- Enforcement procedure per country: placeholder. Fill from references/law/<country>.md; if there is no file for the country, say so and ask. -->
 
-## How we keep it compliant [good practice]
+## How we keep it compliant [optional]
 
 {{What runs on every change (automated check, known-failures list), the manual screen-reader pass before each release, and the date of the last review.}} {{Where the law asks us to tell the authority about non-conformity: who does it.}}
 
-## Where this is documented [good practice]
+## Where this is documented [optional]
 
 {{Link from the terms and conditions, if the law allows an equivalent document and the terms link here.}}
 

@@ -2,7 +2,7 @@
 
 This is guidance, not legal advice; check with a lawyer for your case.
 
-**In short.** Portugal transposed the EAA in Decreto-Lei 82/2022 (Rectification 5/2023 exists; not re-read). For e-commerce and electronic communications services the supervisor is **ANACOM** (art. 28.º n.º 1 a)); other service types have other supervisors (list below). A service that is not accessible, or a provider that doesn't fix it and tell the authority, faces administrative-offence fines (art. 29.º; amounts in the table below), and the law says a conviction is published (art. 29.º n.º 9). No public fine under this decree had been found as of 2026-11-24. Core EU rules: [eu.md](eu.md).
+**In short.** Portugal transposed the EAA in Decreto-Lei 82/2022 (a Rectification 5/2023 is said to exist: to verify). For e-commerce and electronic communications services the supervisor is **ANACOM** (art. 28.º n.º 1 a)); other service types have other supervisors (list below). A service that is not accessible, or a provider that doesn't fix it and tell the authority, faces administrative-offence fines (art. 29.º; amounts in the table below), and the law says a conviction is published (art. 29.º n.º 9). No public fine under this decree had been found as of 2026-11-24. Core EU rules: [eu.md](eu.md).
 
 ## What must be done
 
@@ -30,10 +30,10 @@ This is guidance, not legal advice; check with a lawyer for your case.
 For individuals (pessoa singular): *grave* €650 to €1 500; *muito grave* from €2 000 up to the DL 433/82 ceiling (n.º 2 a) i), b) i)). Attempt and negligence are punishable with the limits halved (n.º 6). Recidivism and the number of people affected are weighed (n.º 5). Accessory sanctions are possible (n.º 8).
 
 - **Publication (29.º n.º 9):** a conviction is always published in two national newspapers.
-- **Ceilings from DL 433/82** (general regime of administrative offences, dgsl.pt): art. 17.º n.º 2, companies, maximum **€44 891,81**; art. 19.º, concurrent offences up to double the highest maximum (about €89 800, an approximation); art. 51.º, an *admoestação* (warning) is possible for minor cases.
+- **Ceilings from DL 433/82** (general regime of administrative offences, dgsl.pt): art. 17.º n.º 2, companies, maximum **€44 891,81**; art. 19.º, concurrent offences up to double the highest maximum (about €89 800, an approximation); art. 51.º, an *admoestação* (warning) is possible for minor cases. **To verify** on [dgsl.pt](https://www.dgsl.pt): these article numbers and figures were not re-read.
 - Amounts above are from the Diário da República text of 6 Dec 2022; read art. 29.º in the consolidated text before quoting any figure, in case it was amended.
 
-**Complaints (art. 34.º, 36.º n.º 2 a)):** art. 34.º lets consumers (or associations on their behalf) complain to the art. 28.º authorities for non-compliance, for no timely reasoned reply to an earlier complaint, or for no satisfactory resolution; art. 36.º n.º 2 a): the INR, I.P. forwards complaints sent to it to the right authority. The online form at IDiPD forwards to ANACOM: [idipd.mtsss.gov.pt](https://idipd.mtsss.gov.pt/formulario-de-queixa-e-reclamacao-sobre-acessibilidade-a-produtos-e-servicos). ANACOM's "como reclamar" page covered another regime (the DSA), so it was not used as the channel.
+**Complaints (art. 34.º, 36.º n.º 2 a)):** art. 34.º lets consumers (or associations on their behalf) complain to the art. 28.º authorities for non-compliance, for no timely reasoned reply to an earlier complaint, or for no satisfactory resolution; art. 36.º n.º 2 a): the INR, I.P. forwards complaints sent to it to the right authority. The online form at IDiPD (to verify: the link and that it forwards to ANACOM) is said to forward to ANACOM: [idipd.mtsss.gov.pt](https://idipd.mtsss.gov.pt/formulario-de-queixa-e-reclamacao-sobre-acessibilidade-a-produtos-e-servicos). ANACOM's "como reclamar" page covered another regime (the DSA), so it was not used as the channel.
 
 ## Local extras
 

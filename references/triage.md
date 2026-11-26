@@ -59,12 +59,12 @@ Show this whenever Light is chosen, and put it at the top of the audit:
 ## Changing the track
 
 - **Stronger:** always allowed.
-- **Weaker:** allowed as a recorded override, `triage.override = { track, by, reason, on }` (who decided, why, when), except when the operator is a public body, which never gets a weaker track. `triage.track` stays the computed one; modes use the override when present.
+- **Weaker:** allowed as a recorded override, `triage.override = { by, reason, on }` (who decided, why, when; no track in it), except when the operator is a public body, which never gets a weaker track. `triage.track` is the track in use, so it is the weaker one when an override exists; `validate-config` recomputes the track from the answers and checks `triage.track` against it. The computed track is never stored.
 
 ## How it is stored
 
-`triage` in `a11y.config.json` (shape: `schema/`). `track` is the result of `decideTrack({ audience, operator, resold })`. Modes read `triage.track` (and `triage.override`); they never re-derive it.
+`triage` in `a11y.config.json` (shape: `schema/`). `triage.track` is the track in use: the result of `decideTrack({ audience, operator, resold })`, or a weaker one recorded with `triage.override`. Modes read `triage.track` and nothing else; they never re-derive it.
 
-Sources: Directive 2000/78/EC Art. 5 and recital 20; Directive 2016/2102 Art. 1(4)(g) and recitals 34, 38 (checked on EUR-Lex 2026-11-25).
+Sources: Directive 2000/78/EC Art. 5 and recital 20; Directive 2016/2102 Art. 1(4)(g) and recitals 34, 38 (checked on EUR-Lex 2026-11-25; recital 38, reasonable accommodation, re-read 2026-11-26).
 
 Last checked: 2026-11-25
