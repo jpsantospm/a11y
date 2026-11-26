@@ -37,7 +37,7 @@ Evaluate top to bottom; the first row that matches wins.
 | Mode | Full | Middle | Light |
 |---|---|---|---|
 | `setup` | The batch above, with markets | Same, markets optional | Stack, lint, base URL, flows; no markets |
-| `audit` | Full audit, legal checklist, drafts the statement | Full audit; legal checklist cut to "check contracts and tenders"; drafts a statement only if a contract or tender asks | Recommendations only, no legal checklist |
+| `audit` | Full audit, legal checklist (the statement is drafted later by `walk`) | Full audit; legal checklist cut to "check contracts and tenders"; the question is recorded, and `walk` drafts a statement only if a contract or tender asks | Recommendations only, no legal checklist |
 | `walk` | All flows, all widths | All flows, all widths | Optional; main flows only if asked |
 | `gate` | CI job, known failures, definition of done | Same, minus the statement line | Lint-only gate (`--lint-only`), same CI template without the walk block |
 | `check` | Lint plus the flows a change touches | Same | Lint only |

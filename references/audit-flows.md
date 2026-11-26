@@ -24,7 +24,7 @@ Run by `scripts/walk` at every `scan`, after the page settles (network idle plus
 | Labels | fields with no accessible name, placeholder-only names, labels pointing nowhere | 1.3.1, 3.3.2, 4.1.2 |
 | Dialog (`"dialog": true`) | focus inside, Esc closes, focus returns (runs first at that scan) | 2.1.2, 2.4.3 |
 | Tab walk | every stop shows a visible ring; CSS that reorders focusable content (needs a human) | 2.4.7, 2.4.3 |
-| Non-text contrast | control borders and fills vs surround (heuristic: needs a human) | 1.4.11 |
+| Non-text contrast | control borders and fills vs surround (heuristic; rated `needs-human`, a person confirms) | 1.4.11 |
 | Reflow | no horizontal scroll at 320 | 1.4.10 |
 | Zoom 200% | clipping or overlap | 1.4.4 |
 | Text spacing | the 1.4.12 styles applied, clipping looked for | 1.4.12 |
