@@ -1,4 +1,4 @@
-// Walk checks. Each `check*` returns findings in the docs/decisions.md shape.
+// Walk checks. Each `check*` returns findings in the shape described in references/findings.md (built by scripts/findings.mjs).
 // The measuring functions (runAxe, structure, tabWalk, nonTextContrast, reflow, zoom200, textSpacing)
 // are ported from the author's earlier walk prototype, cleaned of project specifics.
 import AxeBuilder from '@axe-core/playwright';
@@ -403,8 +403,11 @@ export async function checkDialog(page, ctx, { opener } = {}) {
 
 // ---------- all checks at one checkpoint ----------
 
+// What the gate and `a11yScan` run by default (runChecks `only`). `checks: 'all'` in a11yScan runs all ten.
+export const GATE_CHECKS = ['dialog', 'axe', 'rendered-html'];
+
 /**
- * Which widths run the width-sensitive checks (docs/decisions.md): reflow at 320 if present, else the narrowest
+ * Which widths run the width-sensitive checks: reflow at 320 if present, else the narrowest
  * width up to 400; zoom 200% and text spacing at the widest width, if it is at least 1280.
  */
 export function planChecks(widths) {

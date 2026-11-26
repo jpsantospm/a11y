@@ -6,10 +6,16 @@ import { stableSelector } from './checks.mjs';
 // html-validate's own `html-validate:a11y` preset (https://html-validate.org/usage/presets.html; it holds the Accessibility
 // rules plus no-dup-id, no-redundant-role and unique-landmark), and heading-level from the Document preset as a warning.
 // Rules that are not about accessibility are off: the rendered DOM of an app is not the place for them.
+// Rules whose docs page (https://html-validate.org/rules/<rule>.html) shows no WCAG level or criterion are set to
+// "warn", so they come out as `recommended`; the others keep their preset severity (error → `required`).
 export const RENDERED_CONFIG = {
   root: true,
   extends: ['html-validate:a11y'],
-  rules: { 'heading-level': 'warn', 'no-implicit-button-type': 'off', 'deprecated-rule': 'off' },
+  rules: {
+    'heading-level': 'warn', 'no-implicit-button-type': 'off', 'deprecated-rule': 'off',
+    'no-abstract-role': 'warn', 'no-dup-id': 'warn', 'no-redundant-aria-label': 'warn', 'no-redundant-for': 'warn',
+    'no-redundant-role': 'warn', 'prefer-native-element': 'warn', 'unique-landmark': 'warn', 'valid-autocomplete': 'warn',
+  },
 };
 
 let validator;
