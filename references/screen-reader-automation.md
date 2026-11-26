@@ -16,13 +16,13 @@ Everything below is as of 2026-11; tools are pre-1.0 and change fast.
 | Guidepup + real NVDA (Windows runner) | Spoken text, focus | Best real-reader bet, if one is built |
 | Guidepup + real VoiceOver (macOS runner) | Same | Slow and flaky; optional |
 | Guidepup + Orca (Linux) | Same | Tiny audience; smoke test only |
-| Virtual screen reader (jsdom) | Simulated speech from the DOM | A simulation: no modal behaviour |
-| W3C AT Driver | Standard remote-control protocol | Not ready |
-| Hosted real readers (Assistiv Labs) | NVDA, JAWS, VoiceOver, TalkBack | Paid service; the only route to automated JAWS |
+| Virtual screen reader | Simulated speech from the DOM | A screen reader simulator for testing; no substitute for real screen readers ([source](https://github.com/guidepup/virtual-screen-reader)) |
+| W3C AT Driver | Remote-control protocol for assistive tech | Editor's Draft (W3C Browser Testing and Tools WG); not a standard yet ([source](https://w3c.github.io/at-driver)) |
+| Hosted real readers (Assistiv Labs) | NVDA, JAWS, VoiceOver, TalkBack | Paid hosted service that offers JAWS, which Guidepup doesn't automate (Guidepup supports NVDA, VoiceOver, Orca, and its virtual reader) ([support matrix](https://www.guidepup.dev/docs/reference/support-matrix)) |
 
 ## Guidepup facts (v0.40.0, 2026-11)
 
-- Drives the real reader (NVDA on Windows, Orca on Linux, VoiceOver on macOS). Its Playwright README examples use a 5-minute test timeout and 2 retries. VoiceOver start-up time and flakiness figures: to verify on your own runner (not confirmed in Guidepup's docs).
+- Drives the real reader (NVDA on Windows, Orca on Linux, VoiceOver on macOS). Its Playwright config runs tests serially and forces headed browsers; the example uses `timeout: 5 * 60 * 1000, retries: 2` ([guidepup-playwright](https://github.com/guidepup/guidepup-playwright)). VoiceOver start-up time and flakiness figures: to verify on your own runner (not confirmed in Guidepup's docs).
 - The spoken log is text queued for speech; it does not prove a person heard it. Assert with `toContain`, not equality.
 - CI needs a hosted macOS runner, pinned OS and tool versions; a `-latest` label can change macOS under you. On GitHub-hosted runners the macOS rate ($0.062/min) is about 10× the Linux 2-core rate ($0.006/min), per the page below on 2026-11-25.
 - Guidepup's setup guide says disabling System Integrity Protection has "serious security implications"; the kit recommends not doing it on a developer laptop.

@@ -9,7 +9,7 @@ Built into Windows. Use it with **Edge**. Official: [Complete guide to Narrator]
 - Windows logo key+Control+Enter toggles Narrator. ([Appendix B](https://support.microsoft.com/en-us/accessibility/windows/narrator/appendix-b-narrator-keyboard-commands-and-touch-gestures)).
 - Or Settings → Accessibility → Narrator.
 - The **Narrator key** is **Caps Lock or Insert** by default (Microsoft's guide). Below, Narrator = either.
-- Muting speech while keeping the caption: *to verify* in the [Narrator guide](https://support.microsoft.com/en-us/windows/complete-guide-to-narrator-e4397a0d-ef4f-b386-d8ae-c172f109bdb1) (the Appendix B page read on 2026-11-25 does not list a key for it).
+- Turn speech off (the caption stays): Narrator+Shift+S ([Appendix B](https://support.microsoft.com/en-us/accessibility/windows/narrator/appendix-b-narrator-keyboard-commands-and-touch-gestures)).
 
 ## Commands for a web check (scan mode)
 
@@ -24,7 +24,7 @@ Narrator's **scan mode** works like browse mode: it is on by default for web pag
 | Stop speech | Ctrl |
 | Activate | Enter or Space |
 | List of landmarks / headings / links | Narrator+F5 / F6 / F7 ([Chapter 5](https://support.microsoft.com/en-us/accessibility/windows/narrator/chapter-5-navigation)) |
-| Narrator Help (what does this key do) | Narrator+1 |
+| Narrator commands list (Help) | Narrator+F1 ([Appendix B](https://support.microsoft.com/en-us/accessibility/windows/narrator/appendix-b-narrator-keyboard-commands-and-touch-gestures)). Narrator+1 toggles input learning, not Help |
 
 ## Gotchas
 

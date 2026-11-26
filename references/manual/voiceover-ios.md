@@ -15,7 +15,7 @@ Built into iOS and iPadOS. Use it with **Safari**. Official guide: [Learn VoiceO
 | Move to next / previous item | Swipe right / left with one finger |
 | Select the item under the finger | Touch it (explore) |
 | Activate the selected item | Double-tap |
-| Open the rotor | Rotate two fingers on the screen as if turning a dial |
+| Open the rotor | Rotate two fingers on the screen as if turning a dial ([Control VoiceOver using the rotor](https://support.apple.com/guide/iphone/iph3e2e3a6d/ios)) |
 | Use the rotor choice (e.g. Headings) | Swipe up / down |
 | Read from the top / from the current item | Two-finger swipe up (whole screen from the top) / two-finger swipe down (from the selected item) |
 | Scroll | Three-finger swipe up / down / left / right (in the guide) |

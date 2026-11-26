@@ -7,7 +7,7 @@ Apple's voice-command feature for people who can't use hands or touch. Use it wi
 ## Turn on and off
 
 - iOS: Settings → Accessibility → Voice Control → Set Up Voice Control, then follow the onscreen steps (Apple's page).
-- macOS: System Settings → Accessibility → Voice Control (you may need to scroll down) ([Use Voice Control commands on Mac](https://support.apple.com/guide/mac-help/use-voice-control-commands-mh40719/mac)).
+- macOS: System Settings → click Accessibility in the sidebar, then click Voice Control (you may need to scroll down) ([Use Voice Control commands on Mac](https://support.apple.com/guide/mac-help/use-voice-control-commands-mh40719/mac)).
 - Pause and resume: say "Stop listening" / "Start listening" (both platforms). Turn it off in the same settings screen, or with Control Center or the Accessibility Shortcut on iOS.
 - It is separate from Siri and from VoiceOver. Don't run it together with VoiceOver in a pass.
 
