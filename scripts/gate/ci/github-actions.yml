@@ -87,6 +87,7 @@ jobs:
         uses: actions/upload-artifact@v4
         with:
           name: a11y-raw-output
+          include-hidden-files: true # `.a11y/` and the app logs start with a dot; v4 skips those by default
           path: |
             .a11y/
             <LINT_REPORT>

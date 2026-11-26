@@ -41,6 +41,8 @@ Copy this folder into your project and **commit it**, so CI can run it: `.agents
 npx skills add jpsantos7/a11y
 ```
 
+The CLI puts the kit in `.agents/skills/a11y/` and writes `skills-lock.json`: commit both. Install without `-a <agent>` and without `--copy`: `npx skills update a11y` writes to `.agents/skills/a11y/` and leaves a copy made for one agent (`.claude/skills/a11y/`) stale. Installing from a branch or tag (`jpsantos7/a11y#<ref>`) records the `ref`, and the update check compares with it.
+
 Setup then installs the kit's packages (`npm ci --prefix <folder>`) and its browser (`npx --prefix <folder> playwright install chromium`), and adds the folder to your lint and test ignore lists. There is no partial copy in v0.1.
 
 **Every stack, PHP included:** the kit goes in the same place. It carries its own `package.json` (and lockfile) inside its folder, so a PHP project root stays free of npm files; Node is needed only for the kit folder (no local Node: the Playwright Docker image; CI has Node). Run everything from the project root with the kit folder as `<skill>`.

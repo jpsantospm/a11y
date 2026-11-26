@@ -35,17 +35,20 @@ const gitHeadOf = (dir) => {
   try { return execFileSync('git', ['-C', dir, 'rev-parse', 'HEAD'], { encoding: 'utf8', stdio: ['ignore', 'pipe', 'ignore'], timeout: 3000 }).trim() || null; } catch { return null; }
 };
 
-/** { local, source }: the lock's commit, else the kit folder's own git HEAD, else null. */
+/** { local, source, ref? }: the lock's commit, else the kit folder's own git HEAD, else null. */
 export function localVersion({ projectDir, skillDir, gitHead = gitHeadOf }) {
   const entry = lockEntry(projectDir);
   const source = entry?.sourceUrl ?? entry?.source;
-  if (entry?.commit) return { local: entry.commit, source };
+  if (entry?.commit) return { local: entry.commit, source, ...(entry.ref ? { ref: entry.ref } : {}) };
   return { local: gitHead(skillDir), source };
 }
 
-async function lsRemoteHead(url) {
-  const { stdout } = await run('git', ['ls-remote', url, 'HEAD'], { timeout: 3000, env: { ...process.env, GIT_TERMINAL_PROMPT: '0' } });
-  return stdout.split(/\s/)[0];
+/** The commit at the remote's HEAD, or at `ref` (a branch or tag the kit was installed from; an annotated tag's own commit). */
+async function lsRemoteHead(url, ref) {
+  const refs = ref ? [`refs/heads/${ref}`, `refs/tags/${ref}`, `refs/tags/${ref}^{}`] : ['HEAD'];
+  const { stdout } = await run('git', ['ls-remote', url, ...refs], { timeout: 3000, env: { ...process.env, GIT_TERMINAL_PROMPT: '0' } });
+  const lines = stdout.split('\n').filter(Boolean).map((l) => l.split(/\s+/));
+  return (lines.find(([, name]) => name?.endsWith('^{}')) ?? lines[0])?.[0];
 }
 
 const cachePath = (projectDir, tmp) => join(existsSync(join(projectDir, '.a11y')) ? join(projectDir, '.a11y') : tmp, 'update-check.json');
@@ -60,13 +63,13 @@ function message(local, remote, slug) {
 export async function updateCheck({ projectDir = process.cwd(), skillDir = resolve(dirname(fileURLToPath(import.meta.url)), '..'), env = process.env, now = Date.now(), force = false, tmp = tmpdir(), gitHead = gitHeadOf, lsRemote = lsRemoteHead } = {}) {
   try {
     if (env.CI) return null;
-    const { local, source } = localVersion({ projectDir, skillDir, gitHead });
+    const { local, source, ref } = localVersion({ projectDir, skillDir, gitHead });
     if (!local) return 'Kit installed by copy; can\'t tell its version. Reinstall with `npx skills add jpsantos7/a11y` to get update checks.';
     const { url, slug } = repoFromSource(source);
     const file = cachePath(projectDir, tmp);
     const cached = readJson(file);
     if (!force && cached && cached.local === local && now - cached.checkedAt < DAY && cached.remote) return message(local, cached.remote, slug);
-    const remote = await lsRemote(url);
+    const remote = await lsRemote(url, ref);
     if (!/^[0-9a-f]{40}$/i.test(remote ?? '')) return FAILED;
     try { writeFileSync(file, JSON.stringify({ checkedAt: now, local, remote }) + '\n'); } catch { /* cache is optional */ }
     return message(local, remote, slug);
