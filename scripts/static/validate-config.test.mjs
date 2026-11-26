@@ -230,3 +230,16 @@ test('locator nth is accepted', () => {
   const c = example(); c.flows[0].steps[4] = { click: { role: 'button', name: 'Sign in', nth: 0 } };
   assert.deepEqual(validateConfig(c), []);
 });
+
+test('people.contact, replyTime and reviewInterval accept strings', () => {
+  const c = example();
+  Object.assign(c.people, { contact: 'a11y@example.com', replyTime: '5 working days', reviewInterval: '12 months' });
+  assert.deepEqual(validateConfig(c), []);
+});
+
+test('people.contact, replyTime and reviewInterval reject non-strings', () => {
+  for (const key of ['contact', 'replyTime', 'reviewInterval']) {
+    const c = example(); c.people[key] = 5;
+    has(validateConfig(c), `/people/${key}`);
+  }
+});

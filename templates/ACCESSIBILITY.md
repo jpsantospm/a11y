@@ -75,7 +75,7 @@ The accepted list is the file named in `gate.knownFailures`: only what the gate 
 
 ## 8. How to report a barrier
 
-{{Accessible contact, e.g. an email address or form, or "not set yet; asked by release"}}. We do not ask anyone to say whether they have a disability. A reply is promised within {{reply time, or "no time promised yet; asked by release"}}.
+{{people.contact, or "not set yet; asked by release"}}. We do not ask anyone to say whether they have a disability. A reply is promised within {{people.replyTime, or "no time promised yet; asked by release"}}.
 <!-- Light track, add: "Staff change. If someone needs this tool adapted, tell {{people.accountOwner, or "not set yet; asked by release"}}; we fix it, we do not wait for the next audit." -->
 
 ## 9. Public statement
@@ -84,4 +84,4 @@ The accepted list is the file named in `gate.knownFailures`: only what the gate 
 
 ## 10. Ownership
 
-Owner: {{people.accountOwner, or "not set yet; asked by release"}}. Reviewed at least every {{interval, or "not set yet; asked by release"}} and on any change of scope.
+Owner: {{people.accountOwner, or "not set yet; asked by release"}}. Reviewed at least every {{people.reviewInterval, or "not set yet; asked by release"}} and on any change of scope.

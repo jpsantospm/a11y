@@ -37,11 +37,11 @@ Using accessibility features does not change what we collect. {{Legal wording co
 
 ## Help and feedback [core]
 
-Tell us about a barrier or ask for help: {{mailto link with "Accessibility" as the subject, or form}}. {{Reply time, or leave out if none is promised.}} The same help entry is in {{consistent place, e.g. footer, account page}} on every page.
+Tell us about a barrier or ask for help: {{people.contact as a mailto link with "Accessibility" as the subject, or the form URL}}. {{people.replyTime, or leave out if none is promised.}} The same help entry is in {{consistent place, e.g. footer, account page}} on every page.
 
 ## If you are not satisfied [core]
 
-Write to us first at {{contact}}. If the reply does not solve it, you can complain to {{enforcement body and link for the country: {{country}}}}.
+Write to us first at {{people.contact}}. If the reply does not solve it, you can complain to {{enforcement body and link for the country: {{country}}}}.
 <!-- Enforcement procedure per country: placeholder. Fill from references/law/<country>.md; if there is no file for the country, say so and ask. -->
 
 ## How we keep it compliant [optional]

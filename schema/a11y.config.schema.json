@@ -313,6 +313,18 @@
         "accountOwner": {
           "type": "string"
         },
+        "contact": {
+          "type": "string",
+          "description": "The accessible contact (an email address or a form URL) users can use to report a barrier."
+        },
+        "replyTime": {
+          "type": "string",
+          "description": "The reply time promised to users who report a barrier, free text (e.g. \"5 working days\")."
+        },
+        "reviewInterval": {
+          "type": "string",
+          "description": "How often ACCESSIBILITY.md and the statement are reviewed, free text (e.g. \"12 months\")."
+        },
         "atTesters": {
           "type": "array",
           "items": {
