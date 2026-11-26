@@ -18,13 +18,13 @@ test('format is detected from the content', () => {
   assert.equal(detectFormat(hv), 'html-validate');
 });
 
-test('ESLint: error is required, warning recommended, non-a11y rules skipped, ids survive a line shift', () => {
+test('ESLint: error is required, warning recommended, no rule filter, ids survive a line shift', () => {
   const fs = readLintReport(eslint, { cwd: '/p' });
-  assert.deepEqual(fs.map((x) => [x.rule, x.severity]), [['jsx-a11y/alt-text', 'required'], ['jsx-a11y/no-autofocus', 'recommended'], ['jsx-a11y/alt-text', 'required']]);
+  assert.deepEqual(fs.map((x) => [x.rule, x.severity]), [['jsx-a11y/alt-text', 'required'], ['jsx-a11y/no-autofocus', 'recommended'], ['no-unused-vars', 'required'], ['jsx-a11y/alt-text', 'required']]);
   assert.deepEqual(fs[0].wcag, ['1.1.1']);
   assert.deepEqual(fs[1].wcag, []);
   assert.equal(fs[0].checkpoint, 'src/A.jsx');
-  assert.equal(new Set(fs.map((x) => x.id)).size, 3);
+  assert.equal(new Set(fs.map((x) => x.id)).size, 4);
   const shifted = structuredClone(eslint); shifted[0].messages[0].line = 30;
   assert.equal(readLintReport(shifted, { cwd: '/p' })[0].id, fs[0].id);
 });
@@ -43,4 +43,17 @@ test('invalid reports are named', () => {
   assert.match(lintReportProblem([{ filePath: 'a', messages: [{ message: "Definition for rule 'jsx-a11y/x' not found" }] }]), /plugin/);
   assert.equal(lintReportProblem(eslint), null);
   assert.equal(lintReportProblem(hv), null);
+});
+
+test('every message of the gate-only report is read, whatever the plugin names its rules', () => {
+  const ids = ['@angular-eslint/template/alt-text', '@angular-eslint/template/click-events-have-key-events', 'svelte/valid-compile', 'vuejs-accessibility/alt-text', 'jsx-a11y/alt-text'];
+  const report = [{ filePath: 'src/x', messages: ids.map((ruleId, i) => ({ ruleId, severity: 2, message: 'm', line: i + 1, column: 1 })) }];
+  const fs = readLintReport(report);
+  assert.deepEqual(fs.map((x) => x.rule), ids);
+  assert.ok(fs.every((x) => x.severity === 'required' && x.source === 'lint'));
+});
+
+test('messages without a rule id (parse errors) are still skipped', () => {
+  const report = [{ filePath: 'a.js', messages: [{ ruleId: null, severity: 2, message: 'Parsing error', line: 1, column: 1 }] }];
+  assert.deepEqual(readLintReport(report), []);
 });

@@ -16,7 +16,10 @@ export function seedSummary(entries) {
   const counts = new Map();
   for (const e of entries) counts.set(e.rule, (counts.get(e.rule) ?? 0) + 1);
   const rows = [...counts].sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0])).map(([rule, n]) => `  ${String(n).padStart(4)}  ${rule}`);
-  return `Seed summary: ${entries.length} required finding(s) in ${counts.size} rule(s)\n${rows.join('\n')}${rows.length ? '\n' : ''}`;
+  const flows = new Map();
+  for (const e of entries) flows.set(e.flow, (flows.get(e.flow) ?? 0) + 1);
+  const flowRow = [...flows].sort((a, b) => a[0].localeCompare(b[0])).map(([flow, n]) => `${flow} ${n}`).join(', ');
+  return `Seed summary: ${entries.length} required finding(s) in ${counts.size} rule(s)\n${rows.join('\n')}${rows.length ? '\n' : ''}Flows: ${flowRow || 'none'}\n`;
 }
 
 /** Exit-2 reason when the config says the project lints but no report was given. */
@@ -57,10 +60,11 @@ export async function runGate({ walk, lint, knownFailures = [], seed: seedOpts }
   }
   const findings = [...flows.flatMap((r) => r.findings), ...lintFindings].filter((f) => GATE_SOURCES.includes(f.source));
   if (seedOpts) {
-    if (knownFailures.length && !seedOpts.force) {
+    if (knownFailures.length && !seedOpts.force && !seedOpts.dryRun) {
       return { code: 2, findings, output: `Not seeding: ${seedOpts.file} already has ${knownFailures.length} entr${knownFailures.length === 1 ? 'y' : 'ies'}. Use --force to overwrite them (their reasons and tickets are lost).\n` };
     }
     const entries = seed(findings, seedOpts);
+    if (seedOpts.dryRun) return { code: 0, findings, output: `${seedSummary(entries)}Dry run: nothing written. ${seedOpts.file} is unchanged.\n` };
     mkdirSync(dirname(resolve(seedOpts.file)), { recursive: true });
     writeFileSync(seedOpts.file, JSON.stringify(entries, null, 2) + '\n');
     return { code: 0, findings, output: `${seedSummary(entries)}Seeded ${entries.length} known failure(s) into ${seedOpts.file}. Give each a reason and a ticket.\n` };
@@ -89,9 +93,10 @@ export async function browserWalk(config, flows, { evidence }) {
 export async function main(argv = process.argv.slice(2)) {
   const { values } = parseArgs({ args: argv, options: {
     config: { type: 'string', default: 'a11y.config.json' }, flows: { type: 'string', default: 'main' }, lint: { type: 'string', multiple: true, default: [] },
-    'lint-only': { type: 'boolean', default: false },
+    'lint-only': { type: 'boolean', default: false }, 'dry-run': { type: 'boolean', default: false },
     evidence: { type: 'string', default: 'browser' }, seed: { type: 'boolean', default: false }, force: { type: 'boolean', default: false },
   } });
+  if (values['dry-run'] && !values.seed) { console.error('Gate could not run: --dry-run only works with --seed'); return 2; }
   const lintOnly = values['lint-only'];
   const config = JSON.parse(readFileSync(values.config, 'utf8'));
   if (lintOnly && !values.lint.length) { console.error('Gate could not run: --lint-only needs --lint <report>'); return 2; }
@@ -115,9 +120,10 @@ export async function main(argv = process.argv.slice(2)) {
       return readLintReport(report);
     }) : undefined,
     knownFailures,
-    seed: values.seed ? { file: kfPath, force: values.force, reason: 'Seeded from the first audit', ticket: '', today: new Date().toISOString().slice(0, 10) } : undefined,
+    seed: values.seed ? { file: kfPath, force: values.force, dryRun: values['dry-run'], reason: 'Seeded from the first audit', ticket: '', today: new Date().toISOString().slice(0, 10) } : undefined,
   });
   process.stdout.write(res.output);
+  if (values['dry-run']) return res.code; // a dry run writes nothing, not even the CI artifact
   // Leave something for the CI artifact: the findings, the verdict and the rendered HTML.
   const dir = join(resolve(config.docs?.rawOutput ?? '.a11y/'), new Date().toISOString().slice(0, 10), 'gate');
   mkdirSync(dir, { recursive: true });

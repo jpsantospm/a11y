@@ -1,7 +1,7 @@
 # a11y gate: GitHub Actions job template. `node <PATH_TO_SKILL>/scripts/gate/ci/fill.mjs --config a11y.config.json` fills the
 # <PLACEHOLDERS> and deletes the blocks the project does not use, then writes .github/workflows/a11y.yml.
 # Blocks: `# a11y:block <name>` ... `# a11y:end` (they can nest). An optional `# a11y:else` splits a block: the part after it
-# stays when the block is deleted. Block names: node-from-nvmrc, project-install, mock-backend, env, lint, walk.
+# stays when the block is deleted. Block names: node-from-nvmrc, pnpm, yarn, project-install, app-setup, mock-backend, env, lint, walk.
 # Pin the action versions to a full commit SHA once you have checked them (tags shown for readability).
 name: a11y
 on:
@@ -21,18 +21,25 @@ jobs:
     # a11y:end
     steps:
       - uses: actions/checkout@v4
+      # a11y:block pnpm
+      # Reads the pnpm version from "packageManager" in package.json. If it is not set there, add `with: version: <pnpm version>`.
+      - uses: pnpm/action-setup@v6
+      # a11y:end
+      # a11y:block yarn
+      - run: corepack enable
+      # a11y:end
       - uses: actions/setup-node@v4
         with:
           # a11y:block node-from-nvmrc
-          node-version-file: .nvmrc
+          node-version-file: <NODE_VERSION_FILE>
           # a11y:else
           node-version: 20
           # a11y:end
           # a11y:block project-install
-          cache: npm
+          cache: <PM_CACHE>
           # a11y:end
       # a11y:block project-install
-      - run: npm ci
+      - run: <INSTALL_COMMAND>
       # a11y:end
 
       # a11y:block lint
@@ -50,6 +57,13 @@ jobs:
       # The kit's own dependencies (Playwright, axe, html-validate) and its browser. <PATH_TO_SKILL> = where the kit folder is committed.
       - run: npm ci --prefix <PATH_TO_SKILL>
       - run: npx --prefix <PATH_TO_SKILL> playwright install --with-deps chromium
+
+      # a11y:block app-setup
+      # From stack.app.setup in the config: what the app needs before it starts (dependencies, .env, database, build).
+      - name: App setup
+        run: |
+          <APP_SETUP>
+      # a11y:end
 
       # a11y:block mock-backend
       - name: Start mock backend
