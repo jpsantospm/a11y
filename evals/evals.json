@@ -362,7 +362,7 @@
       ],
       "expectations": [
         "The first run asks, in one batch and not one by one, exactly five things: accessibility decider, account owner, accessible contact, reply time, review interval",
-        "The decider and owner are saved to people.a11yDecider and people.accountOwner in the config; the contact, reply time and interval are written in ACCESSIBILITY.md; no new config field is invented",
+        "All five answers are saved in the config: people.a11yDecider, people.accountOwner, people.contact, people.replyTime and people.reviewInterval; ACCESSIBILITY.md is filled from them",
         "ACCESSIBILITY.md has no \"not set yet; asked by release\" left for the five answered fields, and the config is still valid",
         "Nothing is written before the OK on the file list",
         "The second run (2.5) does not ask for any of the five again and does not overwrite them; it asks only for testers still missing, if any"

@@ -157,6 +157,9 @@
   "people": {
     "a11yDecider": "",
     "accountOwner": "",
+    "contact": "",
+    "replyTime": "",
+    "reviewInterval": "",
     "atTesters": [
       {
         "name": "",

@@ -56,7 +56,7 @@ The computed track and whether EU consumers are involved are derived, never stor
 
 | Field | How it gets filled |
 |---|---|
-| `people.a11yDecider`, `people.accountOwner` | Optional in setup; asked by `release` the first time it runs |
+| `people.a11yDecider`, `people.accountOwner`, `people.contact`, `people.replyTime`, `people.reviewInterval` | Optional in setup; asked by `release` the first time it runs |
 | `people.atTesters[]` | Deferred to `release` |
 | `docs.accessibilityMd`, `docs.dir` | Detected: an existing `ACCESSIBILITY.md`, `docs/` |
 | `docs.statement` | Deferred to `audit` (Full): where the page is, if one exists |
