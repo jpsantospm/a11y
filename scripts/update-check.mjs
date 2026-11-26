@@ -1,0 +1,84 @@
+#!/usr/bin/env node
+// Says whether a newer kit exists. Run at the start of any `a11y` call; never updates anything, always exits 0.
+// Not for the gate or CI scripts. Usage: node update-check.mjs [--force] [--project <dir>]
+import { readFileSync, writeFileSync, existsSync } from 'node:fs';
+import { execFile, execFileSync } from 'node:child_process';
+import { promisify } from 'node:util';
+import { tmpdir } from 'node:os';
+import { join, dirname, resolve } from 'node:path';
+import { fileURLToPath, pathToFileURL } from 'node:url';
+
+export const DEFAULT_SOURCE = 'https://github.com/jpsantos7/a11y.git';
+const SKILL = 'a11y';
+const DAY = 24 * 3600 * 1000;
+const FAILED = "Couldn't check for kit updates (offline or no access).";
+const run = promisify(execFile);
+
+/** `owner/repo` or a git URL → the URL to ls-remote and the `owner/repo` slug for the compare link. */
+export function repoFromSource(source) {
+  if (!source) return { url: DEFAULT_SOURCE, slug: 'jpsantos7/a11y' };
+  if (/^[\w.-]+\/[\w.-]+$/.test(source)) return { url: `https://github.com/${source}.git`, slug: source };
+  const m = source.match(/github\.com[/:]([\w.-]+\/[\w.-]+?)(?:\.git)?\/?$/);
+  return { url: source, slug: m?.[1] ?? null };
+}
+
+const readJson = (p) => { try { return JSON.parse(readFileSync(p, 'utf8')); } catch { return null; } };
+
+/** The `skills` CLI lock entry for this kit: keyed by name, or installed under another name (`skillName`). */
+function lockEntry(projectDir) {
+  const skills = readJson(join(projectDir, 'skills-lock.json'))?.skills;
+  if (!skills) return null;
+  return skills[SKILL] ?? Object.values(skills).find((e) => e?.skillName === SKILL) ?? null;
+}
+
+const gitHeadOf = (dir) => {
+  try { return execFileSync('git', ['-C', dir, 'rev-parse', 'HEAD'], { encoding: 'utf8', stdio: ['ignore', 'pipe', 'ignore'], timeout: 3000 }).trim() || null; } catch { return null; }
+};
+
+/** { local, source }: the lock's commit, else the kit folder's own git HEAD, else null. */
+export function localVersion({ projectDir, skillDir, gitHead = gitHeadOf }) {
+  const entry = lockEntry(projectDir);
+  const source = entry?.sourceUrl ?? entry?.source;
+  if (entry?.commit) return { local: entry.commit, source };
+  return { local: gitHead(skillDir), source };
+}
+
+async function lsRemoteHead(url) {
+  const { stdout } = await run('git', ['ls-remote', url, 'HEAD'], { timeout: 3000, env: { ...process.env, GIT_TERMINAL_PROMPT: '0' } });
+  return stdout.split(/\s/)[0];
+}
+
+const cachePath = (projectDir, tmp) => join(existsSync(join(projectDir, '.a11y')) ? join(projectDir, '.a11y') : tmp, 'update-check.json');
+
+function message(local, remote, slug) {
+  if (local === remote) return 'Kit is up to date.';
+  const compare = slug ? ` See what changed: https://github.com/${slug}/compare/${local}...${remote}` : '';
+  return `A newer kit is available: run \`npx skills update a11y\`.${compare}`;
+}
+
+/** Returns the one line to print, or null for no output (CI). Never throws. */
+export async function updateCheck({ projectDir = process.cwd(), skillDir = resolve(dirname(fileURLToPath(import.meta.url)), '..'), env = process.env, now = Date.now(), force = false, tmp = tmpdir(), gitHead = gitHeadOf, lsRemote = lsRemoteHead } = {}) {
+  try {
+    if (env.CI) return null;
+    const { local, source } = localVersion({ projectDir, skillDir, gitHead });
+    if (!local) return 'Kit installed by copy; can\'t tell its version. Reinstall with `npx skills add jpsantos7/a11y` to get update checks.';
+    const { url, slug } = repoFromSource(source);
+    const file = cachePath(projectDir, tmp);
+    const cached = readJson(file);
+    if (!force && cached && cached.local === local && now - cached.checkedAt < DAY && cached.remote) return message(local, cached.remote, slug);
+    const remote = await lsRemote(url);
+    if (!/^[0-9a-f]{40}$/i.test(remote ?? '')) return FAILED;
+    try { writeFileSync(file, JSON.stringify({ checkedAt: now, local, remote }) + '\n'); } catch { /* cache is optional */ }
+    return message(local, remote, slug);
+  } catch {
+    return FAILED;
+  }
+}
+
+if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {
+  const args = process.argv.slice(2);
+  const i = args.indexOf('--project');
+  const line = await updateCheck({ force: args.includes('--force'), ...(i >= 0 ? { projectDir: resolve(args[i + 1]) } : {}) });
+  if (line) console.log(line);
+  process.exit(0);
+}

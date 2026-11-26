@@ -40,3 +40,31 @@ test('`after` reuses the setup flow storageState once per width; widths limit fl
   assert.equal(by.anon.errors.length, 0);
   assert.equal(by.wide.checkpoints[0], 'wide only');
 });
+
+import { spotConfig, resolveRun, DEFAULT_WIDTHS } from './run.mjs';
+import { GATE_CHECKS } from './checks.mjs';
+import { tmpdir } from 'node:os';
+
+test('--url builds a one-page config: one flow, one scan, default widths, raw output in tmp', () => {
+  const c = spotConfig('http://localhost:3000/settings');
+  assert.equal(c.flows.length, 1);
+  assert.deepEqual(c.flows[0].steps, [{ goto: 'http://localhost:3000/settings' }, { scan: 'page' }]);
+  const r = resolveRun({ url: 'http://localhost:3000/settings' });
+  assert.deepEqual(r.flows, c.flows);
+  assert.deepEqual(r.only, GATE_CHECKS);
+  assert.equal(r.widths, undefined);
+  assert.ok(r.raw.startsWith(tmpdir()), r.raw);
+  assert.equal(resolveRun({ url: 'http://x.test/', out: '/tmp/somewhere' }).raw, '/tmp/somewhere');
+});
+
+test('--url with --config: --url wins, with a one-line note; the config file is not read', () => {
+  const r = resolveRun({ url: 'http://x.test/', config: 'does-not-exist.json', configGiven: true });
+  assert.match(r.note, /^--url given: ignoring --config/);
+  assert.equal(r.flows.length, 1);
+  assert.equal(resolveRun({ url: 'http://x.test/' }).note, undefined);
+});
+
+test('a url that is not http(s) is rejected; widths default to the walk defaults', () => {
+  assert.throws(() => resolveRun({ url: 'not a url' }), /--url/);
+  assert.deepEqual(spotConfig('http://x.test/').widths ?? DEFAULT_WIDTHS, DEFAULT_WIDTHS);
+});

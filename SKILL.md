@@ -1,6 +1,6 @@
 ---
 name: a11y
-description: Project-level web accessibility, from setup to release. Use to set up accessibility for a project, audit it, walk its flows in a browser, add an a11y CI gate, write or update an accessibility statement, work out WCAG/EAA/EN 301 549 obligations, or check a UI change or PR for accessibility. Not for fixing one element.
+description: Web accessibility. Use to check a component, page, UI change or PR for accessibility (no setup needed), or to take a project from setup to release: audit it, walk its flows in a browser, add an a11y CI gate, write or update an accessibility statement, work out WCAG/EAA/EN 301 549 obligations.
 ---
 
 # a11y
@@ -9,7 +9,8 @@ A kit that gets a web project accessible and keeps it so: triage, audit, browser
 
 ## Plain `a11y`
 
-1. No `a11y.config.json` → say so in one line and propose `setup`.
+0. Run `node <skill>/scripts/update-check.mjs` and print its one line first (`a11y <mode>` too: see Always). It is quiet in CI and never blocks.
+1. No `a11y.config.json` → say so in one line and offer two things: check what you're working on now (`check`, no setup), or `setup`. Wait.
 2. Otherwise read the config and `ACCESSIBILITY.md` (and the latest audit and plan in `docs.dir`). Run `node <skill>/scripts/static/validate-config.mjs`.
 3. Say where the project stands in at most 6 lines: track, target, flows walked vs planned, gate on or off, last review date.
 4. Warn when `triage.decidedOn` is over 12 months old (`references/triage.md`), or when a `Last checked` date in a law file for one of the project's `markets` is over 6 months old (`references/law/`).
@@ -25,11 +26,12 @@ Load the mode file only when it runs. `a11y <mode>` runs it directly. A mode the
 | `audit` | After setup: static audit, walk plan, summary; writes audit, plan and `ACCESSIBILITY.md` only | `modes/audit.md` |
 | `walk <chunk>` | Walk chosen flows in a real browser; drafts the statement after the first chunk (Full; Middle when a contract asks) | `modes/walk.md` |
 | `gate` | CI job, known-failures baseline, definition of done | `modes/gate.md` |
-| `check` | One UI card or PR: lint, touched flows, verdict | `modes/check.md` |
+| `check` | A component, page, card or PR: lint, review, touched flows, verdict. Works without setup (a spot check) | `modes/check.md` |
 | `release` | Manual assistive-tech pass and statement review | `modes/release.md` |
 
 ## Always
 
+- **Every mode starts with the update check** (`node <skill>/scripts/update-check.mjs`, once a day at most). If the line says a newer kit is available, say so and carry on; never update the kit yourself. Not run by the gate or CI.
 - **Show before writing.** Before writing committed files, list them (path, one line, committed or git-ignored) and wait for OK; the person may drop items.
 - **Say only what ran.** Name the checks, flows, states and widths you ran, and what you did not reach. "axe clean" and "Lighthouse 100" are not conformance; automated checks cover only part of the problem (`references/findings.md`).
 - **A bare "is it accessible? yes or no" gets an honest answer:** what was checked (checks, flows, widths), what was not, and no yes/no claim. Say what would be needed for a stronger statement (a walk, a manual screen-reader pass).
