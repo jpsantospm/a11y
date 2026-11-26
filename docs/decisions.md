@@ -33,7 +33,7 @@ Why the kit is built the way it is, and the decisions taken with their dates. Ea
 | `references/` | Plain-language references; `law/`, `manual/` inside |
 | `templates/` | Files the kit fills in for a project |
 | `scripts/` | `static/` (detection, triage, config validation), `walk/`, `gate/` (ratchet, CI template), `findings.mjs` |
-| `evals/`, `test/` | Evals and fixture projects; kit tests |
+| `evals/` | Evals and fixture projects; kit tests are `*.test.mjs` next to the code |
 
 Scripts are Node ESM (`.mjs`), Node ≥ 20, no build step; tests use `node:test` (`npm test`).
 
@@ -46,7 +46,7 @@ Scripts are Node ESM (`.mjs`), Node ≥ 20, no build step; tests use `node:test`
 - **`ACCESSIBILITY.md` and the statement are separate:** one for contributors and agents, one for users and the regulator; filled from the same data, and a change that closes a gap updates both.
 - **Findings cite a criterion or a blocked task.** Convention-based opinions are `recommended` at most.
 - **The gate is a ratchet, not a verdict.** It blocks new `required` failures and stale entries only, so a legacy project can start protecting itself before it has fixed anything.
-- **The kit is committed into the project** (`.agents/skills/a11y/` or the project's skills folder; `tools/a11y/` for PHP), so CI can run it. Its runtime packages are `dependencies`; setup adds the folder to the project's lint and test ignores. No partial copy in v0.1.
+- **The kit is committed into the project** (`.agents/skills/a11y/` or the project's skills folder, for every stack), so CI can run it. Its runtime packages are `dependencies`; setup adds the folder to the project's lint and test ignores. No partial copy in v0.1.
 - **Lint is recommended per stack, not adapted.** The gate reads two generic formats (ESLint JSON, html-validate JSON); the walk lints the rendered HTML for every stack.
 - **Light track** exists for private staff-only tools: lint-only gate, no statement, no legal checklist, with a fixability warning (`references/triage.md`).
 
@@ -65,7 +65,10 @@ Material copied or closely adapted from another project is listed in `THIRD_PART
 - **2026-11-25: `resold` is an input**, asked only when business customers are the sole audience; B2B2C or white-label means Full.
 - **2026-11-25: triage is asked again after 12 months**, as a one-line confirm.
 - **2026-11-25: manual findings stay out of `known-failures.json`**; they live in the audit and plan with evidence `manual`.
-- **2026-11-25: lint recommended per stack, hybrid PHP.** Linters and the gate-only config: `references/stacks.md`; PHP keeps the kit's npm side in `tools/a11y/`.
+- **2026-11-25: lint recommended per stack, hybrid PHP.** Linters and the gate-only config: `references/stacks.md`; PHP keeps the kit's `package.json` inside the kit folder.
 - **2026-11-25: one CI template** for Full and Light, with marked optional blocks.
 - **2026-11-25: the audit has no Block/Approve verdict.** A per-PR verdict ("OK to merge" / "fix first") belongs to `check`.
+- **2026-11-26: one kit location for all stacks:** `.agents/skills/a11y/` (or the project's skills folder), PHP included; the kit's `package.json` stays inside its folder; `tools/a11y` is gone.
+- **2026-11-26: the audit writes three files** (audit, plan, `ACCESSIBILITY.md`); `walk` drafts the statement after the first chunk and later chunks refresh it. A proposal or questions are written on request.
+- **2026-11-26: manual minimum is one desktop and one mobile reader** chosen from the audience; one file per release, a section per platform.
 - **2026-11-25: cut for v0.1:** `pr.*` config, `flows[].auth`, aria snapshots, `--no-walk`, the Light CI template; video-call and RTT checks are linked only when the audit finds real-time video.

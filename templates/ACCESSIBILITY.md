@@ -1,5 +1,6 @@
 <!--
 Filled by: `setup` (first version), refreshed by `audit`, `gate`, `release`.
+Defaults: every placeholder with a `, or "…"` part keeps that text when the value is not known yet; it names the mode that fills it. A field no mode asks yet says only "not set yet".
 Config fields: project.name, project.languages.default, triage.track, markets, target, flows, widths,
   stack.ci, people.*, docs.statement, docs.dir, gate.*.
 Track: Full = all sections. Middle = drop § 9 (no statement on this track).
@@ -9,39 +10,39 @@ Search the finished file for "{{" before committing.
 -->
 # Accessibility: {{project.name}}
 
-This file tells contributors and coding agents what accessibility means in this project and what to check before changing it. It is not a conformance claim and not legal advice. The public statement (for users and the regulator) is separate: {{docs.statement, or "none (Middle and Light tracks)"}}.
+This file tells contributors and coding agents what accessibility means in this project and what to check before changing it. It is not a conformance claim and not legal advice. The public statement (for users and the regulator) is separate: {{docs.statement, or "none yet; written by walk (none on Light)"}}.
 
 ## 1. Target and track
 
 | | |
 |---|---|
 | Standard | WCAG {{target.wcag}} level {{target.level}} |
-| Markets | {{markets}} |
+| Markets | {{markets, or "not set yet; asked by setup"}} |
 | Track | {{triage.track}} (decided {{triage.decidedOn}}; asked again if audience or markets change, or after 12 months) |
-| Accessibility decider | {{people.a11yDecider}} |
+| Accessibility decider | {{people.a11yDecider, or "not set yet"}} |
 | Last reviewed | {{YYYY-MM-DD}} |
 
 ## 2. State today
 
 | | |
 |---|---|
-| Last audit | {{audit file link and date}} |
-| Open findings | required {{n}} · recommended {{n}} · optional {{n}} · needs-human {{n}} (manual findings from the audit and plan count as open) |
-| Flows walked | {{n of n}}: {{walked flow ids}} |
+| Last audit | {{audit file link and date, or "none yet; written by audit"}} |
+| Open findings | {{required n · recommended n · optional n · needs-human n, or "none yet; written by audit"}} (manual findings from the audit and plan count as open) |
+| Flows walked | {{n of n: walked flow ids, or "none yet; written by walk"}} |
 | Flows not walked | {{flow ids, or "none"}} |
-| Last manual assistive-technology pass | {{date or "never"}} (one line per pass is logged here by `release`) |
+| Last manual assistive-technology pass | {{date, or "never"}} (one line per pass is logged here by `release`) |
 
 Automated checks find only part of the problem (see `references/findings.md`). "No findings" never means "accessible".
 
 ## 3. Scope
 
-- In scope: {{apps, flows and screens}}
-- Out of scope, with reason and who owns it: {{list}}
-- Third-party parts a user needs to finish a task (login provider, payments, embeds): {{list, owner, status}}. They count as part of the experience.
+- In scope: {{apps, flows and screens, or "none yet; written by audit"}}
+- Out of scope, with reason and who owns it: {{list, or "none yet; written by audit"}}
+- Third-party parts a user needs to finish a task (login provider, payments, embeds): {{list, owner, status, or "none yet; written by audit"}}. They count as part of the experience.
 
 ## 4. Gates and definition of done
 
-- CI gate: {{what runs, where; known failures in `gate.knownFailures`}}. It fails on a new required finding and on a stale entry in the known-failures file. Recommended findings never fail it.
+- CI gate: {{what runs, where; known failures in `gate.knownFailures`, or "none yet; set up by gate"}}. It fails on a new required finding and on a stale entry in the known-failures file. Recommended findings never fail it.
 - Definition of done for any UI change: `{{docs.dir}}/dod.md` (written by `gate`).
 
 ## 5. What contributors and coding agents check
@@ -60,13 +61,13 @@ Automated checks find only part of the problem (see `references/findings.md`). "
 
 Editors: the ESLint extension (and, for VS Code, the Deque axe Linter extension, free to install) show a11y rules while typing; see `references/stacks.md` in the kit.
 
+Not planned yet; set by `release`. When `release` has chosen the readers (one desktop and one mobile, from the audience), `release` replaces this line with a table:
+
 | Platform | Browser | Assistive technology | Who tests |
 |---|---|---|---|
-| {{macOS}} | {{Safari}} | {{VoiceOver}} | {{people.atTesters name}} |
-| {{Windows}} | {{Firefox}} | {{NVDA}} | {{name}} |
-| {{iOS}} | {{Safari}} | {{VoiceOver}} | {{name}} |
+| {{platform}} | {{browser}} | {{reader}} | {{people.atTesters name, or "not set yet; asked by release"}} |
 
-Pass details: `{{docs.dir}}/manual-pass-<release>-<platform>.md` (written by `release`).
+Pass details: `{{docs.dir}}/manual-pass-<release>.md` (one file per release, a section per platform; written by `release`).
 
 ## 7. Known gaps
 
@@ -74,13 +75,13 @@ The accepted list is the file named in `gate.knownFailures`: only what the gate 
 
 ## 8. How to report a barrier
 
-{{Accessible contact, e.g. an email address or form}}. We do not ask anyone to say whether they have a disability. A reply is promised within {{reply time, or "no time promised yet"}}.
-<!-- Light track, add: "Staff change. If someone needs this tool adapted, tell {{owner}}; we fix it, we do not wait for the next audit." -->
+{{Accessible contact, e.g. an email address or form, or "not set yet"}}. We do not ask anyone to say whether they have a disability. A reply is promised within {{reply time, or "no time promised yet"}}.
+<!-- Light track, add: "Staff change. If someone needs this tool adapted, tell {{people.accountOwner, or "not set yet"}}; we fix it, we do not wait for the next audit." -->
 
 ## 9. Public statement
 
-{{Link to the statement and who updates it.}} A change that closes or opens a gap updates this file and the statement in the same pull request.
+{{Link to the statement and who updates it, or "none yet; written by walk"}}. A change that closes or opens a gap updates this file and the statement in the same pull request.
 
 ## 10. Ownership
 
-Owner: {{people.accountOwner}}. Reviewed at least every {{interval}} and on any change of scope.
+Owner: {{people.accountOwner, or "not set yet"}}. Reviewed at least every {{interval, or "not set yet"}} and on any change of scope.

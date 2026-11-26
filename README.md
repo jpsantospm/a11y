@@ -13,11 +13,11 @@ One skill, `a11y`. Run it with no argument and it reports where the project stan
 | Mode | What it does |
 |---|---|
 | `setup` | Run once: about eight questions to pick the right track, detect the stack, write `a11y.config.json`, recommend and set up the stack's lint |
-| `audit` | Full audit: static checks, a plan for walking the main flows, a short summary up top, a draft accessibility statement (Full track) |
-| `walk <chunk>` | Walks one or more user flows in a real browser (Playwright + axe and more) |
+| `audit` | Full audit: static checks, a plan for walking the main flows, a short summary up top; writes three files: audit, plan, `ACCESSIBILITY.md` |
+| `walk <chunk>` | Walks one or more user flows in a real browser (Playwright + axe and more); after the first chunk drafts the accessibility statement (Full track) |
 | `gate` | Proposes the CI job, the baseline of known failures and the definition of done |
 | `check` | Per UI card or PR: lint on changed files, the gate on the flows it touches, the definition of done, and a verdict (OK to merge / fix first) |
-| `release` | Manual assistive-tech checklist, and a review of the accessibility statement |
+| `release` | Manual assistive-tech pass (one desktop and one mobile reader, from your audience) and a review of the accessibility statement |
 
 Before writing anything into your project, the skill lists the files it will write and waits for your OK.
 
@@ -31,7 +31,7 @@ npx skills add jpsantos7/a11y
 
 Setup then installs the kit's packages (`npm ci --prefix <folder>`) and its browser (`npx --prefix <folder> playwright install chromium`), and adds the folder to your lint and test ignore lists. There is no partial copy in v0.1.
 
-**PHP projects:** put this whole folder in `tools/a11y/`. It carries its own `package.json` (and lockfile), so the project root stays PHP-only: no `package.json` there. Run everything from the project root with `tools/a11y/` as `<skill>` (`npm ci --prefix tools/a11y`).
+**Every stack, PHP included:** the kit goes in the same place. It carries its own `package.json` (and lockfile) inside its folder, so a PHP project root stays free of npm files; Node is needed only for the kit folder (no local Node: the Playwright Docker image; CI has Node). Run everything from the project root with the kit folder as `<skill>`.
 
 ## Layout
 

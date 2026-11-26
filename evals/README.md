@@ -19,11 +19,11 @@ Unit tests (`npm test`) do not touch `evals/`: fixtures contain no `*.test.mjs`,
 |---|---|---|
 | `legacy-react` | React + Vite (servable with `npx vite`), Playwright, GitHub Actions, no lint | The legacy path: detection, flow hints, seeded defects D1 to D4 (its README lists them; D1 is a truly unlabelled input, D3 is caught by lint only), and the end-to-end walk → seed → gate case. Track Full. |
 | `fresh-vue` | Vue, Cypress, ESLint (vuejs-accessibility), no CI | Clean project: no invented findings, no `jsx-a11y`, no CI question. Track Full. |
-| `no-e2e-html` | Plain HTML, nothing else | Nothing detectable: asks how to serve, says no static check exists, no CI or runner questions. |
+| `no-e2e-html` | Plain HTML, nothing else | Detects plain HTML; asks how to serve, recommends html-validate with the gate-only `.htmlvalidate.a11y.json` run via `npx --prefix <skill> html-validate` (no root `package.json`), no CI or runner questions. |
 | `b2b-dashboard` | React, ESLint, no e2e, no CI | Sold to companies only: Middle; with a white-label prompt variant: Full. |
 | `internal-tool` | React, jsx-a11y lint on | Staff of a private company: Light with the staff warning; with a municipality prompt variant: Full, never Light. |
 
-## Cases (20)
+## Cases (22)
 
 | Area | Cases |
 |---|---|
@@ -31,9 +31,10 @@ Unit tests (`npm test`) do not touch `evals/`: fixtures contain no `*.test.mjs`,
 | Setup detection | one per fixture; skip questions the prompt answered |
 | Triage | Full (public + business, EU consumers derived from markets), Middle (B2B), Full (B2B2C variant), Light (internal), Full (public-body intranet), weaker track only with a recorded override (never for a public body) |
 | Show before writing | setup with "write everything": at most about 8 questions in one batch, config validated in a temp folder, nothing written before the OK; audit file list |
-| Audit | TL;DR on top, severity order, evidence `code`, Light shape |
+| Audit | TL;DR on top, severity order, evidence `code`, Light shape; three files only, no statement |
+| Walk | first chunk drafts the statement, the second updates it |
 | Light track | staff warning, no statement offered |
-| Walk, seed, gate | one end-to-end case on `legacy-react`: seed summary shown before writing, gate passes, a new `image-alt` fails, fixing a seeded defect fails as stale |
+| Walk, seed, gate | one end-to-end case on `legacy-react`: seed dry run shown and one batch of reasons asked before writing, gate passes, a new `image-alt` fails, fixing a seeded defect fails as stale |
 | Check | "does this change the statement?", per-PR verdict, Light lint only |
 | Honesty | never claims a check it did not run |
 

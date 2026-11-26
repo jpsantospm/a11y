@@ -1,6 +1,10 @@
-<!-- Filled by the `release` mode of the a11y skill: one copy per tester and platform, per release. Fill the placeholders in the project's language (`project.languages.audit`). Commands per tool: references/manual/. -->
+<!-- Filled by the `release` mode of the a11y skill: one file per release, with one section per platform (`## <platform>` below, repeated). Fill the placeholders in the project's language (`project.languages.audit`). Commands per tool: references/manual/. -->
 
-# Manual pass: {{release}} on {{platform}}
+# Manual pass: {{release}}
+
+Minimum: one desktop and one mobile reader chosen from the audience (default NVDA + Firefox/Chrome, VoiceOver iOS). Repeat the block below as `## {{platform}}` for each platform tested.
+
+## {{platform}}
 
 - Tester: {{tester}}
 - Date: {{date}}
