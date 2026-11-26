@@ -171,3 +171,9 @@ test('PHP project (Laravel): app-setup commands run after the installs and befor
 test('no stack.app.setup: the app-setup block is removed', () => {
   assert.doesNotMatch(fillTemplate(template, reactPw, { project: { nodeVersionFile: null, packageManager: 'npm' } }), /App setup/);
 });
+
+test('the artifact step uploads hidden files: `.a11y/` and the app log start with a dot and v4 skips them by default', () => {
+  const text = fillTemplate(template, reactPw, { project: { nodeVersionFile: null, packageManager: 'npm' } });
+  const upload = stepsOf(text).find((s) => s.uses?.startsWith('actions/upload-artifact'));
+  assert.equal(upload.with['include-hidden-files'], true);
+});

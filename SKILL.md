@@ -1,6 +1,6 @@
 ---
 name: a11y
-description: Web accessibility. Use to check a component, page, UI change or PR for accessibility (no setup needed), or to take a project from setup to release: audit it, walk its flows in a browser, add an a11y CI gate, write or update an accessibility statement, work out WCAG/EAA/EN 301 549 obligations.
+description: "Web accessibility. Use to check a component, page, UI change or PR for accessibility (no setup needed), or to take a project from setup to release: audit it, walk its flows in a browser, add an a11y CI gate, write or update an accessibility statement, work out WCAG/EAA/EN 301 549 obligations."
 ---
 
 # a11y

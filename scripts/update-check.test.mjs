@@ -84,3 +84,13 @@ test('cache is ignored when the local version changed', async () => {
   assert.match(await updateCheck(o(B)), /up to date/i);
   assert.equal(calls, 2);
 });
+
+test('a lock entry with a ref (installed from a branch or tag) is compared with that ref, not HEAD', async () => {
+  const projectDir = dir();
+  writeFileSync(join(projectDir, 'skills-lock.json'), lock({ source: 'jpsantos7/a11y', ref: 'real-run', commit: A }));
+  assert.deepEqual(localVersion({ projectDir, skillDir: dir() }), { local: A, source: 'jpsantos7/a11y', ref: 'real-run' });
+  const asked = [];
+  const out = await updateCheck(base({ projectDir, lsRemote: async (url, ref) => { asked.push(ref); return A; } }));
+  assert.deepEqual(asked, ['real-run']);
+  assert.match(out, /up to date/i);
+});
