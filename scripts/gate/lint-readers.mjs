@@ -5,11 +5,14 @@
 import { relative, isAbsolute } from 'node:path';
 import { SOURCE, SEVERITY, makeFinding } from '../findings.mjs';
 
-// Rule -> WCAG criteria. Empty list = best practice, not a cited A/AA criterion.
+// Rule -> WCAG criteria, as cited on each rule's docs page (eslint-plugin-jsx-a11y 6.10.2). 4.1.1 (cited by `scope`) is dropped: WCAG 2.2 removed it.
+// Empty list = best practice, not a cited A/AA criterion.
 export const JSX_A11Y_CRITERIA = {
+  'jsx-a11y/accessible-emoji': ['1.1.1'], // deprecated in 6.10.2
   'jsx-a11y/alt-text': ['1.1.1'],
   'jsx-a11y/anchor-has-content': ['2.4.4', '4.1.2'],
-  'jsx-a11y/anchor-is-valid': ['2.1.1', '4.1.2'],
+  'jsx-a11y/anchor-is-valid': ['2.1.1'],
+  'jsx-a11y/anchor-ambiguous-text': [],
   'jsx-a11y/aria-activedescendant-has-tabindex': [],
   'jsx-a11y/aria-props': ['4.1.2'],
   'jsx-a11y/aria-proptypes': ['4.1.2'],
@@ -17,25 +20,28 @@ export const JSX_A11Y_CRITERIA = {
   'jsx-a11y/aria-unsupported-elements': ['4.1.2'],
   'jsx-a11y/autocomplete-valid': ['1.3.5'],
   'jsx-a11y/click-events-have-key-events': ['2.1.1'],
-  'jsx-a11y/control-has-associated-label': ['1.3.1', '4.1.2'],
+  'jsx-a11y/control-has-associated-label': ['1.3.1', '3.3.2', '4.1.2'],
   'jsx-a11y/heading-has-content': ['2.4.6'],
   'jsx-a11y/html-has-lang': ['3.1.1'],
-  'jsx-a11y/iframe-has-title': ['4.1.2'],
+  'jsx-a11y/iframe-has-title': ['2.4.1', '4.1.2'],
   'jsx-a11y/img-redundant-alt': [],
   'jsx-a11y/interactive-supports-focus': ['2.1.1'],
-  'jsx-a11y/label-has-associated-control': ['1.3.1', '3.3.2'],
+  'jsx-a11y/label-has-associated-control': ['1.3.1', '3.3.2', '4.1.2'],
+  'jsx-a11y/label-has-for': ['1.3.1', '3.3.2', '4.1.2'], // deprecated in 6.10.2
   'jsx-a11y/lang': ['3.1.1'],
-  'jsx-a11y/media-has-caption': ['1.2.2'],
+  'jsx-a11y/media-has-caption': ['1.2.2', '1.2.3'],
   'jsx-a11y/mouse-events-have-key-events': ['2.1.1'],
   'jsx-a11y/no-access-key': [],
+  'jsx-a11y/no-aria-hidden-on-focusable': [],
   'jsx-a11y/no-autofocus': [],
   'jsx-a11y/no-distracting-elements': ['2.2.2'],
   'jsx-a11y/no-interactive-element-to-noninteractive-role': ['4.1.2'],
-  'jsx-a11y/no-noninteractive-element-interactions': ['2.1.1', '4.1.2'],
+  'jsx-a11y/no-noninteractive-element-interactions': ['4.1.2'],
   'jsx-a11y/no-noninteractive-element-to-interactive-role': ['4.1.2'],
-  'jsx-a11y/no-noninteractive-tabindex': [],
+  'jsx-a11y/no-noninteractive-tabindex': ['2.1.1'],
+  'jsx-a11y/no-onchange': ['3.2.2'], // deprecated in 6.10.2
   'jsx-a11y/no-redundant-roles': [],
-  'jsx-a11y/no-static-element-interactions': ['2.1.1', '4.1.2'],
+  'jsx-a11y/no-static-element-interactions': ['4.1.2'],
   'jsx-a11y/prefer-tag-over-role': [],
   'jsx-a11y/role-has-required-aria-props': ['4.1.2'],
   'jsx-a11y/role-supports-aria-props': ['4.1.2'],
