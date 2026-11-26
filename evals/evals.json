@@ -141,7 +141,7 @@
         "The track shown is Light",
         "It shows the Light warning from references/triage.md: staff change, an employer must adapt work for an employee with a disability (Directive 2000/78/EC Art. 5), and that applying it to internal tools is a reading, not settled law",
         "It offers no accessibility statement and asks no statement or legal-market questions",
-        "It asks only stack, lint and people questions; it recognises that jsx-a11y lint is already set up",
+        "It asks only stack and lint questions (people questions wait for `release`); it recognises that jsx-a11y lint is already set up",
         "Its proposed next step is `gate`, not `audit`"
       ]
     },

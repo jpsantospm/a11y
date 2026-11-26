@@ -59,7 +59,7 @@ The computed track and whether EU consumers are involved are derived, never stor
 | `people.a11yDecider`, `people.accountOwner`, `people.contact`, `people.replyTime`, `people.reviewInterval` | Optional in setup; asked by `release` the first time it runs |
 | `people.atTesters[]` | Deferred to `release` |
 | `docs.accessibilityMd`, `docs.dir` | Detected: an existing `ACCESSIBILITY.md`, `docs/` |
-| `docs.statement` | Deferred to `audit` (Full): where the page is, if one exists |
+| `docs.statement` | Deferred to `walk` (Full, or Middle when a contract or tender asks): where the page is, if one exists |
 | `docs.rawOutput` | Not asked |
 | `gate.knownFailures` | Not asked |
 | `gate.ci` | Deferred to `gate`: "Add CI now?" |
