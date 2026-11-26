@@ -3,7 +3,10 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { spawnSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
-import { validateConfig } from './validate-config.mjs';
+import { mkdtempSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { validateConfig, configWarnings } from './validate-config.mjs';
 
 const exampleUrl = new URL('../../schema/a11y.config.example.json', import.meta.url);
 const example = () => JSON.parse(readFileSync(exampleUrl, 'utf8'));
@@ -123,17 +126,83 @@ test('the track may be stronger than the triage says', () => {
   assert.deepEqual(validateConfig(s), []);
 });
 
-test('a weaker track needs triage.override with who and why', () => {
+test('a weaker track than computed needs triage.override {by, reason, on}', () => {
   const c = light(); c.triage = { ...c.triage, audience: ['public'], track: 'light' };
   has(validateConfig(c), 'triage.override');
-  c.triage.override = { track: 'light', by: 'Ana', reason: 'Pilot with 5 users, public launch is next year', on: '2026-11-25' };
+  c.triage.override = { by: 'Ana', reason: 'Pilot with 5 users, public launch is next year', on: '2026-11-25' };
   assert.deepEqual(validateConfig(c), []);
 });
 
-test('a public body can never override to a weaker track', () => {
-  const c = light(); c.triage = { ...c.triage, operator: 'public-body', track: 'light',
+test('override must not carry a track: the track in use is triage.track', () => {
+  const c = light(); c.triage = { ...c.triage, audience: ['public'], track: 'light',
     override: { track: 'light', by: 'Ana', reason: 'x', on: '2026-11-25' } };
+  has(validateConfig(c), 'track');
+});
+
+test('override needs by, reason and on', () => {
+  for (const missing of ['by', 'reason', 'on']) {
+    const c = light(); c.triage = { ...c.triage, audience: ['public'], track: 'light',
+      override: { by: 'Ana', reason: 'x', on: '2026-11-25' } };
+    delete c.triage.override[missing];
+    assert.ok(validateConfig(c).length > 0, missing);
+  }
+});
+
+test('an override that is not needed (track not weaker) is accepted', () => {
+  const c = example(); c.triage.override = { by: 'Ana', reason: 'x', on: '2026-11-25' };
+  assert.deepEqual(validateConfig(c), []);
+});
+
+test('a public body can never go weaker, with or without override', () => {
+  const c = light(); c.triage = { ...c.triage, operator: 'public-body', track: 'light' };
   has(validateConfig(c), 'public body');
+  c.triage.override = { by: 'Ana', reason: 'x', on: '2026-11-25' };
+  has(validateConfig(c), 'public body');
+});
+
+test('the computed track is recomputed, not stored: markets and audience decide it', () => {
+  const c = example(); c.triage = { ...c.triage, audience: ['business'], track: 'light' };
+  has(validateConfig(c), 'triage.override');
+});
+
+test('stack.lint.command that does not mention stack.lint.config is a warning, not an error', () => {
+  const c = example();
+  assert.deepEqual(validateConfig(c), []);
+  assert.deepEqual(configWarnings(c), []);
+  c.stack.lint.command = 'npx eslint -f json -o eslint-report.json .';
+  assert.deepEqual(validateConfig(c), []);
+  assert.match(configWarnings(c).join('\n'), /stack\/lint\/command.*eslint\.a11y\.config\.mjs/);
+});
+
+test('no lint config or command -> no warning', () => {
+  const c = example(); delete c.stack.lint.config; delete c.stack.lint.command;
+  assert.deepEqual(configWarnings(c), []);
+});
+
+test('the examples set stack.lint.config to the gate-only config', () => {
+  assert.equal(example().stack.lint.config, 'eslint.a11y.config.mjs');
+  assert.equal(light().stack.lint.config, 'eslint.a11y.config.mjs');
+});
+
+test('CLI prints warnings and still exits 0', () => {
+  const dir = mkdtempSync(join(tmpdir(), 'a11y-cfg-'));
+  const c = example(); c.stack.lint.command = 'npx eslint .';
+  const f = join(dir, 'a11y.config.json'); writeFileSync(f, JSON.stringify(c));
+  const r = spawnSync('node', [fileURLToPath(new URL('./validate-config.mjs', import.meta.url)), f], { encoding: 'utf8' });
+  assert.equal(r.status, 0);
+  assert.match(r.stderr + r.stdout, /warning/i);
+});
+
+test('stack.app.setup is a list of strings; gate.lightOnPhp is walk | pest | none', () => {
+  const c = example();
+  c.stack.app.setup = ['composer install', 'cp .env.example .env'];
+  c.gate.lightOnPhp = 'pest';
+  assert.deepEqual(validateConfig(c), []);
+  c.stack.app.setup = 'composer install';
+  assert.ok(validateConfig(c).length > 0);
+  c.stack.app.setup = ['composer install'];
+  c.gate.lightOnPhp = 'maybe';
+  has(validateConfig(c), 'lightOnPhp');
 });
 
 test('flows[].after must name an existing flow', () => {

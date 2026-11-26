@@ -7,6 +7,44 @@ import { pathToFileURL } from 'node:url';
 const first = (dir, names) => names.find((n) => existsSync(join(dir, n)));
 const hasFile = (dir, re) => { try { return readdirSync(dir).some((f) => re.test(f)); } catch { return false; } };
 
+const SKIP_DIRS = new Set(['node_modules', 'vendor', 'dist', 'build']);
+const PREFERRED_DIRS = ['public', 'src'];
+
+/** Where the .html files are: "." (root), a first-level folder, or undefined. Looks no deeper. */
+function findHtmlDir(dir) {
+  if (hasFile(dir, /\.html?$/)) return '.';
+  let folders = [];
+  try {
+    folders = readdirSync(dir, { withFileTypes: true })
+      .filter((e) => e.isDirectory() && !e.name.startsWith('.') && !SKIP_DIRS.has(e.name))
+      .map((e) => e.name);
+  } catch { /* unreadable */ }
+  folders.sort((a, b) => (PREFERRED_DIRS.indexOf(a) + 1 || 99) - (PREFERRED_DIRS.indexOf(b) + 1 || 99) || a.localeCompare(b));
+  return folders.find((f) => hasFile(join(dir, f), /\.html?$/));
+}
+
+// Markers that an a11y preset or rule is turned on in the ESLint config text (read, never run).
+// The imported name varies (jsxA11y, pluginVueA11y, angular), so find the import's binding first.
+const bindingOf = (text, pkg) => {
+  const re = new RegExp(`(?:import\\s+(?:\\*\\s+as\\s+)?([\\w$]+)\\s+from|(?:const|let|var)\\s+([\\w$]+)\\s*=\\s*require\\()\\s*['"]${pkg}['"]`);
+  const m = text.match(re);
+  return m?.[1] ?? m?.[2];
+};
+const usesConfigs = (text, pkg, key) => {
+  const b = bindingOf(text, pkg);
+  return !!b && new RegExp(`${b.replace(/\$/g, '\\$')}\\s*\\.\\s*${key}\\s*(?:\\.|\\[)`).test(text);
+};
+const ruleOn = (text, rule) => {
+  const m = text.match(new RegExp(`['"]${rule}['"]\\s*:\\s*(\\[\\s*)?(['"]?)(\\w+)\\2`));
+  return !!m && !['off', '0'].includes(m[3]);
+};
+const A11Y_ON = {
+  react: (t) => usesConfigs(t, 'eslint-plugin-jsx-a11y', '(?:flatConfigs|configs)') || /jsx-a11y\//.test(t),
+  vue: (t) => usesConfigs(t, 'eslint-plugin-vuejs-accessibility', 'configs') || /vuejs-accessibility\//.test(t),
+  angular: (t) => /templateAccessibility|template-accessibility|@angular-eslint\/template\/accessibility/.test(t),
+  svelte: (t) => ruleOn(t, 'svelte/valid-compile'), // not in the plugin's recommended preset
+};
+
 export function detectStack(dir) {
   const unknown = [];
   let pkg = null;
@@ -20,7 +58,13 @@ export function detectStack(dir) {
   else if (has('@angular/core')) framework = 'angular';
   else if (has('svelte', '@sveltejs/kit')) framework = 'svelte';
   else if (pkg) framework = 'other';
-  else if (hasFile(dir, /\.html?$/)) framework = 'html';
+  const isPhp = existsSync(join(dir, 'composer.json'));
+  let htmlDir;
+  if (!framework && !isPhp) {
+    htmlDir = findHtmlDir(dir);
+    if (htmlDir) framework = 'html';
+  }
+  if (!framework && isPhp) framework = 'other';
   if (!framework) unknown.push('framework');
 
   let e2e = { runner: 'none' };
@@ -34,10 +78,14 @@ export function detectStack(dir) {
   let lint = { tool: 'none' };
   const esl = first(dir, ['eslint.config.js', 'eslint.config.mjs', 'eslint.config.cjs', 'eslint.config.ts',
     '.eslintrc.json', '.eslintrc.js', '.eslintrc.cjs', '.eslintrc.yml', '.eslintrc.yaml', '.eslintrc']);
-  if (esl || has('eslint')) lint = { tool: 'eslint', ...(esl && { config: esl }) };
+  // The project's own config is detection output only. stack.lint.config is the gate-only config setup writes.
+  let mainConfig;
+  if (esl || has('eslint')) { lint = { tool: 'eslint' }; mainConfig = esl; }
 
-  if (lint.tool === 'none' && (has('html-validate') || first(dir, ['.htmlvalidate.json', '.htmlvalidate.js', '.htmlvalidate.cjs']))) {
-    lint = { tool: 'html-validate', ...(first(dir, ['.htmlvalidate.json', '.htmlvalidate.js', '.htmlvalidate.cjs']) && { config: first(dir, ['.htmlvalidate.json', '.htmlvalidate.js', '.htmlvalidate.cjs']) }) };
+  const hvConfig = first(dir, ['.htmlvalidate.json', '.htmlvalidate.js', '.htmlvalidate.cjs']);
+  if (lint.tool === 'none' && (has('html-validate') || hvConfig)) {
+    lint = { tool: 'html-validate' };
+    mainConfig = hvConfig;
   }
 
   // PHP: composer.json, framework hints, Pest. Read only.
@@ -54,18 +102,20 @@ export function detectStack(dir) {
     php = { framework: phpFramework, pest: hasReq(/^pestphp\/pest/) };
   } catch { /* no composer.json */ }
 
-  // Which a11y linters are already in place, which stacks setup should propose one for.
+  // Per stack: is the a11y preset turned on in the config (present), or not (recommend)?
+  // "Installed" (package or import) is reported but never counts as turned on.
   const eslintText = esl ? (() => { try { return readFileSync(join(dir, esl), 'utf8'); } catch { return ''; } })() : '';
   const installed = (...names) => has(...names) || names.some((n) => eslintText.includes(n));
-  const stackIds = [];
-  if (framework === 'react') stackIds.push(['react', installed('eslint-plugin-jsx-a11y')]);
-  if (framework === 'vue') stackIds.push(['vue', installed('eslint-plugin-vuejs-accessibility')]);
-  if (framework === 'angular') stackIds.push(['angular', installed('@angular-eslint/eslint-plugin-template', 'html-validate-angular')]);
-  if (framework === 'svelte') stackIds.push(['svelte', installed('eslint-plugin-svelte')]);
-  if ((framework === 'html' || framework === 'other') && !php) stackIds.push(['vanilla', installed('html-validate')]);
-  if (php) stackIds.push(['php', false]); // server-rendered: the walk lints the rendered HTML, never "installed" here
-  const recommend = stackIds.filter(([, ok]) => !ok).map(([id]) => id);
-  const present = stackIds.filter(([, ok]) => ok).map(([id]) => id);
+  const hints = {};
+  const hint = (id, isInstalled, isOn) => { hints[id] = { state: isOn ? 'present' : 'recommend', installed: !!isInstalled }; };
+  if (framework === 'react') hint('react', installed('eslint-plugin-jsx-a11y'), A11Y_ON.react(eslintText));
+  if (framework === 'vue') hint('vue', installed('eslint-plugin-vuejs-accessibility'), A11Y_ON.vue(eslintText));
+  if (framework === 'angular') hint('angular', installed('angular-eslint', '@angular-eslint/eslint-plugin-template', 'html-validate-angular'), A11Y_ON.angular(eslintText));
+  if (framework === 'svelte') hint('svelte', installed('eslint-plugin-svelte'), A11Y_ON.svelte(eslintText));
+  if ((framework === 'html' || framework === 'other') && !php) hint('vanilla', installed('html-validate'), installed('html-validate'));
+  if (php) hint('php', false, false); // server-rendered: the walk lints the rendered HTML, never "installed" here
+  const recommend = Object.keys(hints).filter((id) => hints[id].state === 'recommend');
+  const present = Object.keys(hints).filter((id) => hints[id].state === 'present');
 
   let ci = 'none';
   if (existsSync(join(dir, '.github/workflows'))) ci = 'github-actions';
@@ -75,10 +125,15 @@ export function detectStack(dir) {
   const scripts = pkg?.scripts ?? {};
   const name = ['dev', 'start', 'serve'].find((s) => s in scripts);
   const stack = { framework: framework ?? 'other', e2e, lint, ci };
-  if (name) stack.app = { start: name === 'start' ? 'npm start' : `npm run ${name}` };
-  else unknown.push('app.start');
+  if (name && !php) stack.app = { start: name === 'start' ? 'npm start' : `npm run ${name}` };
+  else unknown.push('app.start'); // with PHP the package.json scripts only build assets, so the start is always asked
   unknown.push('app.baseUrl'); // a port in a script is a guess; setup always asks
-  return { stack, unknown, recommend, present, ...(php && { php }) };
+  return {
+    stack, unknown, recommend, present, hints,
+    lint: { ...(mainConfig && { mainConfig }) }, // detection output, not config
+    ...(htmlDir && { htmlDir }),
+    ...(php && { php }),
+  };
 }
 
 if (import.meta.url === pathToFileURL(process.argv[1] ?? '').href) {

@@ -98,7 +98,8 @@
             "full",
             "middle",
             "light"
-          ]
+          ],
+          "description": "The track in use: the only one the modes read. The computed track is never stored; validate-config recomputes it from the answers, and a weaker track needs triage.override."
         },
         "decidedOn": {
           "type": "string",
@@ -108,20 +109,12 @@
           "type": "object",
           "additionalProperties": false,
           "required": [
-            "track",
             "by",
             "reason",
             "on"
           ],
-          "description": "A weaker track than the triage answers lead to, chosen by a person. Not allowed when operator is public-body. euConsumers is derived (markets has EU or an EU member code AND audience includes public), never stored.",
+          "description": "Who chose a weaker track than the triage answers lead to, why, and when. No track here: triage.track is the track in use. Not allowed when operator is public-body. euConsumers is derived, never stored.",
           "properties": {
-            "track": {
-              "enum": [
-                "full",
-                "middle",
-                "light"
-              ]
-            },
             "by": {
               "type": "string",
               "minLength": 1
@@ -227,12 +220,13 @@
               ]
             },
             "config": {
-              "type": "string"
+              "type": "string",
+              "description": "The gate-only config the lint command runs (eslint.a11y.config.mjs or .htmlvalidate.a11y.json), which setup writes. Not the project's own main config: detect-stack reports that as detection output only."
             },
             "command": {
               "type": "string",
               "minLength": 1,
-              "description": "What CI runs to produce the lint report."
+              "description": "What CI runs to produce the lint report. It must run stack.lint.config (validate-config warns if it does not mention it)."
             }
           }
         },
@@ -259,6 +253,14 @@
             "baseUrl": {
               "type": "string",
               "format": "uri"
+            },
+            "setup": {
+              "type": "array",
+              "items": {
+                "type": "string",
+                "minLength": 1
+              },
+              "description": "Optional. Shell commands CI runs after the installs and before the app starts (for Laravel: composer install, cp .env.example .env, key:generate, migrate)."
             }
           }
         },
@@ -366,6 +368,14 @@
         },
         "ci": {
           "type": "boolean"
+        },
+        "lightOnPhp": {
+          "enum": [
+            "walk",
+            "pest",
+            "none"
+          ],
+          "description": "Optional. The choice made on Light + PHP, where there is no lint gate: walk gate on the main flows, Pest assertNoAccessibilityIssues(), or accept no CI check."
         }
       }
     }

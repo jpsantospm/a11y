@@ -43,16 +43,15 @@ export function validateConfig(config) {
     }
   });
 
+  // The computed track is never stored: recompute it from the answers.
   const decided = decideTrack({ ...config.triage, markets: config.markets }).track;
-  const ov = config.triage.override;
-  if (TRACK_RANK[config.triage.track] < TRACK_RANK[decided]) {
-    if (config.triage.operator === 'public-body') {
-      errors.push(`/triage/track: "${config.triage.track}" is weaker than the "${decided}" track; a public body never gets a weaker track`);
-    } else if (!ov || ov.track !== config.triage.track || !ov.by || !ov.reason) {
-      errors.push(`/triage/override: "${config.triage.track}" is weaker than the "${decided}" track the triage answers lead to; record who chose it and why in triage.override {track, by, reason, on}`);
-    }
+  const weaker = TRACK_RANK[config.triage.track] < TRACK_RANK[decided];
+  if (weaker && config.triage.operator === 'public-body') {
+    errors.push(`/triage/track: "${config.triage.track}" is weaker than the "${decided}" track; a public body never gets a weaker track, even with an override`);
+  } else if (weaker && !config.triage.override) {
+    errors.push(`/triage/override: "${config.triage.track}" is weaker than the "${decided}" track the triage answers lead to; record who chose it and why in triage.override {by, reason, on}`);
   }
-  if (ov && config.triage.operator === 'public-body') {
+  if (config.triage.override && config.triage.operator === 'public-body') {
     errors.push('/triage/override: not allowed when the operator is a public body');
   }
 
@@ -85,6 +84,16 @@ export function validateConfig(config) {
   return errors;
 }
 
+/** Things worth saying that don't make the config invalid. Call on a config that passed validateConfig. */
+export function configWarnings(config) {
+  const warnings = [];
+  const { command, config: lintConfig } = config?.stack?.lint ?? {};
+  if (command && lintConfig && !command.includes(lintConfig)) {
+    warnings.push(`/stack/lint/command: does not mention stack.lint.config "${lintConfig}"; the gate reads the report of the gate-only config, so the command should run it (for example with -c ${lintConfig})`);
+  }
+  return warnings;
+}
+
 if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
   const path = resolve(process.argv[2] ?? 'a11y.config.json');
   let config;
@@ -100,5 +109,6 @@ if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.ur
     for (const e of errors) console.error(`  - ${e}`);
     process.exit(1);
   }
+  for (const w of configWarnings(config)) console.error(`warning: ${w}`);
   console.log(`${path} is valid.`);
 }

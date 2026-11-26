@@ -1,15 +1,20 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { fileURLToPath } from 'node:url';
+import { mkdtempSync, mkdirSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
 import { detectStack } from './detect-stack.mjs';
 
 const fx = (n) => fileURLToPath(new URL(`./__fixtures__/${n}`, import.meta.url));
 
 test('react + playwright + eslint + github actions', () => {
-  const { stack, unknown } = detectStack(fx('react-pw-gha'));
+  const detected = detectStack(fx('react-pw-gha'));
+  const { stack, unknown } = detected;
   assert.equal(stack.framework, 'react');
   assert.deepEqual(stack.e2e, { runner: 'playwright', config: 'playwright.config.ts' });
-  assert.deepEqual(stack.lint, { tool: 'eslint', config: 'eslint.config.js' });
+  assert.deepEqual(stack.lint, { tool: 'eslint' }); // stack.lint.config is the gate-only config; setup writes it
+  assert.equal(detected.lint.mainConfig, 'eslint.config.js');
   assert.equal(stack.ci, 'github-actions');
   assert.equal(stack.app.start, 'npm run dev');
   assert.deepEqual(unknown, ['app.baseUrl']);
@@ -48,11 +53,11 @@ test('angular: eslint without the template a11y rules -> recommend angular', () 
   assert.deepEqual(present, []);
 });
 
-test('svelte: eslint-plugin-svelte already there', () => {
+test('svelte: plugin installed but valid-compile not on -> recommend', () => {
   const { stack, recommend, present } = detectStack(fx('svelte'));
   assert.equal(stack.framework, 'svelte');
-  assert.deepEqual(recommend, []);
-  assert.deepEqual(present, ['svelte']);
+  assert.deepEqual(recommend, ['svelte']);
+  assert.deepEqual(present, []);
 });
 
 test('php (laravel + pest): php recommended, hints reported', () => {
@@ -62,10 +67,11 @@ test('php (laravel + pest): php recommended, hints reported', () => {
   assert.deepEqual(php, { framework: 'laravel', pest: true });
 });
 
-test('vue with vuejs-accessibility is present, not recommended', () => {
-  const { recommend, present } = detectStack(fx('vue-a11y'));
-  assert.deepEqual(recommend, []);
-  assert.deepEqual(present, ['vue']);
+test('vue with the vuejs-accessibility package only -> recommend (installed is not turned on)', () => {
+  const { recommend, present, hints } = detectStack(fx('vue-a11y'));
+  assert.deepEqual(recommend, ['vue']);
+  assert.deepEqual(present, []);
+  assert.deepEqual(hints.vue, { state: 'recommend', installed: true });
 });
 
 test('react without jsx-a11y recommends react; plain html recommends vanilla', () => {
@@ -75,7 +81,159 @@ test('react without jsx-a11y recommends react; plain html recommends vanilla', (
 });
 
 test('html-validate in package.json is detected as the lint tool when eslint is absent', () => {
-  const { stack, present } = detectStack(fx('html-validate'));
+  const { stack, present, lint } = detectStack(fx('html-validate'));
   assert.equal(stack.lint.tool, 'html-validate');
+  assert.equal(stack.lint.config, undefined);
+  assert.equal(lint.mainConfig, '.htmlvalidate.json');
   assert.deepEqual(present, ['vanilla']);
+});
+
+// --- helpers: build a throwaway project ---
+function project(files) {
+  const dir = mkdtempSync(join(tmpdir(), 'a11y-detect-'));
+  for (const [name, text] of Object.entries(files)) {
+    mkdirSync(join(dir, name, '..'), { recursive: true });
+    writeFileSync(join(dir, name), text);
+  }
+  return dir;
+}
+const pkgJson = (deps, extra = {}) => JSON.stringify({ devDependencies: { eslint: '^9.0.0', ...deps }, ...extra });
+
+// --- item 12: plain HTML one folder down ---
+test('html at the root -> html, htmlDir "."', () => {
+  const d = detectStack(project({ 'index.html': '<html></html>' }));
+  assert.equal(d.stack.framework, 'html');
+  assert.equal(d.htmlDir, '.');
+});
+test('html only in public/ -> html, htmlDir "public"', () => {
+  const d = detectStack(project({ 'public/index.html': '<html></html>' }));
+  assert.equal(d.stack.framework, 'html');
+  assert.equal(d.htmlDir, 'public');
+});
+test('html only in node_modules, dist, build, vendor or a dot-folder -> not html', () => {
+  const dir = project({ 'node_modules/x/a.html': '', 'dist/index.html': '', 'build/index.html': '', 'vendor/a.html': '', '.cache/a.html': '' });
+  const d = detectStack(dir);
+  assert.notEqual(d.stack.framework, 'html');
+  assert.equal(d.htmlDir, undefined);
+});
+test('html two folders down is not looked at', () => {
+  assert.notEqual(detectStack(project({ 'a/b/index.html': '' })).stack.framework, 'html');
+});
+test('composer.json + public/*.html -> never html', () => {
+  const d = detectStack(project({ 'composer.json': '{"require":{}}', 'public/index.html': '' }));
+  assert.notEqual(d.stack.framework, 'html');
+  assert.equal(d.htmlDir, undefined);
+});
+
+// --- item 13: PHP never takes its start from package.json ---
+test('php: package.json dev script is not offered as app.start; app.start is asked', () => {
+  const d = detectStack(fx('php-laravel'));
+  assert.equal(d.stack.app, undefined);
+  assert.ok(d.unknown.includes('app.start'));
+});
+
+// --- item 14: installed is not the same as turned on ---
+const flat = (head, body) => `${head}\nexport default [${body}];\n`;
+const state = (dir, id) => detectStack(dir).hints[id];
+
+test('react: jsx-a11y preset named -> present', () => {
+  const d = project({
+    'package.json': pkgJson({ react: '^18', 'eslint-plugin-jsx-a11y': '^6' }),
+    'eslint.config.js': flat("import jsxA11y from 'eslint-plugin-jsx-a11y';", 'jsxA11y.flatConfigs.recommended'),
+  });
+  assert.deepEqual(state(d, 'react'), { state: 'present', installed: true });
+  assert.deepEqual(detectStack(d).present, ['react']);
+});
+test('react: legacy plugin:jsx-a11y/recommended -> present', () => {
+  const d = project({
+    'package.json': pkgJson({ react: '^18', 'eslint-plugin-jsx-a11y': '^6' }),
+    '.eslintrc.json': '{"extends":["plugin:jsx-a11y/recommended"]}',
+  });
+  assert.equal(state(d, 'react').state, 'present');
+});
+test('react: package only, plugin imported but no preset -> recommend', () => {
+  const d = project({
+    'package.json': pkgJson({ react: '^18', 'eslint-plugin-jsx-a11y': '^6' }),
+    'eslint.config.js': flat("import jsxA11y from 'eslint-plugin-jsx-a11y';", '{ plugins: { "jsx-a11y": jsxA11y } }'),
+  });
+  assert.deepEqual(state(d, 'react'), { state: 'recommend', installed: true });
+  assert.deepEqual(detectStack(d).recommend, ['react']);
+});
+test('react: neither -> recommend, not installed', () => {
+  const d = project({ 'package.json': pkgJson({ react: '^18' }), 'eslint.config.js': 'export default [];' });
+  assert.deepEqual(state(d, 'react'), { state: 'recommend', installed: false });
+});
+
+test('vue: vuejs-accessibility flat/recommended -> present', () => {
+  const d = project({
+    'package.json': pkgJson({ vue: '^3', 'eslint-plugin-vuejs-accessibility': '^2' }),
+    'eslint.config.js': flat("import pluginVueA11y from 'eslint-plugin-vuejs-accessibility';", '...pluginVueA11y.configs["flat/recommended"]'),
+  });
+  assert.equal(state(d, 'vue').state, 'present');
+});
+test('vue: eslint-plugin-vue flat/recommended alone is not the a11y preset', () => {
+  const d = project({
+    'package.json': pkgJson({ vue: '^3', 'eslint-plugin-vue': '^9', 'eslint-plugin-vuejs-accessibility': '^2' }),
+    'eslint.config.js': flat("import pluginVue from 'eslint-plugin-vue';\nimport pluginVueA11y from 'eslint-plugin-vuejs-accessibility';", "...pluginVue.configs['flat/recommended']"),
+  });
+  assert.deepEqual(state(d, 'vue'), { state: 'recommend', installed: true });
+});
+test('vue: legacy plugin:vuejs-accessibility/recommended -> present', () => {
+  const d = project({
+    'package.json': pkgJson({ vue: '^3', 'eslint-plugin-vuejs-accessibility': '^2' }),
+    '.eslintrc.json': '{"extends":["plugin:vuejs-accessibility/recommended"]}',
+  });
+  assert.equal(state(d, 'vue').state, 'present');
+});
+
+test('svelte: valid-compile turned on -> present', () => {
+  const d = project({
+    'package.json': pkgJson({ svelte: '^5', 'eslint-plugin-svelte': '^3' }),
+    'eslint.config.js': flat("import svelte from 'eslint-plugin-svelte';", "...svelte.configs.recommended, { rules: { 'svelte/valid-compile': 'error' } }"),
+  });
+  assert.equal(state(d, 'svelte').state, 'present');
+});
+test('svelte: valid-compile set to off, or only the recommended preset -> recommend', () => {
+  const off = project({
+    'package.json': pkgJson({ svelte: '^5', 'eslint-plugin-svelte': '^3' }),
+    'eslint.config.js': flat("import svelte from 'eslint-plugin-svelte';", "{ rules: { 'svelte/valid-compile': 'off' } }"),
+  });
+  assert.equal(state(off, 'svelte').state, 'recommend');
+  const preset = project({
+    'package.json': pkgJson({ svelte: '^5', 'eslint-plugin-svelte': '^3' }),
+    'eslint.config.js': flat("import svelte from 'eslint-plugin-svelte';", '...svelte.configs.recommended'),
+  });
+  assert.equal(state(preset, 'svelte').state, 'recommend');
+});
+
+test('angular: templateAccessibility with angular-eslint -> present', () => {
+  const d = project({
+    'package.json': pkgJson({ '@angular/core': '^19', 'angular-eslint': '^19' }),
+    'eslint.config.js': flat("import angular from 'angular-eslint';", '{ files: ["**/*.html"], extends: [...angular.configs.templateAccessibility] }'),
+  });
+  assert.deepEqual(state(d, 'angular'), { state: 'present', installed: true });
+});
+test('angular: old package name + legacy accessibility preset -> present', () => {
+  const d = project({
+    'package.json': pkgJson({ '@angular/core': '^14', '@angular-eslint/eslint-plugin-template': '^14' }),
+    '.eslintrc.json': '{"overrides":[{"files":["*.html"],"extends":["plugin:@angular-eslint/template/accessibility"]}]}',
+  });
+  assert.equal(state(d, 'angular').state, 'present');
+});
+test('angular: template-accessibility file name in the config counts', () => {
+  const d = project({
+    'package.json': pkgJson({ '@angular/core': '^19', 'angular-eslint': '^19' }),
+    'eslint.config.js': "// uses template-accessibility\nexport default [];",
+  });
+  assert.equal(state(d, 'angular').state, 'present');
+});
+test('angular: angular-eslint only (recommended, no accessibility) -> recommend', () => {
+  const d = project({
+    'package.json': pkgJson({ '@angular/core': '^19', 'angular-eslint': '^19' }),
+    'eslint.config.js': flat("import angular from 'angular-eslint';", '...angular.configs.templateRecommended'),
+  });
+  assert.deepEqual(state(d, 'angular'), { state: 'recommend', installed: true });
+});
+test('angular: neither -> recommend, not installed', () => {
+  assert.deepEqual(state(fx('angular'), 'angular'), { state: 'recommend', installed: false });
 });
