@@ -2,7 +2,7 @@
 
 > **Draft.** Not yet checked against a real session. Verify the commands on your own setup before relying on them; the four minimum guides in [README.md](README.md) are final.
 
-Paid screen reader from Freedom Scientific. Many organisations and public-sector users have it. Use it with **Chrome** or **Edge**. Official: [Freedom Scientific JAWS documentation](https://support.freedomscientific.com/Downloads/JAWS) (keystroke list: "JAWS Keystrokes"). A free 40-minute evaluation mode exists (restart the computer to get another session) ([JAWS FAQ](https://www.freedomscientific.com/training/jaws/frequently-asked-questions/)).
+Paid screen reader from Freedom Scientific. Many organisations and public-sector users have it. Use it with **Chrome** or **Edge**. Official: [Freedom Scientific JAWS documentation](https://support.freedomscientific.com/Downloads/JAWS) (keystroke list: "JAWS Keystrokes"). A free 40-minute evaluation mode exists; after it ends you need to reboot to get another session ([JAWS FAQ](https://www.freedomscientific.com/training/jaws/frequently-asked-questions/)).
 
 ## Turn on and off
 
@@ -16,15 +16,16 @@ Keys checked against Freedom Scientific's [JAWS Hotkeys](https://www.freedomscie
 
 | Task | Keys |
 |---|---|
-| Read from here | Insert+Down arrow |
+| Read all (Say All) | Insert+Down arrow |
+| Say from the cursor | Insert+Page Up |
 | Stop speech | Control |
-| Next heading / landmark (region) | H / R |
+| Next heading / landmark (region) | H / Q (R is the next item of the same type) |
 | Next link / button / form field | Tab (U / V: unvisited / visited link) / B / F |
 | List of headings / links / form fields | Insert+F6 / Insert+F7 / Insert+F5 |
 | Next list / table | L / T |
 | Forms mode (type in fields) on/off | Enter in a field turns it on; Numpad Plus turns it off (the hotkeys page does not say if it switches on by itself: *to verify in the JAWS help, "Auto Forms Mode"*) |
 | Say window title | Insert+T |
-| Virtual cursor on/off | Insert+Z ([Freedom Scientific blog](https://blog.freedomscientific.com/you-ask-we-answer-four-questions-about-using-microsoft-teams-with-jaws/)) |
+| Virtual PC Cursor on/off | Insert+Z ([Freedom Scientific blog](https://blog.freedomscientific.com/you-ask-we-answer-four-questions-about-using-microsoft-teams-with-jaws/)) |
 
 ## Gotchas
 
