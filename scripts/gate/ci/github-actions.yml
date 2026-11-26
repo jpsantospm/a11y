@@ -20,7 +20,7 @@ jobs:
       <ENV_NAMES>
     # a11y:end
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
       # a11y:block pnpm
       # Reads the pnpm version from "packageManager" in package.json. If it is not set there, add `with: version: <pnpm version>`.
       - uses: pnpm/action-setup@v6
@@ -28,7 +28,7 @@ jobs:
       # a11y:block yarn
       - run: corepack enable
       # a11y:end
-      - uses: actions/setup-node@v4
+      - uses: actions/setup-node@v7
         with:
           # a11y:block node-from-nvmrc
           node-version-file: <NODE_VERSION_FILE>
@@ -84,10 +84,10 @@ jobs:
 
       - name: Upload raw output
         if: always()
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v7
         with:
           name: a11y-raw-output
-          include-hidden-files: true # `.a11y/` and the app logs start with a dot; v4 skips those by default
+          include-hidden-files: true # `.a11y/` and the app logs start with a dot; skipped by default
           path: |
             .a11y/
             <LINT_REPORT>
