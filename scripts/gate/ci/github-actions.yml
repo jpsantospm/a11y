@@ -1,7 +1,7 @@
 # a11y gate: GitHub Actions job template. `node <PATH_TO_SKILL>/scripts/gate/ci/fill.mjs --config a11y.config.json` fills the
-# <PLACEHOLDERS> and deletes the blocks the project does not use, then writes .github/workflows/a11y.yml.
+# <PLACEHOLDERS> and deletes the blocks the project does not use, then prints the workflow (`--write` saves .github/workflows/a11y.yml).
 # Blocks: `# a11y:block <name>` ... `# a11y:end` (they can nest). An optional `# a11y:else` splits a block: the part after it
-# stays when the block is deleted. Block names: node-from-nvmrc, pnpm, yarn, project-install, app-setup, mock-backend, env, lint, walk.
+# stays when the block is deleted. Block names: node-from-nvmrc, pnpm, yarn, project-install, app-setup, mock-backend, env, kit-install, lint, walk.
 # Pin the action versions to a full commit SHA once you have checked them (tags shown for readability).
 name: a11y
 on:
@@ -42,6 +42,11 @@ jobs:
       - run: <INSTALL_COMMAND>
       # a11y:end
 
+      # a11y:block kit-install
+      # The kit's own dependencies (Playwright, axe, html-validate). <PATH_TO_SKILL> = where the kit folder is committed.
+      - run: npm ci --prefix <PATH_TO_SKILL>
+      # a11y:end
+
       # a11y:block lint
       # The command below writes the lint report (ESLint or html-validate JSON). Exit 1 (problems found) is fine: the gate compares
       # with known-failures. Exit 2 or more (the linter itself broke) fails the job.
@@ -54,8 +59,7 @@ jobs:
       # a11y:end
 
       # a11y:block walk
-      # The kit's own dependencies (Playwright, axe, html-validate) and its browser. <PATH_TO_SKILL> = where the kit folder is committed.
-      - run: npm ci --prefix <PATH_TO_SKILL>
+      # The kit's browser.
       - run: npx --prefix <PATH_TO_SKILL> playwright install --with-deps chromium
 
       # a11y:block app-setup
@@ -75,12 +79,21 @@ jobs:
           (<APP_START>) > .a11y-app.log 2>&1 &
           npx --yes wait-on@8 --timeout 120000 <BASE_URL>
 
-      - name: Gate
-        run: node <PATH_TO_SKILL>/scripts/gate/gate.mjs --config a11y.config.json --flows main <LINT_ARGS>
-      # a11y:else
-      - name: Gate (lint only)
-        run: node <PATH_TO_SKILL>/scripts/gate/gate.mjs --config a11y.config.json --lint-only <LINT_ARGS>
       # a11y:end
+
+      # On pull requests the gate also lists the known failures added since the base branch.
+      - name: Fetch the base branch
+        if: github.event_name == 'pull_request'
+        run: git fetch --depth=1 origin "+refs/heads/${{ github.base_ref }}:refs/remotes/origin/${{ github.base_ref }}"
+
+      - name: Gate
+        env:
+          BASE_REF: ${{ github.event_name == 'pull_request' && format('origin/{0}', github.base_ref) || '' }}
+        # a11y:block walk
+        run: node <PATH_TO_SKILL>/scripts/gate/gate.mjs --config a11y.config.json --flows main <LINT_ARGS> ${BASE_REF:+--base-ref "$BASE_REF"}
+        # a11y:else
+        run: node <PATH_TO_SKILL>/scripts/gate/gate.mjs --config a11y.config.json --lint-only <LINT_ARGS> ${BASE_REF:+--base-ref "$BASE_REF"}
+        # a11y:end
 
       - name: Upload raw output
         if: always()
