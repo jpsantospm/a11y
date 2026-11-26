@@ -57,3 +57,8 @@ test('messages without a rule id (parse errors) are still skipped', () => {
   const report = [{ filePath: 'a.js', messages: [{ ruleId: null, severity: 2, message: 'Parsing error', line: 1, column: 1 }] }];
   assert.deepEqual(readLintReport(report), []);
 });
+
+test('rules whose docs cite no WCAG criterion map to none', async () => {
+  const { JSX_A11Y_CRITERIA } = await import('./lint-readers.mjs');
+  assert.deepEqual(JSX_A11Y_CRITERIA['jsx-a11y/aria-activedescendant-has-tabindex'], []);
+});

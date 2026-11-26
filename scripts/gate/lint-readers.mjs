@@ -10,7 +10,7 @@ export const JSX_A11Y_CRITERIA = {
   'jsx-a11y/alt-text': ['1.1.1'],
   'jsx-a11y/anchor-has-content': ['2.4.4', '4.1.2'],
   'jsx-a11y/anchor-is-valid': ['2.1.1', '4.1.2'],
-  'jsx-a11y/aria-activedescendant-has-tabindex': ['2.1.1'],
+  'jsx-a11y/aria-activedescendant-has-tabindex': [],
   'jsx-a11y/aria-props': ['4.1.2'],
   'jsx-a11y/aria-proptypes': ['4.1.2'],
   'jsx-a11y/aria-role': ['4.1.2'],

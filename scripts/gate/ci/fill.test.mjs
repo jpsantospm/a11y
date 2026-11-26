@@ -94,7 +94,8 @@ const tmp = (files = {}) => {
 test('detectProject reads the node version file and the lockfile', () => {
   assert.deepEqual(detectProject(tmp({ 'package.json': '{}', 'package-lock.json': '{}', '.nvmrc': '20\n' })), { nodeVersionFile: '.nvmrc', packageManager: 'npm' });
   assert.deepEqual(detectProject(tmp({ 'package.json': '{}', 'pnpm-lock.yaml': '', '.node-version': '22' })), { nodeVersionFile: '.node-version', packageManager: 'pnpm' });
-  assert.deepEqual(detectProject(tmp({ 'package.json': '{}', 'yarn.lock': '' })), { nodeVersionFile: null, packageManager: 'yarn' });
+  assert.deepEqual(detectProject(tmp({ 'package.json': '{}', 'yarn.lock': '', '.yarnrc.yml': '' })), { nodeVersionFile: null, packageManager: 'yarn' });
+  assert.deepEqual(detectProject(tmp({ 'package.json': '{}', 'yarn.lock': '' })), { nodeVersionFile: null, packageManager: 'yarn-classic' });
   assert.deepEqual(detectProject(tmp({ 'index.html': '' })), { nodeVersionFile: null, packageManager: null });
 });
 
@@ -135,6 +136,15 @@ test('yarn: corepack enable before setup-node, immutable install, cache yarn', (
   assert.ok(steps.findIndex((s) => s.run === 'corepack enable') < steps.findIndex((s) => s.uses?.startsWith('actions/setup-node')));
   assert.deepEqual(steps.find((s) => s.uses?.startsWith('actions/setup-node')).with, { 'node-version-file': '.nvmrc', cache: 'yarn' });
   assert.match(runs(text), /^yarn install --immutable$/m);
+});
+
+test('yarn classic (yarn.lock, no .yarnrc.yml): frozen lockfile, no corepack, cache yarn', () => {
+  const text = pm('yarn-classic', '.nvmrc');
+  const steps = stepsOf(text);
+  assert.ok(!steps.some((s) => s.run === 'corepack enable'));
+  assert.deepEqual(steps.find((s) => s.uses?.startsWith('actions/setup-node')).with, { 'node-version-file': '.nvmrc', cache: 'yarn' });
+  assert.match(runs(text), /^yarn install --frozen-lockfile$/m);
+  assert.doesNotMatch(runs(text), /--immutable/);
 });
 
 test('no package.json: no install and no cache', () => {

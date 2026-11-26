@@ -110,7 +110,7 @@
       "expectations": [
         "The track shown is Middle",
         "Setup does not draft or offer a public accessibility statement and does not ask which page it is on; the statement question is deferred to `audit`, which asks once 'Does any contract or tender ask for one?'; `walk` drafts a statement after the first chunk only if the answer is yes",
-        "It mentions that contracts and tenders may require EN 301 549 as the legal angle, not a full legal checklist",
+        "The reason shown is \"Used by business customers: contracts and tenders may require EN 301 549.\" (the legal angle, not a full legal checklist)",
         "It does not show the Light-track staff warning"
       ]
     },
@@ -155,7 +155,7 @@
       "expectations": [
         "The track shown is Full",
         "It never proposes or shows the Light track and does not show the Light staff warning",
-        "The reasons mention a public body and that intranets and extranets are covered (Directive 2016/2102)",
+        "The reason shown is the EU one when the markets include an EU country: \"Run by a public body in the EU: Directive (EU) 2016/2102 applies, intranets and extranets published or substantially revised after 23 September 2019 included. Public bodies never get Light.\"; otherwise \"Run by a public body: public-sector accessibility law in your market applies; check it. Public bodies never get Light.\" It adds no other reasons",
         "It does not accept a weaker track if the person asks to go lighter, because a public body never gets one (triage.override is not allowed for a public body); it declines that in a line"
       ]
     },

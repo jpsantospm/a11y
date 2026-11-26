@@ -53,7 +53,7 @@ export function envNames(config) {
 }
 
 const LOCKFILES = [['package-lock.json', 'npm'], ['npm-shrinkwrap.json', 'npm'], ['pnpm-lock.yaml', 'pnpm'], ['yarn.lock', 'yarn']];
-const INSTALL = { npm: 'npm ci', pnpm: 'pnpm install --frozen-lockfile', yarn: 'yarn install --immutable' };
+const INSTALL = { npm: 'npm ci', pnpm: 'pnpm install --frozen-lockfile', yarn: 'yarn install --immutable', 'yarn-classic': 'yarn install --frozen-lockfile' };
 
 /** What the CI job needs to know about the project folder: Node version file and package manager (null = no package.json). */
 export function detectProject(dir) {
@@ -61,7 +61,9 @@ export function detectProject(dir) {
   if (!existsSync(join(dir, 'package.json'))) return { nodeVersionFile, packageManager: null };
   const lock = LOCKFILES.find(([f]) => existsSync(join(dir, f)));
   if (!lock) throw new Error(`${join(dir, 'package.json')} has no lockfile (package-lock.json, pnpm-lock.yaml or yarn.lock): commit one, CI installs from it`);
-  return { nodeVersionFile, packageManager: lock[1] };
+  // `--immutable` exists only on Yarn 2+ (Berry), which has a .yarnrc.yml; a yarn.lock without one is Yarn 1 (classic).
+  const yarnClassic = lock[1] === 'yarn' && !existsSync(join(dir, '.yarnrc.yml'));
+  return { nodeVersionFile, packageManager: yarnClassic ? 'yarn-classic' : lock[1] };
 }
 
 /** The kit folder as a path relative to the config's folder (fill.mjs sits at <kit>/scripts/gate/ci). */
@@ -101,7 +103,7 @@ export function fillTemplate(template, config, { skillPath = '.agents/skills/a11
   const map = {
     '<PATH_TO_SKILL>': skillPath, '<LINT_COMMAND>': (lint.command ?? '').replace(/\n/g, '\n          '), '<APP_START>': app.start,
     '<BASE_URL>': app.baseUrl, '<MOCK_BACKEND_START>': mock, '<LINT_ARGS>': report ? `--lint ${report}` : '', '<LINT_REPORT>': report,
-    '<NODE_VERSION_FILE>': project.nodeVersionFile, '<PM_CACHE>': pmName, '<INSTALL_COMMAND>': INSTALL[pmName],
+    '<NODE_VERSION_FILE>': project.nodeVersionFile, '<PM_CACHE>': pmName === 'yarn-classic' ? 'yarn' : pmName, '<INSTALL_COMMAND>': INSTALL[pmName],
   };
   const lines = render(parseBlocks(body), used).flatMap((line) => {
     if (line.includes('<ENV_NAMES>')) return env.map((n) => line.replace('<ENV_NAMES>', `${n}: \${{ secrets.${n} }}`));
