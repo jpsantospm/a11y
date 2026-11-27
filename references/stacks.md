@@ -138,6 +138,8 @@ export default tseslint.config(
 
 Server-rendered pages: the walk saves the rendered HTML and html-validate lints it with html-validate's own `html-validate:a11y` preset plus `heading-level` as a warning, through the same ratchet. That is the gate's source layer for every PHP framework.
 
+- **No source lint.** Nothing lints Blade or Twig source for the gate, so `check` on a PHP project is a code review plus the gate or walk, and both need the app up. On a fresh checkout that means `stack.app.setup` first (below). Blade components (`<x-button>`) and `{{ }}` / `@lang` labels hide the real element and its name: confirm names in the rendered HTML, not from the template alone.
+
 - **Hybrid by default.** The kit lives in `.agents/skills/a11y/` (or the project's own skills folder) with its own `package.json`; the PHP project root stays PHP-only. Node is needed only inside the kit folder. The walk's rendered HTML is what html-validate lints; there is no separate source command for PHP. With no local Node, the [Playwright Docker image](https://playwright.dev/docs/docker) runs the same walk. CI has Node.
 - **Start command (suggestions; `setup` asks, it never reads `package.json` for PHP):** Laravel `php artisan serve --port 8000`; Symfony or plain PHP `php -S localhost:8000 -t public`; WordPress `npx wp-env start`; Drupal: ask, there is no single default.
 - **CI setup commands:** commands that must run before the app starts (`composer install`, `.env`, migrations, front-end build) go in `stack.app.setup`; the CI template runs them after the installs and before the app start. Runners come with PHP and Composer; to pin a PHP version, add [`shivammathur/setup-php`](https://github.com/shivammathur/setup-php) to the workflow.
