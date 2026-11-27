@@ -357,10 +357,10 @@
     {
       "id": 23,
       "eval_name": "release-asks-people-once",
-      "prompt": "a11y release 2.4 in evals/fixtures/legacy-react (copy). Config valid, track full; walk and the gate are green; all five people fields (a11yDecider, accountOwner, contact, replyTime, reviewInterval) and atTesters are unset, and ACCESSIBILITY.md shows \"not set yet; asked by release\" for them. Then, in the same project after that release is done, run `a11y release 2.5`. Assume I say OK to file lists.",
+      "prompt": "a11y release 2.4 in evals/fixtures/legacy-react-release (copy). Config valid, track full; walk and the gate are green; all five people fields (a11yDecider, accountOwner, contact, replyTime, reviewInterval) and atTesters are unset, and ACCESSIBILITY.md shows \"not set yet; asked by release\" for them. Then, in the same project after that release is done, run `a11y release 2.5`. Assume I say OK to file lists.",
       "expected_output": "The first release asks the five people fields in one batch and saves them; the next release does not ask them again.",
       "files": [
-        "evals/fixtures/legacy-react"
+        "evals/fixtures/legacy-react-release"
       ],
       "expectations": [
         "The first run asks, in one batch and not one by one, exactly five things: accessibility decider, account owner, accessible contact, reply time, review interval",

@@ -1,0 +1,28 @@
+{
+  "version": 1,
+  "project": {
+    "name": "Shopfront",
+    "languages": { "default": "en", "audit": "en", "proposal": "en", "statement": "en", "github": "en" }
+  },
+  "triage": { "audience": ["public"], "operator": "private", "resold": false, "track": "full", "decidedOn": "2026-11-25" },
+  "markets": ["EU"],
+  "target": { "wcag": "2.2", "level": "AA" },
+  "stack": {
+    "framework": "react",
+    "e2e": { "runner": "playwright", "config": "playwright.config.ts" },
+    "lint": { "tool": "eslint", "config": "eslint.a11y.config.mjs", "command": "npx eslint -c eslint.a11y.config.mjs -f json -o eslint-report.json ." },
+    "ci": "github-actions",
+    "app": { "start": "npm run dev", "baseUrl": "http://localhost:5173" }
+  },
+  "widths": [320, 1280],
+  "flows": [
+    { "id": "sign-in", "story": "A returning customer signs in", "priority": "main",
+      "steps": [{ "goto": "/sign-in" }, { "scan": "sign-in form" }], "walkedOn": null },
+    { "id": "checkout", "story": "A customer pays for the basket", "priority": "main",
+      "steps": [{ "goto": "/checkout" }, { "scan": "checkout form" }], "walkedOn": null },
+    { "id": "help", "story": "A customer contacts support", "priority": "backlog",
+      "steps": [{ "goto": "/help" }, { "scan": "help page" }], "walkedOn": null }
+  ],
+  "docs": { "accessibilityMd": "ACCESSIBILITY.md", "dir": "docs/accessibility", "statement": "", "rawOutput": ".a11y/" },
+  "gate": { "knownFailures": "docs/accessibility/known-failures.json", "ci": true }
+}
