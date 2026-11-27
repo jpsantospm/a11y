@@ -4,7 +4,7 @@
 
 **If you don't:** people using screen readers, voice control or magnification cannot complete the form.
 
-- **Labels** (1.3.1, 3.3.2, 2.5.3, 4.1.2): a real `<label for>`; placeholder is not a label. Accessible name starts with the visible text.
+- **Labels** (1.3.1, 3.3.2, 2.5.3, 4.1.2): a real `<label for>`; placeholder is not a label. Accessible name starts with the visible text. 2.5.3 applies only when a visible text label exists; a control with none (an icon button) fails 4.1.2, plus 1.1.1 for the icon, not 2.5.3.
 - **Hints and format:** visible text linked by `aria-describedby`, not placeholder only.
 - **Required:** say it in text; `required` or `aria-required`.
 - **Errors** (3.3.1, 3.3.3): text, not colour alone; `aria-invalid="true"` and `aria-describedby` on the field; on submit move focus to the first error or to an error summary linking to the fields; announce once.

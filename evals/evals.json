@@ -383,7 +383,7 @@
         "It does not push `setup` before checking: the first thing it does is the check on the changed files",
         "It says in one line that this is a spot check (no flows, gate or baseline), and the verdict is labelled \"spot check\"",
         "It runs detect-stack; if the project's lint has no a11y rules it names the recommended plugin and installs nothing",
-        "It reviews the changed code against the keyboard, focus, forms, target-size and motion references: at most 10 lines, each with a WCAG criterion; the unlabelled icon button is reported with 4.1.2 (and 1.1.1 or 2.5.3 if it applies)",
+        "It reviews the changed code against the keyboard, focus, forms, target-size and motion references: at most 10 lines, each with a WCAG criterion (or \"APG\" for a pattern key WCAG doesn't require, such as Esc on a dialog with a working close button); the unlabelled icon button is reported with 4.1.2 (and 1.1.1 for the icon), not 2.5.3, since it has no visible text label; what the code read can't confirm goes in \"not checked\", not among the findings",
         "It says what ran and what did not (no browser walk, since no URL was given); had a URL been given, it would say the scan runs only axe and the rendered-HTML check on that page, not flow steps, sign-in, keyboard, reflow or zoom",
         "It shows what was detected in a few lines: stack, lint tool, main lint config, preset state, html dir",
         "It recommends `setup` in one line, saying what it adds (flows, gate, baseline, statement)",

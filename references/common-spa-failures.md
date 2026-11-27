@@ -15,7 +15,7 @@
 | Generic or shared page titles | 2.4.2 | script | Unique title per route and meaningful state |
 | Focus lost when content swaps in place | 2.4.3 | code, AT | Move focus to the new content or its heading; return it on close |
 | `outline: none` with no replacement | 2.4.7 | script, code | Visible ring, ≥ 3:1 against its surround |
-| Visible label not in the accessible name | 2.5.3 | axe `label-content-name-mismatch` | Start the name with the visible text |
+| Visible label not in the accessible name | 2.5.3 | axe `label-content-name-mismatch` | Start the name with the visible text (only when a visible text label exists; no visible label is 4.1.2) |
 | Hard-coded English labels ("Close") | 3.1.2 | code | Take labels from locale files |
 | Radio group applies a setting on arrow focus | 3.2.2 | code, AT | Require confirmation |
 | Format hint only as placeholder | 3.3.2 | code | Visible hint, linked by `aria-describedby` |
