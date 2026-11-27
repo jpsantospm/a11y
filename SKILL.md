@@ -31,7 +31,7 @@ Load the mode file only when it runs. `a11y <mode>` runs it directly. A mode the
 
 ## Always
 
-- **Every mode starts with the update check** (`node <skill>/scripts/update-check.mjs`, once a day at most). If the line says a newer kit is available, say so and carry on; never update the kit yourself. Not run by the gate or CI.
+- **Every mode starts with the update check** (`node <skill>/scripts/update-check.mjs`, the remote check runs at most once a day; the line prints on every mode, and stays silent only in CI or after a failure already reported that day). If the line says a newer kit is available, say so and carry on; never update the kit yourself. Not run by the gate or CI.
 - **Kit packages and browser.** Before a mode runs a script that needs them, check that `<skill>/node_modules` exists and is not older than the kit's lockfile (`<skill>/package-lock.json`), and that the Playwright browser is installed. If either is missing or older, say so, ask, and on OK run `npm ci --prefix <skill>` and `npx --prefix <skill> playwright install chromium`. Never install without asking.
 - **Show before writing.** Before writing committed files, list them (path, one line, committed or git-ignored) and wait for OK; the person may drop items.
 - **Say only what ran.** Name the checks, flows, states and widths you ran, and what you did not reach. "axe clean" and "Lighthouse 100" are not conformance; automated checks cover only part of the problem (`references/findings.md`).
