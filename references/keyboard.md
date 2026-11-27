@@ -17,7 +17,7 @@ Patterns follow the W3C ARIA Authoring Practices Guide (APG); check it for detai
 | Text field | Typing; Tab leaves; Esc does not clear unexpectedly |
 | Listbox | Arrows move; Home/End; type-ahead; Space changes the selection (multi-select) ([APG](https://www.w3.org/WAI/ARIA/apg/patterns/listbox/)) |
 | Select-only combobox | Closed: Enter, Space or Alt+Down opens; Down opens; Up, Home, End open and move to the first or last option; typing opens and jumps to a match. Open: Up/Down move (Home/End, PageUp/PageDown too); Enter or Space sets the value and closes; Tab sets the value, closes and moves on; Esc closes and keeps the value; Alt+Up sets the value and closes ([APG example](https://www.w3.org/WAI/ARIA/apg/patterns/combobox/examples/combobox-select-only/)) |
-| Editable combobox | Arrows open and move; Enter picks; Esc closes, then clears ([APG](https://www.w3.org/WAI/ARIA/apg/patterns/combobox/)) |
+| Editable combobox | Down opens the list and moves into it; Up (optional) goes to the last option; Alt+Down opens without moving focus; Enter accepts the highlighted suggestion; Esc closes the list, and optionally clears the box if the list was already closed; Alt+Up closes it; Left/Right, Home/End and typing edit the text ([APG](https://www.w3.org/WAI/ARIA/apg/patterns/combobox/)) |
 | Tabs | Tab to the tab list; arrows move between tabs; Tab moves into the panel |
 | Menu / menu button | Enter, Space or Down opens (Down/Up optional in APG); arrows move; Esc closes and returns focus to the button |
 | Disclosure / accordion | Enter or Space toggles |

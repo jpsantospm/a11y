@@ -55,7 +55,7 @@ The gate takes severity from the lint config: an error is `required`, a warning 
 |---|---|
 | `eslint-plugin-jsx-a11y` (6.10.2) | `aria-activedescendant-has-tabindex`, `img-redundant-alt`, `no-access-key`, `no-autofocus`, `no-redundant-roles` |
 | `angular-eslint` (`@angular-eslint/template/`) | `no-autofocus`, `table-scope`, `valid-aria` |
-| `eslint-plugin-vuejs-accessibility` | `no-access-key`, `no-autofocus`, `no-redundant-roles` (its docs pages cite no criterion for any rule; the kit warns only these three, which mirror the jsx-a11y ones, and leaves the rest as errors: its own choice) |
+| `eslint-plugin-vuejs-accessibility` | `no-access-key`, `no-autofocus`, `no-redundant-roles` (its docs pages cite no criterion for any rule; the kit warns only these three (the plugin's recommended preset sets them to error), which mirror the jsx-a11y ones, and leaves the rest as errors: its own choice) |
 | `html-validate` | `no-abstract-role`, `no-dup-id`, `no-redundant-aria-label`, `no-redundant-for`, `no-redundant-role`, `prefer-native-element`, `unique-landmark`, `valid-autocomplete` |
 | Svelte | none: `svelte/valid-compile` is one rule id for every compiler warning, so it cannot be split |
 
@@ -98,7 +98,7 @@ export default tseslint.config(
   {
     files: ['**/*.html'],
     extends: [...angular.configs.templateAccessibility],
-    // Docs pages cite no WCAG criterion for these three: warnings (list above).
+    // Docs pages cite no WCAG criterion for these three: warnings (list above). The preset sets them to error.
     rules: {
       '@angular-eslint/template/no-autofocus': 'warn',
       '@angular-eslint/template/table-scope': 'warn',
