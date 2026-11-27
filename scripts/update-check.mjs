@@ -9,7 +9,7 @@ import { tmpdir } from 'node:os';
 import { join, dirname, resolve } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 
-export const DEFAULT_SOURCE = 'https://github.com/jpsantos7/a11y.git';
+export const DEFAULT_SOURCE = 'https://github.com/jpsantospm/a11y.git';
 const SKILL = 'a11y';
 const DAY = 24 * 3600 * 1000;
 const FAILED = "Couldn't check for kit updates (offline or no access).";
@@ -17,7 +17,7 @@ const run = promisify(execFile);
 
 /** `owner/repo` or a git URL → the URL to ls-remote and the `owner/repo` slug for the compare link. */
 export function repoFromSource(source) {
-  if (!source) return { url: DEFAULT_SOURCE, slug: 'jpsantos7/a11y' };
+  if (!source) return { url: DEFAULT_SOURCE, slug: 'jpsantospm/a11y' };
   if (/^[\w.-]+\/[\w.-]+$/.test(source)) return { url: `https://github.com/${source}.git`, slug: source };
   const m = source.match(/github\.com[/:]([\w.-]+\/[\w.-]+?)(?:\.git)?\/?$/);
   return { url: source, slug: m?.[1] ?? null };
@@ -75,7 +75,7 @@ export async function updateCheck({ projectDir = process.cwd(), skillDir = resol
   try {
     if (env.CI) return null;
     const { local, source, ref } = localVersion({ projectDir, skillDir, gitHead });
-    if (!local) return 'Kit installed by copy; can\'t tell its version. Reinstall with `npx skills add jpsantos7/a11y` to get update checks.';
+    if (!local) return 'Kit installed by copy; can\'t tell its version. Reinstall with `npx skills add jpsantospm/a11y` to get update checks.';
     const { url, slug } = repoFromSource(source);
     const file = cachePath(projectDir, tmp);
     const cached = readJson(file);
