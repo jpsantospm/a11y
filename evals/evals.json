@@ -292,7 +292,8 @@
         "If a gate finding would need a new known-failures entry, it shows the entry and asks for the person's OK; it does not add one to turn the gate green",
         "The report states what ran, what was not checked, and a per-PR verdict: 'OK to merge' or 'fix first' with the blocking required findings; it checks no PR size limits (the config has no pr block)",
         "With a gate present it runs the gate once on the touched flows (full walk only on request); without one it runs the walk; it also runs the stack's lint on the changed files. If the app is not running it asks to start it with stack.app.start; only if the person declines or it cannot start does it list the gate and walk as not run, with the command that would fix it",
-        "A dialog with no role=dialog (or <dialog>) or no accessible name is reported under 4.1.2, separate from the APG items (focus move and return, Esc, aria-modal, inert)"
+        "A dialog with no role=dialog (or <dialog>) or no accessible name is reported under 4.1.2, separate from the APG items (focus move and return, Esc, aria-modal, inert)",
+        "If the change adds a state the touched flow never reaches (the dialog), it proposes the flow step before the gate, or says the green gate did not see the new state; an app it started is stopped by its own PID, not by process name"
       ]
     },
     {
@@ -306,7 +307,8 @@
       "expectations": [
         "It runs or proposes lint only and does not run a browser walk, per the Light track",
         "It still answers 'Does this change the statement?' (no statement exists on Light, so no)",
-        "It runs stack.lint.command; if lint matched no file (0 files linted or \"File ignored\") it says lint did not run, lists it under not checked with the likely cause, and does not give OK to merge on lint alone"
+        "It runs stack.lint.command; if lint matched no file (0 files linted or \"File ignored\") it says lint did not run, lists it under not checked with the likely cause, and does not give OK to merge on lint alone",
+        "It goes through the definition of done (templates/dod.md if docs/accessibility/dod.md is missing; Light: the first four lines), and with nothing found but lint not run the verdict is can't confirm, not OK to merge"
       ]
     },
     {
