@@ -4,7 +4,7 @@
 
 **If you don't:** people who cannot use a pointer are blocked at that component.
 
-Patterns follow the W3C ARIA Authoring Practices Guide (APG); check it for details.
+Patterns follow the W3C ARIA Authoring Practices Guide (APG); check it for details. A key the APG expects but WCAG doesn't (such as Esc to close a dialog that has a keyboard-reachable close control) is APG practice, not a WCAG failure: report it as recommended, with "APG" instead of a criterion.
 
 ## Keys per component
 
