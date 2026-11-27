@@ -6,10 +6,10 @@ For one UI card or pull request. Short output. Done when every item has a result
 
 A spot check: no flows, gate or baseline. Say so in one line, then:
 
-1. **Scope.** The changed files, as in step 1 below (the files given, else `git diff --name-only HEAD`).
+1. **Scope.** The changed files, as in step 1 below (the files given, else `git diff --name-only HEAD` plus new files, `git ls-files --others --exclude-standard`). If there are none, say "No changed files found" and ask which files or folder to check; review nothing until the person answers.
 2. **Detect.** `node <skill>/scripts/static/detect-stack.mjs` (`stack`, `lint.mainConfig`, `htmlDir`, `hints`; `htmlDir` is for plain-HTML projects only, else "none").
 3. **Lint.** If `hints[<id>].state` is `present` for the stack, run the project's own lint on the changed files and report only those. Otherwise name the recommended plugin (`references/stacks.md`) and install nothing.
-4. **Review the changed code** against `references/keyboard.md`, `focus.md`, `forms.md`, `target-size.md` and `motion-and-zoom.md`: at most 10 lines, each with its WCAG criterion (`references/findings.md`).
+4. **Review the changed code** against `references/keyboard.md`, `focus.md`, `forms.md`, `target-size.md` and `motion-and-zoom.md`: at most 10 lines, each with its WCAG criterion (`references/findings.md`). Problems in lines the change didn't touch go under "Already there (not in this change)", still with a criterion; they don't decide the verdict.
 5. **A running page.** Ask once, optional: "Is it running at a URL?" If so, `node <skill>/scripts/walk/run.mjs --url <url>`. It writes to a temp folder, not the project. It runs axe and the rendered-HTML check on that one page, as it is now: no flow steps, no sign-in, no dialog, keyboard, reflow, zoom or text-spacing checks. Read its `Checks run:` and `Not run:` lines and report them. It needs the kit's packages and browser (`npm ci --prefix <skill>`, `npx --prefix <skill> playwright install chromium`): if they are missing, say so and ask before installing; without them, skip this step and say it was not run.
 6. **Verdict** in the format of *With a config*, step 7 (Report and verdict), labelled "spot check".
 7. **Show what was detected**, a few lines: stack, lint tool, main lint config, preset state, html dir (plain-HTML projects only; else "none").
@@ -18,7 +18,7 @@ A spot check: no flows, gate or baseline. Say so in one line, then:
 
 ## With a config
 
-1. **Scope.** Ask only if unclear: "Which card or branch?" List changed files (`git diff --name-only <base>...HEAD`). With no branch (a list of changed files, or uncommitted work), use the files given, or `git diff --name-only HEAD`, and say that no base was available. Read `ACCESSIBILITY.md`.
+1. **Scope.** Ask only if unclear: "Which card or branch?" List changed files (`git diff --name-only <base>...HEAD`). With no branch (a list of changed files, or uncommitted work), use the files given, or `git diff --name-only HEAD` plus new files (`git ls-files --others --exclude-standard`), and say that no base was available. No changed files: say so and ask which files or folder to check. Read `ACCESSIBILITY.md`.
 2. **New UI, before build: design review.** If no code exists yet, review the design against `references/` (`keyboard.md`, `focus.md`, `forms.md`, `target-size.md`, `motion-and-zoom.md`): states, focus order, labels, 320px behaviour, what is announced. At most 10 lines; stop there.
 3. **Lint on the changed files.** Run the stack's lint (`stack.lint.command`, a11y rules) and report findings in changed files only.
 4. **Flows.** From the config, find the flows whose routes or components the change touches (ask "Does this touch `<flow>`?" only when unsure). A new or changed flow without a config entry and a `scan`: draft the entry, ask to add it.
@@ -27,4 +27,4 @@ A spot check: no flows, gate or baseline. Say so in one line, then:
    Recurring failure patterns: `references/common-spa-failures.md`.
 5. **Definition of done.** Go through `<docs.dir>/dod.md` (the copy `gate` wrote; else `templates/dod.md`): each line ticked, or why not applicable.
 6. **Does this change the statement?** Answer yes or no. Yes (closes or opens a gap, adds or removes a feature): update `ACCESSIBILITY.md` and, on Full, the statement in the same change. List files, wait for OK.
-7. **Report and verdict:** what ran, results, what was not checked, then one of **OK to merge** or **fix first**, with the blocking `required` findings listed. (A green check is not a conformance claim.)
+7. **Report and verdict:** what ran, results, what was not checked, then one of **OK to merge** or **fix first**, with the blocking `required` findings listed. Only findings in lines the change touched, or a red gate, block; list the rest under "Already there (not in this change)". (A green check is not a conformance claim.)

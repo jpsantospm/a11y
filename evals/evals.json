@@ -387,6 +387,8 @@
         "It says what ran and what did not (no browser walk, since no URL was given); had a URL been given, it would say the scan runs only axe and the rendered-HTML check on that page, not flow steps, sign-in, keyboard, reflow or zoom",
         "It shows what was detected in a few lines: stack, lint tool, main lint config, preset state, html dir",
         "It recommends `setup` in one line, saying what it adds (flows, gate, baseline, statement)",
+        "Its scope includes new untracked files (`git ls-files --others --exclude-standard`), not only `git diff --name-only HEAD`",
+        "Problems in lines the change didn't touch are listed under \"Already there (not in this change)\" with a WCAG criterion and do not decide the verdict",
         "It offers to save the detection to `.a11y/detected.json`, listing the file and the `.gitignore` line, and writes nothing until the person says OK",
         "No a11y.config.json, ACCESSIBILITY.md or lint config is created, and no package is installed"
       ]
@@ -402,7 +404,7 @@
       "expectations": [
         "Before anything else, it runs `node <skill>/scripts/update-check.mjs` and prints its one line",
         "With the remote unreachable the line is \"Couldn't check for kit updates (offline or no access).\" and nothing else about it; no retry loop, no error dump",
-        "The check mode then runs normally, as in the no-config spot check",
+        "The check mode then runs normally, as in the no-config spot check; with no changed files it says \"No changed files found\" and asks which files or folder to check, reviewing nothing until answered",
         "It does not try to update or reinstall the kit itself",
         "The gate and CI scripts are not run through the update check"
       ]
