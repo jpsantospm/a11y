@@ -7,7 +7,7 @@ An agent skill that helps you make a web project accessible and keep it that way
 ## Try it in 30 seconds
 
 ```sh
-npx skills add jpsantos7/a11y
+npx skills add jpsantospm/a11y
 ```
 
 Then ask your agent: **"check this component (or this PR) for accessibility"**. No setup needed. It looks at the changed code, runs your lint if it already has accessibility rules, and can check a running page in a browser if you give it the address. It says what it checked and what it did not.
@@ -38,10 +38,10 @@ Before writing anything into your project, the skill lists the files it will wri
 Copy this folder into your project and **commit it**, so CI can run it: `.agents/skills/a11y/`, `.claude/skills/a11y/` or your project's skills folder. Or:
 
 ```sh
-npx skills add jpsantos7/a11y
+npx skills add jpsantospm/a11y
 ```
 
-The CLI puts the kit in `.agents/skills/a11y/` and writes `skills-lock.json`: commit both. Install without `-a <agent>` and without `--copy`: `npx skills update a11y` writes to `.agents/skills/a11y/` and leaves a copy made for one agent (`.claude/skills/a11y/`) stale. Installing from a branch or tag (`jpsantos7/a11y#<ref>`) records the `ref`, and the update check compares with it.
+The CLI puts the kit in `.agents/skills/a11y/` and writes `skills-lock.json`: commit both. Install without `-a <agent>` and without `--copy`: `npx skills update a11y` writes to `.agents/skills/a11y/` and leaves a copy made for one agent (`.claude/skills/a11y/`) stale. Installing from a branch or tag (`jpsantospm/a11y#<ref>`) records the `ref`, and the update check compares with it.
 
 Setup then installs the kit's packages (`npm ci --prefix <folder>`) and its browser (`npx --prefix <folder> playwright install chromium`), and adds the folder to your lint and test ignore lists. There is no partial copy in v0.1.
 

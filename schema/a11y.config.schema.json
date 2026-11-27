@@ -1,6 +1,6 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
-  "$id": "https://github.com/jpsantos7/a11y/schema/a11y.config.schema.json",
+  "$id": "https://github.com/jpsantospm/a11y/schema/a11y.config.schema.json",
   "title": "a11y.config.json",
   "description": "The one config file the a11y kit keeps at a project's root. It never holds secrets: only the names of environment variables. Required fields depend on triage.track: Full needs markets, flows and stack.app; Middle needs flows and stack.app; Light needs neither (lint-only gate).",
   "type": "object",
