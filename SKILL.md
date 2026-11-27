@@ -5,11 +5,11 @@ description: "Web accessibility. Use to check a component, page, UI change or PR
 
 # a11y
 
-A kit that gets a web project accessible and keeps it so: triage, audit, browser walk, CI gate, per-change check, release pass. Why it is built this way, and where each rule lives: `docs/decisions.md`. Paths below are relative to this folder (`<skill>`); project files live at the project root.
+A kit that gets a web project accessible and keeps it so: triage, audit, browser walk, CI gate, per-change check, release pass. Why it is built this way, and where each rule lives: `docs/decisions.md`. Paths below are relative to this folder (`<skill>`); project files live at the project root. Run the scripts from the project root (or pass the project path).
 
 ## Plain `a11y`
 
-0. Run `node <skill>/scripts/update-check.mjs` and print its one line first (`a11y <mode>` too: see Always). It is quiet in CI and never blocks.
+0. Run `node <skill>/scripts/update-check.mjs` and print its one line first (`a11y <mode>` too: see Always). It prints nothing in CI, or when it already reported a failure today (that day's result is cached per project). It never blocks.
 1. No `a11y.config.json` → say so in one line and offer two things: check what you're working on now (`check`, no setup), or `setup`. Wait.
 2. Otherwise read the config and `ACCESSIBILITY.md` (and the latest audit and plan in `docs.dir`). Run `node <skill>/scripts/static/validate-config.mjs`.
 3. Say where the project stands in at most 6 lines: track, target, flows walked vs planned, gate on or off, last review date.
