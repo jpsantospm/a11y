@@ -23,7 +23,7 @@ Keys checked against Freedom Scientific's [JAWS Hotkeys](https://www.freedomscie
 | Next link / button / form field | Tab (U / V: unvisited / visited link) / B / F |
 | List of headings / links / form fields | Insert+F6 / Insert+F7 / Insert+F5 |
 | Next list / table | L / T |
-| Forms mode (type in fields) on/off | Enter in a field turns it on; Numpad Plus turns it off (the hotkeys page does not say if it switches on by itself: *to verify in the JAWS help, "Auto Forms Mode"*) |
+| Forms mode (type in fields) on/off | Turns on by itself when Tab, Shift+Tab or the arrows land in a field (Auto Forms Mode, on by default; change it in Quick Settings, Insert+V: Auto, Semi-Auto or Manual). Enter turns it on by hand; Numpad Plus turns it off ([Quick Start Guide](https://support.freedomscientific.com/content/documents/manuals/jaws/jaws-quick-start-guide.txt), [Surf's Up: Forms](https://support.freedomscientific.com/SurfsUp/9-Forms.htm)) |
 | Say window title | Insert+T |
 | Virtual PC Cursor on/off | Insert+Z ([Freedom Scientific blog](https://blog.freedomscientific.com/you-ask-we-answer-four-questions-about-using-microsoft-teams-with-jaws/)) |
 

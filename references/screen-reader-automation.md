@@ -14,7 +14,7 @@ Everything below is as of 2026-11; tools are pre-1.0 and change fast.
 | axe (`@axe-core/playwright`) | Rules on the live DOM | Yes: the per-PR base |
 | JSX/Vue/Angular a11y lint | Static markup | Yes: author time |
 | Guidepup + real NVDA (Windows runner) | Spoken text, focus | Best real-reader bet, if one is built |
-| Guidepup + real VoiceOver (macOS runner) | Same | Slow and flaky; optional |
+| Guidepup + real VoiceOver (macOS runner) | Same | Not measured here; optional |
 | Guidepup + Orca (Linux) | Same | Tiny audience; smoke test only |
 | Virtual screen reader | Simulated speech from the DOM | A screen reader simulator for testing; no substitute for real screen readers ([source](https://github.com/guidepup/virtual-screen-reader)) |
 | W3C AT Driver | Remote-control protocol for assistive tech | Editor's Draft (W3C Browser Testing and Tools WG); not a standard yet ([source](https://w3c.github.io/at-driver)) |
