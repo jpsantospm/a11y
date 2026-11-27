@@ -9,7 +9,7 @@
 - **Required:** say it in text; `required` or `aria-required`.
 - **Errors** (3.3.1, 3.3.3): text, not colour alone; `aria-invalid="true"` and `aria-describedby` on the field; on submit move focus to the first error or to an error summary linking to the fields; announce once.
 - **Prevention** (3.3.4): for legal, financial or data-changing submissions, allow review, confirm or undo.
-- **Autocomplete** (1.3.5): `autocomplete` tokens on personal-data fields.
+- **Autocomplete** (1.3.5): `autocomplete` tokens on personal-data fields. A field where the user types their own email, name, phone or address without its token fails 1.3.5 (`required` at AA); when the label or placeholder makes the purpose plain, don't hedge.
 - **Redundant entry** (3.3.7): do not ask again for what was already entered in the same flow.
 - **Authentication** (3.3.8): allow paste and password managers; no puzzle-only checks.
 - **Disabled submit** (4.1.2): say why, or keep it enabled and explain on press.
