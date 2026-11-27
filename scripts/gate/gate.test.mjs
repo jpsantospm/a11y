@@ -205,3 +205,23 @@ test('two lint fatals in different files are both listed, exit 2', async () => {
   assert.match(r.output, /a\.jsx: x/);
   assert.match(r.output, /b\.jsx: y/);
 });
+
+test('main gathers a problem per bad --lint file and exits 2', async () => {
+  const { main } = await import('./gate.mjs');
+  const dir = mkdtempSync(join(tmpdir(), 'gate-lint-'));
+  const config = join(dir, 'a11y.config.json');
+  writeFileSync(config, JSON.stringify({ docs: { rawOutput: join(dir, 'raw') }, gate: { knownFailures: join(dir, 'none.json') } }));
+  const good = join(dir, 'good.json'), broken = join(dir, 'broken.json'), missing = join(dir, 'missing.json');
+  writeFileSync(good, '[]');
+  writeFileSync(broken, '{ not json');
+  let out = '';
+  const write = process.stdout.write;
+  process.stdout.write = (s) => { out += s; return true; };
+  let code;
+  try { code = await main(['--lint-only', '--config', config, '--lint', broken, '--lint', good, '--lint', missing]); } finally { process.stdout.write = write; }
+  assert.equal(code, 2);
+  assert.match(out, /Gate could not finish: 2 problem\(s\)\./);
+  assert.ok(out.includes(broken) && out.includes(missing));
+  assert.ok(!out.includes(good));
+  assert.match(out, /Known failures were not compared/);
+});
