@@ -4,6 +4,7 @@
 import { readFileSync, writeFileSync, existsSync, realpathSync } from 'node:fs';
 import { execFile, execFileSync } from 'node:child_process';
 import { promisify } from 'node:util';
+import { createHash } from 'node:crypto';
 import { tmpdir } from 'node:os';
 import { join, dirname, resolve } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
@@ -57,7 +58,11 @@ async function lsRemoteHead(url, ref) {
   return (lines.find(([, name]) => name?.endsWith('^{}')) ?? lines[0])?.[0];
 }
 
-const cachePath = (projectDir, tmp) => join(existsSync(join(projectDir, '.a11y')) ? join(projectDir, '.a11y') : tmp, 'update-check.json');
+/** `<project>/.a11y/update-check.json` when `.a11y/` exists, else a per-project file in the temp folder (never shared across projects). */
+const cachePath = (projectDir, tmp) => {
+  if (existsSync(join(projectDir, '.a11y'))) return join(projectDir, '.a11y', 'update-check.json');
+  return join(tmp, `a11y-update-check-${createHash('sha256').update(resolve(projectDir)).digest('hex').slice(0, 12)}.json`);
+};
 
 function message(local, remote, slug) {
   if (local === remote) return 'Kit is up to date.';

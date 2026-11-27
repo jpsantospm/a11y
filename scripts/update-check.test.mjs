@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { mkdtempSync, mkdirSync, writeFileSync, readFileSync, existsSync } from 'node:fs';
+import { mkdtempSync, mkdirSync, writeFileSync, readFileSync, readdirSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { execFileSync } from 'node:child_process';
@@ -74,7 +74,7 @@ test('throttle: once a day, cached in .a11y/ when it exists, else in tmp; --forc
   assert.equal(calls, 3);
   const noKit = base({ gitHead: () => A });
   await updateCheck(noKit);
-  assert.ok(existsSync(join(noKit.tmp, 'update-check.json')));
+  assert.ok(readdirSync(noKit.tmp).some((f) => /^a11y-update-check-[0-9a-f]{12}\.json$/.test(f)));
 });
 
 test('cache is ignored when the local version changed', async () => {
@@ -120,4 +120,13 @@ test('a failed check is cached for the day: the failure line shows once, --force
   assert.equal(called, false);
   assert.match(await updateCheck(o({ now: 1_000_000 + 1000, force: true })), /newer kit/);
   assert.match(await updateCheck(o({ now: 1_000_000 + 25 * 3600 * 1000, lsRemote: fail })), /Couldn't check/);
+});
+
+test('without .a11y/, the tmp cache is per project: one project\'s failure does not silence another', async () => {
+  const tmp = dir();
+  const fail = async () => { throw new Error('boom'); };
+  const msg = "Couldn't check for kit updates (offline or no access).";
+  assert.equal(await updateCheck(base({ tmp, gitHead: () => A, lsRemote: fail })), msg);
+  assert.equal(await updateCheck(base({ tmp, gitHead: () => A, lsRemote: fail })), msg, 'second project still reports');
+  assert.equal(readdirSync(tmp).length, 2);
 });
