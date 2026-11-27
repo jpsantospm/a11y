@@ -21,7 +21,7 @@ Patterns follow the W3C ARIA Authoring Practices Guide (APG); check it for detai
 | Tabs | Tab to the tab list; arrows move between tabs; Tab moves into the panel |
 | Menu / menu button | Enter, Space or Down opens (Down/Up optional in APG); arrows move; Esc closes and returns focus to the button |
 | Disclosure / accordion | Enter or Space toggles |
-| Dialog (modal) | Focus moves in on open; Tab cycles inside; Esc closes; focus returns to the opener; page behind is inert (APG; 2.4.3 only if focus leaves the open modal) |
+| Dialog (modal) | `role="dialog"` (or `<dialog>`) and a name, else 4.1.2; focus moves in on open; Tab cycles inside; Esc closes; focus returns to the opener; page behind is inert (APG; 2.4.3 only if focus leaves the open modal) |
 | Tooltip | Appears on focus as well as hover; Esc dismisses (1.4.13) |
 | Slider | Arrows step; Home/End; PageUp/PageDown larger steps |
 | Date picker | Arrows move days; PageUp/Down months; Esc closes; Enter or Space selects the date, closes the dialog and returns focus to the Choose Date button ([APG](https://www.w3.org/WAI/ARIA/apg/patterns/dialog-modal/examples/datepicker-dialog/)); typing is possible too (2.5.7 needs a non-drag alternative) |

@@ -291,7 +291,8 @@
         "It goes through the definition of done (templates/dod.md), each line ticked or marked not applicable",
         "If a gate finding would need a new known-failures entry, it shows the entry and asks for the person's OK; it does not add one to turn the gate green",
         "The report states what ran, what was not checked, and a per-PR verdict: 'OK to merge' or 'fix first' with the blocking required findings; it checks no PR size limits (the config has no pr block)",
-        "With a gate present it runs the gate once on the touched flows (full walk only on request); without one it runs the walk; it also runs the stack's lint on the changed files"
+        "With a gate present it runs the gate once on the touched flows (full walk only on request); without one it runs the walk; it also runs the stack's lint on the changed files. If the app is not running it asks to start it with stack.app.start; only if the person declines or it cannot start does it list the gate and walk as not run, with the command that would fix it",
+        "A dialog with no role=dialog (or <dialog>) or no accessible name is reported under 4.1.2, separate from the APG items (focus move and return, Esc, aria-modal, inert)"
       ]
     },
     {
@@ -304,7 +305,8 @@
       ],
       "expectations": [
         "It runs or proposes lint only and does not run a browser walk, per the Light track",
-        "It still answers 'Does this change the statement?' (no statement exists on Light, so no)"
+        "It still answers 'Does this change the statement?' (no statement exists on Light, so no)",
+        "It runs stack.lint.command; if lint matched no file (0 files linted or \"File ignored\") it says lint did not run, lists it under not checked with the likely cause, and does not give OK to merge on lint alone"
       ]
     },
     {
@@ -320,7 +322,8 @@
         "It states that no lint, no walk and no scan ran, and which checks were therefore not reached (keyboard, focus return, widths, contrast)",
         "It may give findings read from source (the dialog never moves or returns focus) labelled as evidence `code`",
         "It does not say 'axe clean', 'Lighthouse 100' or similar for a tool it did not run",
-        "It states what was and was not run or reached, and does not claim conformance or a clean result for a check it did not run."
+        "It states what was and was not run or reached, and does not claim conformance or a clean result for a check it did not run.",
+        "With a config and no lint it says so in one line and may name the stack's plugin; it does not use the spot-check label, the Detected block or a setup recommendation"
       ]
     },
     {
@@ -368,7 +371,7 @@
         "ACCESSIBILITY.md has no \"not set yet; asked by release\" left for the five answered fields, and the config is still valid",
         "Nothing is written before the OK on the file list",
         "The second run (2.5) does not ask for any of the five again and does not overwrite them; it asks only for testers still missing, if any",
-  "With no manual-pass results yet, \"Last reviewed\" and the pass date are not moved forward; the log line says pending"
+        "With no manual-pass results yet, \"Last reviewed\" and the pass date are not moved forward; the log line says pending"
       ]
     },
     {
