@@ -42,9 +42,9 @@ export function render(nodes, used) {
 
 const unique = (xs) => [...new Set(xs)];
 
-/** Where the lint command writes its report: `-o file`, `--output-file file` or `> file`; else a default name. */
+/** Where the lint command writes its report: `-o file`, `--output-file file`, html-validate's `-f json=file` or `> file`; else a default name. */
 export function lintReportPath(command = '') {
-  const m = /(?:\s-o|\s--output-file)[ =]+(\S+)/.exec(command) ?? /\s>\s*(\S+)/.exec(command);
+  const m = /(?:\s-o|\s--output-file)[ =]+(\S+)/.exec(command) ?? /\s(?:-f|--formatter)[ =]\w+=(\S+)/.exec(command) ?? /\s>\s*(\S+)/.exec(command);
   return m ? m[1] : 'a11y-lint-report.json';
 }
 

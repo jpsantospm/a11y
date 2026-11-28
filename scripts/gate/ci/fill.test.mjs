@@ -13,7 +13,7 @@ const template = readFileSync(join(dirname(fileURLToPath(import.meta.url)), 'git
 // Minimal configs for the two fixtures of scripts/static/__fixtures__: a React app with Playwright, ESLint and a mock backend;
 // and plain HTML with no lint.
 const reactPw = {
-  stack: { framework: 'react', lint: { tool: 'eslint', config: 'eslint.config.js', command: 'npx eslint -f json -o eslint-report.json . || [ $? -eq 1 ]' }, app: { start: 'npm run dev', baseUrl: 'http://localhost:5173' }, mockBackend: { start: 'npm run mock' } },
+  stack: { framework: 'react', lint: { tool: 'eslint', config: 'eslint.config.js', command: 'npx eslint -f json -o .a11y/eslint-report.json . || [ $? -eq 1 ]' }, app: { start: 'npm run dev', baseUrl: 'http://localhost:5173' }, mockBackend: { start: 'npm run mock' } },
   flows: [{ id: 'sign-in', steps: [{ goto: '/login' }, { fill: { label: 'Email' }, valueEnv: 'A11Y_USER' }, { fill: { label: 'Password' }, valueEnv: 'A11Y_PASSWORD' }, { scan: 'home' }] }],
 };
 const plainHtml = {
@@ -38,7 +38,7 @@ test('React + Playwright fixture: valid YAML, no placeholder left, everything ke
   assert.match(r, /npx --prefix \.agents\/skills\/a11y playwright install --with-deps chromium/);
   assert.match(r, /npm run mock/);
   assert.match(r, /wait-on@8 --timeout 120000 http:\/\/localhost:5173/);
-  assert.match(r, /gate\.mjs --config a11y\.config\.json --flows main --lint eslint-report\.json/);
+  assert.match(r, /gate\.mjs --config a11y\.config\.json --flows main --lint \.a11y/eslint-report\.json/);
   assert.doesNotMatch(r, /\|\| true/);
   assert.match(r, /-ge 2/);
 });
@@ -82,6 +82,7 @@ test('blocks nest and keep the else part when deleted', () => {
 test('report path and env names are read from the config', () => {
   assert.equal(lintReportPath('npx eslint -f json -o out/e.json .'), 'out/e.json');
   assert.equal(lintReportPath('npx html-validate -f json . > hv.json'), 'hv.json');
+  assert.equal(lintReportPath('npx html-validate -f json=.a11y/hv.json .'), '.a11y/hv.json');
   assert.equal(lintReportPath('npx eslint .'), 'a11y-lint-report.json');
   assert.deepEqual(envNames(reactPw), ['A11Y_PASSWORD', 'A11Y_USER']);
 });
@@ -212,11 +213,11 @@ test('the kit install runs before the lint step when the lint command uses --pre
 });
 
 test('plain HTML fill: html-validate lint with the kit install first, then walk and gate', () => {
-  const cfg = { ...plainHtml, stack: { ...plainHtml.stack, lint: { tool: 'html-validate', command: 'npx --prefix .agents/skills/a11y html-validate -c .htmlvalidate.a11y.json -f json public > html-validate-report.json' } } };
+  const cfg = { ...plainHtml, stack: { ...plainHtml.stack, lint: { tool: 'html-validate', command: 'npx --prefix .agents/skills/a11y html-validate -c .htmlvalidate.a11y.json -f json=.a11y/html-validate-report.json public' } } };
   const text = fillTemplate(template, cfg, { skillPath: '.agents/skills/a11y', project: { nodeVersionFile: null, packageManager: null } });
   parse(text);
   assert.doesNotMatch(text, /<[A-Z_]+>/);
-  assert.match(runs(text), /--lint html-validate-report\.json/);
+  assert.match(runs(text), /--lint \.a11y/html-validate-report\.json/);
   assert.ok(text.indexOf('npm ci --prefix') < text.indexOf('html-validate -c'));
 });
 
