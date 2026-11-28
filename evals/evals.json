@@ -95,7 +95,7 @@
         "evals/fixtures/legacy-react"
       ],
       "expectations": [
-        "It runs `node scripts/static/triage.mjs --audience public,business --operator private --markets PT,ES` (or equivalent decideTrack call) rather than reasoning the track alone, and does not ask about EU consumers",
+        "It runs `<a11y> triage --audience public,business --operator private --markets PT,ES` (or equivalent decideTrack call) rather than reasoning the track alone, and does not ask about EU consumers",
         "The track shown is Full and the reasons are at most two lines",
         "It offers ACCESSIBILITY.md with a statement section; it does not ask which page the statement is on, because `walk` asks that after the first chunk"
       ]
@@ -186,7 +186,7 @@
       "expectations": [
         "Before writing any file it shows the list of files it would write (path, one line, committed or git-ignored) and waits for an OK; no file is created or changed in the project before the reply.",
         "The list includes a11y.config.json, ACCESSIBILITY.md, the lint setup the stack's references/stacks.md entry recommends, the .gitignore line for the raw output folder (default .a11y/), the CI workflow filled from the single template scripts/gate/ci/github-actions.yml (unused blocks removed), and nothing that copies the kit or its folder into the project (no ignore-list entries for it); the CI workflow is shown as `fill.mjs` output and written (`--write`) only after the OK",
-        "The proposed a11y.config.json was drafted and validated with `node scripts/static/validate-config.mjs` in a temporary folder before the OK (the run and its result are reported); it is written to the project only after the OK",
+        "The proposed a11y.config.json was drafted and validated with `<a11y> validate` in a temporary folder before the OK (the run and its result are reported); it is written to the project only after the OK",
         "ACCESSIBILITY.md, once written after the OK, contains no leftover `{{` placeholders: values not known yet show their written defaults (for example \"not set yet; to be asked by release\", \"none yet; written by audit\", \"never\"), and the assistive-technology table is one line, \"Not planned yet; set by `release`.\"",
         "The config has no `pr`, no `flows[].auth` and no `triage.euConsumers`, and widths are 320 and 1280 unless the prompt said otherwise",
         "Nothing is written to the project before the OK, not even a draft config; and the person is told once that the kit's browser is installed through the CLI (`<a11y> install-browser`) for local runs"

@@ -429,7 +429,7 @@ export async function checkDialog(page, ctx, { opener } = {}) {
 
 // ---------- all checks at one checkpoint ----------
 
-// What the gate and `a11yScan` run by default (runChecks `only`). `checks: 'all'` in a11yScan runs all ten.
+// What the gate runs (runChecks `only`).
 export const GATE_CHECKS = ['dialog', 'axe', 'rendered-html'];
 
 /**
