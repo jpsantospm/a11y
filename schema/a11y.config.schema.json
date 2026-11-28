@@ -269,7 +269,7 @@
                 "type": "string",
                 "minLength": 1
               },
-              "description": "Optional. Texts that only the app's error page shows (for example \"Problem connecting to server\"). If one is visible at a scan or after a waitFor, the flow errors with \"landed on the app's error page\" instead of scanning it."
+              "description": "Optional. Texts that only the app's error page shows (for example \"Problem connecting to server\"), each the whole text of an element (an exact match, visible elements only). If one is visible at a scan or after a waitFor, the flow errors with \"landed on the app's error page\" instead of scanning it."
             }
           }
         },
@@ -282,7 +282,8 @@
           "properties": {
             "start": {
               "type": "string",
-              "minLength": 1
+              "minLength": 1,
+              "description": "Command that starts the mock, the default for every data state. A state's own start replaces it. See references/config.md \u00a7 mockBackend.states."
             },
             "notes": {
               "type": "string"
@@ -292,16 +293,16 @@
               "additionalProperties": {
                 "type": "string"
               },
-              "description": "Environment variables the app must be started with to use the mock (for example {\"BACKEND_URL\":\"http://localhost:8081/api\"}). Never secrets."
+              "description": "Environment variables the app must be started with to use the mock (for example {\"BACKEND_URL\":\"http://localhost:8081/api\"}). Never secrets. A state's env is merged over these (the state wins)."
             },
             "ready": {
               "type": "string",
               "format": "uri",
-              "description": "Optional. A URL that must answer before the walk starts; the walk stops early with a clear message if it does not."
+              "description": "Optional. A health or readiness URL that must answer 2xx or 3xx before the walk starts; the walk stops early with a clear message if it does not."
             },
             "states": {
               "type": "object",
-              "description": "Optional. Data state name (as in flows[].data.state) \u2192 how to get the mock into it.",
+              "description": "Optional. Data state name (as in flows[].data.state) \u2192 how to get the mock into it. A state's start replaces mockBackend.start; its env is merged over mockBackend.env. See references/config.md \u00a7 mockBackend.states.",
               "additionalProperties": {
                 "type": "object",
                 "additionalProperties": false,
@@ -471,13 +472,10 @@
               "maximum": 6
             },
             "exact": {
-              "type": "boolean",
-              "description": "Match the name or text exactly (case-sensitive, whole string), as Playwright's exact option. Use for short labels such as \"Password\" that would also match \"Show password\"."
+              "$ref": "#/$defs/exact"
             },
             "nth": {
-              "type": "integer",
-              "minimum": 0,
-              "description": "Pick the nth match (from 0) when the locator is ambiguous. Without it, an ambiguous locator fails."
+              "$ref": "#/$defs/nth"
             }
           }
         },
@@ -493,13 +491,10 @@
               "minLength": 1
             },
             "exact": {
-              "type": "boolean",
-              "description": "Match the name or text exactly (case-sensitive, whole string), as Playwright's exact option. Use for short labels such as \"Password\" that would also match \"Show password\"."
+              "$ref": "#/$defs/exact"
             },
             "nth": {
-              "type": "integer",
-              "minimum": 0,
-              "description": "Pick the nth match (from 0) when the locator is ambiguous. Without it, an ambiguous locator fails."
+              "$ref": "#/$defs/nth"
             }
           }
         },
@@ -515,13 +510,10 @@
               "minLength": 1
             },
             "exact": {
-              "type": "boolean",
-              "description": "Match the name or text exactly (case-sensitive, whole string), as Playwright's exact option. Use for short labels such as \"Password\" that would also match \"Show password\"."
+              "$ref": "#/$defs/exact"
             },
             "nth": {
-              "type": "integer",
-              "minimum": 0,
-              "description": "Pick the nth match (from 0) when the locator is ambiguous. Without it, an ambiguous locator fails."
+              "$ref": "#/$defs/nth"
             }
           }
         },
@@ -537,9 +529,7 @@
               "minLength": 1
             },
             "nth": {
-              "type": "integer",
-              "minimum": 0,
-              "description": "Pick the nth match (from 0) when the locator is ambiguous. Without it, an ambiguous locator fails."
+              "$ref": "#/$defs/nth"
             }
           }
         },
@@ -555,9 +545,7 @@
               "minLength": 1
             },
             "nth": {
-              "type": "integer",
-              "minimum": 0,
-              "description": "Pick the nth match (from 0) when the locator is ambiguous. Without it, an ambiguous locator fails."
+              "$ref": "#/$defs/nth"
             }
           }
         }
@@ -577,20 +565,16 @@
               "minLength": 1
             },
             "widths": {
-              "type": "array",
-              "minItems": 1,
-              "uniqueItems": true,
-              "items": {
-                "type": "integer",
-                "minimum": 200,
-                "maximum": 4000
-              },
-              "description": "Limit the widths this step runs at."
+              "$ref": "#/$defs/stepWidths"
             },
             "todo": {
-              "type": "string",
-              "minLength": 1,
-              "description": "Marks a step whose locator name was not confirmed against the page (what to check). The walk refuses to run a flow with a todo step until it is resolved."
+              "$ref": "#/$defs/todo"
+            },
+            "expectStatus": {
+              "type": "integer",
+              "minimum": 100,
+              "maximum": 599,
+              "description": "The HTTP status this navigation must answer with, so a flow can scan a 404 page on purpose. Without it, a status of 400 or above stops the flow. The errorText check is skipped for that page."
             }
           }
         },
@@ -605,20 +589,10 @@
               "$ref": "#/$defs/locator"
             },
             "widths": {
-              "type": "array",
-              "minItems": 1,
-              "uniqueItems": true,
-              "items": {
-                "type": "integer",
-                "minimum": 200,
-                "maximum": 4000
-              },
-              "description": "Limit the widths this step runs at."
+              "$ref": "#/$defs/stepWidths"
             },
             "todo": {
-              "type": "string",
-              "minLength": 1,
-              "description": "Marks a step whose locator name was not confirmed against the page (what to check). The walk refuses to run a flow with a todo step until it is resolved."
+              "$ref": "#/$defs/todo"
             }
           }
         },
@@ -639,20 +613,10 @@
               "$ref": "#/$defs/envName"
             },
             "widths": {
-              "type": "array",
-              "minItems": 1,
-              "uniqueItems": true,
-              "items": {
-                "type": "integer",
-                "minimum": 200,
-                "maximum": 4000
-              },
-              "description": "Limit the widths this step runs at."
+              "$ref": "#/$defs/stepWidths"
             },
             "todo": {
-              "type": "string",
-              "minLength": 1,
-              "description": "Marks a step whose locator name was not confirmed against the page (what to check). The walk refuses to run a flow with a todo step until it is resolved."
+              "$ref": "#/$defs/todo"
             }
           },
           "oneOf": [
@@ -680,20 +644,10 @@
               "minLength": 1
             },
             "widths": {
-              "type": "array",
-              "minItems": 1,
-              "uniqueItems": true,
-              "items": {
-                "type": "integer",
-                "minimum": 200,
-                "maximum": 4000
-              },
-              "description": "Limit the widths this step runs at."
+              "$ref": "#/$defs/stepWidths"
             },
             "todo": {
-              "type": "string",
-              "minLength": 1,
-              "description": "Marks a step whose locator name was not confirmed against the page (what to check). The walk refuses to run a flow with a todo step until it is resolved."
+              "$ref": "#/$defs/todo"
             }
           }
         },
@@ -708,20 +662,10 @@
               "$ref": "#/$defs/locator"
             },
             "widths": {
-              "type": "array",
-              "minItems": 1,
-              "uniqueItems": true,
-              "items": {
-                "type": "integer",
-                "minimum": 200,
-                "maximum": 4000
-              },
-              "description": "Limit the widths this step runs at."
+              "$ref": "#/$defs/stepWidths"
             },
             "todo": {
-              "type": "string",
-              "minLength": 1,
-              "description": "Marks a step whose locator name was not confirmed against the page (what to check). The walk refuses to run a flow with a todo step until it is resolved."
+              "$ref": "#/$defs/todo"
             }
           }
         },
@@ -742,20 +686,10 @@
               "description": "Also run the dialog keyboard check."
             },
             "widths": {
-              "type": "array",
-              "minItems": 1,
-              "uniqueItems": true,
-              "items": {
-                "type": "integer",
-                "minimum": 200,
-                "maximum": 4000
-              },
-              "description": "Limit the widths this step runs at."
+              "$ref": "#/$defs/stepWidths"
             },
             "todo": {
-              "type": "string",
-              "minLength": 1,
-              "description": "Marks a step whose locator name was not confirmed against the page (what to check). The walk refuses to run a flow with a todo step until it is resolved."
+              "$ref": "#/$defs/todo"
             }
           }
         }
@@ -828,6 +762,31 @@
           "description": "Limit the widths this flow runs at."
         }
       }
+    },
+    "exact": {
+      "type": "boolean",
+      "description": "Match the whole text of an element exactly (case-sensitive), as Playwright's exact option. Use for short labels such as \"Password\" that would also match \"Show password\". Only on role, label and text."
+    },
+    "nth": {
+      "type": "integer",
+      "minimum": 0,
+      "description": "Pick the nth match (from 0) when the locator is ambiguous. Without it, an ambiguous locator fails."
+    },
+    "todo": {
+      "type": "string",
+      "minLength": 1,
+      "description": "Marks a step whose locator name was not confirmed against the page (what to check). The walk refuses to run a flow with a todo step until it is resolved."
+    },
+    "stepWidths": {
+      "type": "array",
+      "minItems": 1,
+      "uniqueItems": true,
+      "items": {
+        "type": "integer",
+        "minimum": 200,
+        "maximum": 4000
+      },
+      "description": "Limit the widths this step runs at."
     }
   },
   "allOf": [

@@ -37,20 +37,30 @@ The computed track and whether EU consumers are involved are derived, never stor
 | `stack.app.start` | Detected: the `dev` or `start` script; asked if neither exists. With PHP never taken from `package.json` (those scripts build assets): always asked |
 | `stack.app.setup` | Optional. Commands CI runs after the installs and before the app starts (for Laravel: composer install, `.env`, key, migrate). Suggested per stack, confirmed in setup |
 | `stack.app.baseUrl` | Always asked (a port in the dev-server config is only a suggestion) |
-| `stack.app.errorText` | Optional. Texts only the app's error page shows. Asked by `walk` when missing; if one is visible at a scan or after a `waitFor`, the flow errors instead of scanning the error page |
+| `stack.app.errorText` | Optional. Texts only the app's error page shows, each the **whole text of an element** (exact match, visible elements only: a longer sentence containing it, or a hidden copy, does not count). Asked by `walk` when missing; if one is visible at a scan or after a `waitFor`, the flow errors instead of scanning the error page |
 | `stack.mockBackend` | Detected: a `mock` script, Mockoon or MSW files. How a data state is picked: deferred to `walk` |
 | `stack.mockBackend.env` | Optional. Env vars the app must be started with to use the mock (names and non-secret values, for example `BACKEND_URL`); check the app's own `.env` does not point at the real service |
-| `stack.mockBackend.ready` | Optional. URL that must answer before a walk; the walk stops early if it does not |
-| `stack.mockBackend.states` | Optional. Data state name → `{ start?, env?, notes? }`, so a state can have its own start command or env. `walk` uses the entry for `flows[].data.state`; with no entry it asks instead of walking with the wrong data |
+| `stack.mockBackend.ready` | Optional. A health or readiness URL that must answer 2xx or 3xx before a walk; the walk stops early if it does not |
+| `stack.mockBackend.states` | Optional. Data state name → `{ start?, env?, notes? }`. See [mockBackend.states](#mockbackendstates) |
 | `widths` | Not asked |
+
+## mockBackend.states
+
+How a flow's `data.state` is turned into a running mock. Defined here once; the schema and `modes/walk.md` link to this section.
+
+- `mockBackend.start` is required and is the default start command.
+- A state's `start` **replaces** `mockBackend.start` for that state.
+- A state's `env` is **merged over** `mockBackend.env` (the state wins on a clash) and is the environment the app is started with.
+- A state's `start` must not depend on a git-ignored file existing (a seed or fixture someone has to create by hand): generate it in the command if needed.
+- A flow whose `data.state` has no entry: `walk` says so and asks; it never walks with the wrong data. `validate-config` warns when a flow has `data.state` but there is no `mockBackend` or no `states`, or the state is missing.
 
 ## Flows
 
 | Field | How it gets filled |
 |---|---|
 | `flows[].id`, `story`, `priority` | Drafted from routes and E2E test titles; the person confirms the list in one question |
-| `flows[].steps` | Drafted from E2E tests and routes, with at least one `scan`; refined at `walk` |
-| `steps[]` locators | Names (`name`, `label`, `text`) come from the page itself, never guessed; otherwise the step gets `todo: "<what to check>"` and `walk` asks before running. `exact: true` on role/label/text for short names that a longer one contains |
+| `flows[].steps` | Drafted from E2E tests and routes, with at least one `scan`; refined at `walk`. A `goto` may carry `expectStatus` (a number, for example `404`) to scan an error page on purpose: the navigation must answer with exactly that status, and the `errorText` check is skipped for that page |
+| `steps[]` locators | Names (`name`, `label`, `text`) come from the page itself, never guessed; otherwise the step gets `todo: "<what to check>"` and `walk` asks before running. `exact: true` on role/label/text for short names that a longer one contains (the whole text of an element, case-sensitive) |
 | `flows[].after` | A setup flow (for example sign-in) run once per width, its login reused. Set when a flow needs a signed-in account |
 | `flows[].widths`, `steps[].widths` | Limit where a flow or step runs (a mobile-only menu); set during drafting |
 | `flows[].data.state` / `setup` | Left out of the setup draft; set by `walk`, asked per flow. Route params the agent cannot know stay a placeholder for `walk` to fill |

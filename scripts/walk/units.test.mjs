@@ -89,12 +89,12 @@ test('summary names the checks run, the checks not run, and the final URL of eac
   const md = summarize([], {
     flow: 'f', date: '2026-01-01', widths: [320], checkpoints: ['home'],
     ran: ['axe', 'rendered-html'],
-    scanned: [{ url: 'https://x.test/login', from: 'https://x.test/' }, { url: 'https://x.test/about' }],
+    scanned: [{ checkpoint: 'home', url: 'https://x.test/login', from: 'https://x.test/' }, { checkpoint: 'about', url: 'https://x.test/about' }],
   });
   assert.match(md, /^Checks run: axe, rendered-html$/m);
   assert.match(md, /^Not run: dialog, structure, keyboard, labels, contrast, reflow, zoom, spacing$/m);
-  assert.match(md, /^Scanned: https:\/\/x.test\/login \(redirected from https:\/\/x.test\/\)$/m);
-  assert.match(md, /^Scanned: https:\/\/x.test\/about$/m);
+  assert.match(md, /^Scanned: "home" https:\/\/x.test\/login \(redirected from https:\/\/x.test\/\)$/m);
+  assert.match(md, /^Scanned: "about" https:\/\/x.test\/about$/m);
 });
 
 test('locator nth is optional and applied; no .first() hides ambiguity', async () => {

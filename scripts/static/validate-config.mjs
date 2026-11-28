@@ -92,6 +92,11 @@ export function configWarnings(config) {
     warnings.push(`/stack/lint/command: does not mention stack.lint.config "${lintConfig}"; the gate reads the report of the gate-only config, so the command should run it (for example with -c ${lintConfig})`);
   }
   const states = config?.stack?.mockBackend?.states;
+  for (const f of config?.flows ?? []) {
+    if (f.data?.state !== undefined && !states) {
+      warnings.push(`/flows: flow "${f.id}" needs data state "${f.data.state}", but there is no stack.mockBackend${config?.stack?.mockBackend ? '.states' : ''}; tell the person before walking it`);
+    }
+  }
   if (states) {
     for (const f of config.flows ?? []) {
       if (f.data?.state !== undefined && !(f.data.state in states)) {

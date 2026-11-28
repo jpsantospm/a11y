@@ -8,6 +8,7 @@ export function locatorSpec(spec) {
   if (!spec || typeof spec !== 'object') throw new Error('Step target must be an object such as { "role": "button", "name": "Save" }');
   const key = LOCATOR_KEYS.find((k) => spec[k] !== undefined);
   if (!key) throw new Error(`Step target needs one of: ${LOCATOR_KEYS.join(', ')}`);
+  // `exact` applies to role, label and text only: the schema rejects it on testId and css.
   if (spec.exact !== undefined && typeof spec.exact !== 'boolean') throw new Error('exact must be true or false');
   const base = baseSpec(key, spec);
   if (spec.nth === undefined) return base;

@@ -45,7 +45,22 @@
     },
     "mockBackend": {
       "start": "npm run mock",
-      "notes": "The mock backend serves a named data state; flows say which one they need."
+      "notes": "The mock backend serves a named data state; flows say which one they need.",
+      "env": {
+        "BACKEND_URL": "http://localhost:8081/api"
+      },
+      "ready": "http://localhost:8081/health",
+      "states": {
+        "signed-in-with-saved-items": {
+          "start": "npm run mock -- --state saved-items"
+        },
+        "empty-profile": {
+          "start": "npm run mock -- --state empty",
+          "env": {
+            "MOCK_PROFILE": "empty"
+          }
+        }
+      }
     }
   },
   "widths": [

@@ -34,22 +34,29 @@ export async function walkFlow(page, flow, { baseUrl = '', width, target, eviden
   const w = page.viewportSize().width;
   const state = {};
   // The app's own error page can look fine to a waitFor (it has an h1): a main document answered ≥ 400 is an error.
+  // The listener is async, so the check below runs after the page has settled. A client-side route change has no HTTP status.
   page.on('response', (res) => {
-    if (res.request().isNavigationRequest() && res.frame() === page.mainFrame()) state.badResponse = res.status() >= 400 ? { status: res.status(), url: res.url() } : undefined;
+    if (res.request().isNavigationRequest() && res.frame() === page.mainFrame()) state.response = { status: res.status(), url: res.url() };
   });
   const findings = [], checkpoints = [], html = [], scanned = [], ran = new Set(), skipped = new Set();
   try {
-    for (const step of flow.steps) {
+    for (const [index, step] of flow.steps.entries()) {
       if (!runsAt(step, w)) continue;
       log(`  ${describeStep(step).text}`);
+      if (step.goto !== undefined || step.click !== undefined) { state.response = undefined; state.expectStatus = step.expectStatus; }
       const hit = await runStep(page, step, { baseUrl, env, state });
-      if (state.badResponse) throw new Error(`${state.badResponse.url} responded ${state.badResponse.status}: the app returned an error, not the page this flow expects`);
-      if ((hit || step.waitFor !== undefined) && await errorTextVisible(page, errorText)) throw new Error(`landed on the app's error page (saw "${await errorTextVisible(page, errorText)}"): the app or its backend is not in the state this flow needs`);
+      const checkpoint = hit || step.waitFor !== undefined;
+      if (checkpoint) await settle(page);
+      checkResponse(state);
+      if (checkpoint && state.expectStatus === undefined) {
+        const seen = await errorTextVisible(page, errorText);
+        if (seen) throw new Error(`landed on the app's error page (saw "${seen}"): the app or its backend is not in the state this flow needs`);
+      }
       if (step.goto !== undefined) state.requested = new URL(step.goto, baseUrl || undefined).href;
       else if (step.click !== undefined) state.requested = undefined;
       if (!hit || !scan) continue;
       const url = page.url();
-      scanned.push({ checkpoint: hit.scan, url, ...(state.requested && state.requested !== url ? { from: state.requested } : {}) });
+      scanned.push({ step: index, checkpoint: hit.scan, url, title: await page.title(), ...(state.requested && state.requested !== url ? { from: state.requested } : {}) });
       state.requested = undefined;
       const ctx = { flow: flow.id, checkpoint: hit.scan, width: w, evidence, target };
       const r = await runChecks(page, ctx, { dialog: !!hit.dialog, opener: state.lastClick, plan, only });
@@ -66,18 +73,33 @@ export async function walkFlow(page, flow, { baseUrl = '', width, target, eviden
   return { findings, checkpoints, scanned, ran: [...ran], skipped: [...skipped], html };
 }
 
-/** The first of `texts` that is visible on the page, else undefined. */
+/** Wait for the page to load and its requests to go quiet (best effort: a page that never idles is scanned after 2 s). */
+async function settle(page) {
+  await page.waitForLoadState('load');
+  await page.waitForLoadState('networkidle', { timeout: 2000 }).catch(() => {});
+}
+
+/** Throws when the last main-document answer is not the one this step expects (≥ 400 unless `expectStatus` says otherwise). */
+function checkResponse({ response, expectStatus }) {
+  if (!response) return;
+  const { status, url } = response;
+  if (expectStatus !== undefined) {
+    if (status !== expectStatus) throw new Error(`${url} responded ${status}, but this step expects ${expectStatus} (expectStatus)`);
+  } else if (status >= 400) throw new Error(`${url} responded ${status}: the app returned an error, not the page this flow expects`);
+}
+
+/** The first of `texts` that is the whole text of a visible element, else undefined. */
 export async function errorTextVisible(page, texts = []) {
-  for (const t of texts) if (await page.getByText(t).first().isVisible()) return t;
+  for (const t of texts) if (await page.getByText(t, { exact: true }).filter({ visible: true }).count() > 0) return t;
   return undefined;
 }
 
-/** The mock backend must answer before the walk. Any HTTP answer below 500 counts; a refusal, a timeout or a 5xx stops the walk. */
+/** The mock backend must answer before the walk, with a 2xx or 3xx (point `ready` at a health or readiness URL). A refusal, a timeout or any other status stops the walk. */
 export async function probeReady(url, { timeoutMs = 5000 } = {}) {
   let res;
   try { res = await fetch(url, { signal: AbortSignal.timeout(timeoutMs) }); }
   catch (e) { throw new Error(`Mock backend is not answering at ${url} (${e.cause?.code ?? e.message}). Start it (stack.mockBackend.start) with the right data state, then walk again.`); }
-  if (res.status >= 500) throw new Error(`Mock backend answered ${res.status} at ${url}: it is up but not healthy. Check it, then walk again.`);
+  if (res.status < 200 || res.status >= 400) throw new Error(`Mock backend answered ${res.status} at ${url}: it is up but not healthy. Check it, then walk again.`);
 }
 
 /** One finding per id; the first seen wins (widths run narrowest first). */
@@ -103,10 +125,9 @@ function topItems(findings) {
     if (!incompleteOf(f) || n < 2) { items.push(f); continue; }
     if (done.has(f.rule)) continue;
     done.add(f.rule);
-    const what = f.rule === 'color-contrast' ? 'colour-contrast' : f.rule;
-    items.push({ grouped: true, severity: 'needs-human', line: `- **needs-human** ${n} ${what} items axe could not decide: check by hand (see findings.json)` });
+    items.push({ grouped: true, severity: 'needs-human', line: `- **needs-human** ${n} ${f.rule} items axe could not decide: check by hand (see findings.json)` });
   }
-  const order = (f) => SEVERITIES.indexOf(f.severity);
+  const order = (f) => { const i = SEVERITIES.indexOf(f.severity); return i < 0 ? SEVERITIES.length : i; }; // unknown severities last
   return items.sort((a, b) => order(a) - order(b)).slice(0, 10);
 }
 
@@ -120,7 +141,7 @@ export function summarize(findings, { flow, date, widths, checkpoints = [], skip
     '',
     `Checks run: ${ran.join(', ') || 'none'}`,
     `Not run: ${CHECK_NAMES.filter((n) => !ran.includes(n)).join(', ') || 'none'}`,
-    ...scanned.map((p) => `Scanned: ${p.url}${p.from ? ` (redirected from ${p.from})` : ''}`),
+    ...scanned.map((p) => `Scanned: "${p.checkpoint}" ${p.url}${p.title ? ` (title: ${p.title})` : ''}${p.from ? ` (redirected from ${p.from})` : ''}`),
     '',
     ...(errors.length ? ['## Errors', '', 'The flow did not finish. What was found before the error is kept below.', '', ...errors.map((e) => `- ${e}`), ''] : []),
     '## Counts',
@@ -151,6 +172,23 @@ export function missingEnv(flows, env = process.env) {
   return [...names].filter((n) => !env[n]).sort();
 }
 
+/** `flows` plus the setup flows they run `after`, following chains, each once. Throws on an unknown setup flow or a cycle. */
+export function withSetups(flows, known) {
+  const out = new Map(flows.map((f) => [f.id, f]));
+  for (const flow of flows) {
+    const chain = [flow.id];
+    for (let f = flow; f.after;) {
+      const next = known.find((k) => k.id === f.after);
+      if (!next) throw new Error(`Flow "${f.id}" runs after "${f.after}", which is not in the config`);
+      if (chain.includes(next.id)) throw new Error(`Flows run after each other in a cycle: ${[...chain, next.id].join(' -> ')}`);
+      chain.push(next.id);
+      if (!out.has(next.id)) out.set(next.id, next);
+      f = next;
+    }
+  }
+  return [...out.values()];
+}
+
 /**
  * Walk flows at every width, narrowest first, one fresh browser context per flow x width. A flow with `after` starts
  * from the Playwright storageState of that setup flow, run once per width. `widths` on a flow or step limits where it runs.
@@ -162,12 +200,12 @@ export async function walkFlows(config, flows, { widths, baseUrl, evidence = 'br
   baseUrl ??= config.stack?.app?.baseUrl ?? '';
   const known = config.flows ?? flows;
   const setups = new Map();
-  for (const f of flows) if (f.after && !known.some((k) => k.id === f.after)) throw new Error(`Flow "${f.id}" runs after "${f.after}", which is not in the config`);
-  for (const f of [...flows, ...flows.filter((x) => x.after).map((x) => known.find((k) => k.id === x.after))]) {
+  const withSetup = withSetups(flows, known);
+  for (const f of withSetup) {
     const todo = f.steps.find((st) => st.todo);
     if (todo) throw new Error(`Flow "${f.id}" has a step marked todo: ${todo.todo}. Check it against the real page, fix the step, then walk.`);
   }
-  const missing = missingEnv([...flows, ...flows.filter((f) => f.after).map((f) => known.find((k) => k.id === f.after))], env);
+  const missing = missingEnv(withSetup, env);
   if (missing.length) throw new Error(`Environment variables not set: ${missing.join(', ')}`);
   const target = config.target ?? DEFAULT_TARGET;
   const errorText = config.stack?.app?.errorText ?? [];
@@ -196,7 +234,7 @@ export async function walkFlows(config, flows, { widths, baseUrl, evidence = 'br
       const plan = planChecks(flowWidths);
       const all = [], html = [], errors = [], checkpoints = new Set(), ran = new Set(), scanned = new Map();
       let skippedEverywhere = null;
-      const noteRun = (r) => { r.ran.forEach((x) => ran.add(x)); r.scanned.forEach((p) => scanned.set(`${p.checkpoint}|${p.url}|${p.from ?? ''}`, p)); };
+      const noteRun = (r) => { r.ran.forEach((x) => ran.add(x)); r.scanned.forEach((p) => scanned.set(`${p.step}|${p.checkpoint}|${p.url}|${p.from ?? ''}`, p)); };
       for (const width of flowWidths) {
         log(` ${width}px`);
         let context;
