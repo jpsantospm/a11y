@@ -8,6 +8,8 @@ import { pathToFileURL } from 'node:url';
 import { compare, seed, addedSince } from './ratchet.mjs';
 import { SOURCE } from '../findings.mjs';
 import { lintReportProblem, readLintReport } from './lint-readers.mjs';
+import { FULL_SHA, expandKit } from '../kit.mjs';
+import { managedStack, walkPerState } from './stack.mjs';
 
 // Heuristic checks (focus visibility, contrast estimates, order, reflow...) are too noisy for a gate.
 export const GATE_SOURCES = [SOURCE.AXE, SOURCE.DIALOG, SOURCE.RENDERED_HTML, SOURCE.LINT];
@@ -26,7 +28,10 @@ export function seedSummary(entries) {
 /** Exit-2 reason when the config says the project lints but no report was given. */
 export function lintMissing(config, lintPaths) {
   const tool = config.stack?.lint?.tool;
-  return tool && tool !== 'none' && !lintPaths.length ? `the config says the project lints with ${tool} but no --lint <report> was given (run \`${config.stack.lint.command ?? tool}\` to produce one)` : null;
+  if (!tool || tool === 'none' || lintPaths.length) return null;
+  const command = config.stack.lint.command ?? tool;
+  const shown = FULL_SHA.test(config.kit?.commit ?? '') ? expandKit(command, config.kit.commit) : command; // `<a11y>` becomes the pinned command
+  return `the config says the project lints with ${tool} but no --lint <report> was given (run \`${shown}\` to produce one)`;
 }
 
 const line = (f) => `  - ${f.rule} at ${f.flow} / ${f.checkpoint}: ${f.target}`;
@@ -121,6 +126,7 @@ export async function main(argv = process.argv.slice(2)) {
     config: { type: 'string', default: 'a11y.config.json' }, flows: { type: 'string', default: 'main' }, lint: { type: 'string', multiple: true, default: [] },
     'lint-only': { type: 'boolean', default: false }, 'dry-run': { type: 'boolean', default: false },
     evidence: { type: 'string', default: 'browser' }, 'base-ref': { type: 'string' }, seed: { type: 'boolean', default: false }, force: { type: 'boolean', default: false },
+    'no-stack': { type: 'boolean', default: false },
   } });
   if (values['dry-run'] && !values.seed) { console.error('Gate could not run: --dry-run only works with --seed'); return 2; }
   const lintOnly = values['lint-only'];
@@ -136,9 +142,13 @@ export async function main(argv = process.argv.slice(2)) {
   }
   const kfPath = config.gate?.knownFailures ?? 'docs/accessibility/known-failures.json';
   const knownFailures = existsSync(kfPath) ? JSON.parse(readFileSync(kfPath, 'utf8')) : [];
+  // Managed stack: the gate starts the mock and the app per data state (stack.app.start in the config), unless --no-stack.
+  const managed = !lintOnly && managedStack(config, values['no-stack']);
+  const dir = join(resolve(config.docs?.rawOutput ?? '.a11y/'), new Date().toISOString().slice(0, 10), 'gate');
+  const walkFlows = (fl) => browserWalk(config, fl, { evidence: values.evidence });
   let walked = [];
   const res = await runGate({
-    walk: lintOnly ? undefined : async () => (walked = await browserWalk(config, flows, { evidence: values.evidence })),
+    walk: lintOnly ? undefined : async () => (walked = managed ? await walkPerState(config, flows, walkFlows, { logDir: join(dir, 'logs') }) : await walkFlows(flows)),
     lint: values.lint.length ? () => {
       const problems = [], findings = [];
       for (const path of values.lint) {
@@ -159,7 +169,6 @@ export async function main(argv = process.argv.slice(2)) {
   process.stdout.write(res.output);
   if (values['dry-run']) return res.code; // a dry run writes nothing, not even the CI artifact
   // Leave something for the CI artifact: the findings, the verdict and the rendered HTML.
-  const dir = join(resolve(config.docs?.rawOutput ?? '.a11y/'), new Date().toISOString().slice(0, 10), 'gate');
   mkdirSync(dir, { recursive: true });
   writeFileSync(join(dir, 'findings.json'), JSON.stringify(res.findings, null, 2) + '\n');
   writeFileSync(join(dir, 'result.txt'), `exit code ${res.code}\n${res.output}`);
