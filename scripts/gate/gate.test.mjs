@@ -366,17 +366,44 @@ test('a snapshot difference fails the gate, is not a known failure, and shows th
   assert.match(r.output, /Stale entries/, 'an entry for it does not accept it');
 });
 
-test('a snapshot difference must be seen in a second walk; seen once it is unstable and does not fail', async () => {
+test('a snapshot difference must differ in both walks; contents may differ between walks; not seen the second time it is unstable', async () => {
   const seen = [];
   const confirm = (second) => async (ids) => { seen.push(ids); return [{ flow: 'sign-in', findings: second, checkpoints: ['cp'] }]; };
   const once = await runGate({ walk: walkOf([snap('s1')]), confirm: confirm([]), knownFailures: [] });
   assert.equal(once.code, 0);
   assert.deepEqual(seen[0], ['sign-in']);
   assert.match(once.output, /Unstable/);
-  const twice = await runGate({ walk: walkOf([snap('s1')]), confirm: confirm([snap('s1')]), knownFailures: [] });
-  assert.equal(twice.code, 1);
-  const other = await runGate({ walk: walkOf([snap('s1')]), confirm: confirm([snap('s2')]), knownFailures: [] });
-  assert.equal(other.code, 0, 'a different change the second time is a flake');
+  const twice = await runGate({ walk: walkOf([snap('s1')]), confirm: confirm([{ ...snap('s1'), message: 'ARIA snapshot "nav" differs\n- a\n+ c' }]), knownFailures: [] });
+  assert.equal(twice.code, 1, 'the id does not depend on what was seen, so a page that changes between walks still fails');
+});
+
+test('a missing snapshot fails at once, with no second walk', async () => {
+  let walked = 0;
+  const missing = { ...snap('m1'), rule: 'aria-snapshot-missing', message: 'No snapshot yet for "nav" (x.yml): run with --update-snapshots to write it.' };
+  const r = await runGate({ walk: walkOf([missing]), confirm: async () => { walked++; return []; }, knownFailures: [] });
+  assert.equal(r.code, 1);
+  assert.equal(walked, 0);
+  assert.match(r.output, /No snapshot yet/);
+});
+
+test('findings.json carries snapshot findings on a failed run and on a seed', async () => {
+  const bad = await runGate({ walk: async () => [{ flow: 'sign-in', findings: [snap('s1')], checkpoints: [], errors: ['boom'] }], knownFailures: [] });
+  assert.equal(bad.code, 2);
+  assert.ok(bad.findings.some((x) => x.id === 's1'));
+  const file = join(mkdtempSync(join(tmpdir(), 'gate-')), 'kf.json');
+  const seeded = await runGate({ walk: walkOf([f('a'), snap('s1')]), knownFailures: [], seed: { file, reason: 'x', ticket: '', today: '2026-11-28' } });
+  assert.ok(seeded.findings.some((x) => x.id === 's1'));
+});
+
+test('orphan snapshot files are listed and do not fail; update runs say how many were unchanged', async () => {
+  const walk = async () => [{ flow: 'sign-in', findings: [], checkpoints: ['cp'], orphans: ['docs/old.yml'], snapshots: [{ file: 'a.yml', status: 'same' }, { file: 'b.yml', status: 'created' }, { file: 'c.yml', status: 'pruned' }] }];
+  const r = await runGate({ walk, knownFailures: [], updateSnapshots: true });
+  assert.equal(r.code, 0);
+  assert.match(r.output, /Orphan snapshot files \(1\)[\s\S]*docs\/old\.yml/);
+  assert.match(r.output, /1 unchanged/);
+  assert.match(r.output, /Snapshot created: b\.yml/);
+  assert.match(r.output, /Snapshot pruned: c\.yml/);
+  assert.doesNotMatch((await runGate({ walk, knownFailures: [] })).output, /unchanged/);
 });
 
 test('--seed does not seed snapshot differences and says so', async () => {

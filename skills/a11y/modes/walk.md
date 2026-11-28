@@ -13,7 +13,7 @@ What a walk covers and what stays manual: `references/audit-flows.md`; recurring
 5. **Verify before proposing fixes.** For each `required` finding: locate the node, check the tree and the keyboard (`references/findings.md` § Before fixing). `needs-human` items go to the person; no contrast ratios from screenshots.
 6. **Update committed files** (list, wait for OK):
    - audit: add findings to § 2 and refresh the TL;DR counts (`project.languages.audit`), and update the verdict per `modes/audit.md` § Verdict;
-   - `<docs.dir>/plan.md`: "Walked on"; set `flows[].walkedOn` in the config, re-run `validate-config.mjs`;
+   - `<docs.dir>/plan.md`: "Walked on"; set `flows[].walkedOn` in the config, re-run `<a11y> validate`;
    - `ACCESSIBILITY.md`: state today, known gaps;
    - **statement** (Full; Middle only when a contract or tender asks, per `audit`): after the first walked chunk, if `<docs.dir>/statement.md` does not exist, ask "Is there a statement page already? Where?" (`docs.statement`, optional) and draft `templates/statement.md` → `<docs.dir>/statement.md` from the findings and the law file for each market: a verdict of conformant, partially conformant, not conformant or not claimed (partially conformant while findings remain), scoped to the flows walked so far, a feedback contact and reply time (`people.contact`, `people.replyTime`, left out if unset), the enforcement procedure (`project.languages.statement`). Later chunks refresh the flows, gaps and date. Suggest a page such as `/accessibility`; publishing it is a normal product change for the team.
 7. **Next step:** the next chunk, the top `required` fixes, or `gate` if none exists yet.

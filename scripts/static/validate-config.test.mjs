@@ -323,4 +323,6 @@ test('an ariaSnapshot step is valid; a duplicate name in a flow or an unsafe nam
   has(validateConfig(c), 'duplicate ariaSnapshot name');
   c.flows[0].steps[1].name = 'Bad Name/..';
   assert.ok(validateConfig(c).length > 0);
+  c.flows[0].steps[1].name = 'nav-320';
+  has(validateConfig(c), 'ends in -<digits>');
 });

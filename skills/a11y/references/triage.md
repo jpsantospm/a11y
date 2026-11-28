@@ -62,7 +62,7 @@ Show this whenever Light is chosen, and put it at the top of the audit:
 ## Changing the track
 
 - **Stronger:** always allowed.
-- **Weaker:** allowed as a recorded override, `triage.override = { by, reason, on }` (who decided, why, when; no track in it), except when the operator is a public body, which never gets a weaker track. `triage.track` is the track in use, so it is the weaker one when an override exists; `validate-config` recomputes the track from the answers and checks `triage.track` against it. The computed track is never stored.
+- **Weaker:** allowed as a recorded override, `triage.override = { by, reason, on }` (who decided, why, when; no track in it), except when the operator is a public body, which never gets a weaker track. `triage.track` is the track in use, so it is the weaker one when an override exists; `<a11y> validate` recomputes the track from the answers and checks `triage.track` against it. The computed track is never stored.
 
 ## How it is stored
 

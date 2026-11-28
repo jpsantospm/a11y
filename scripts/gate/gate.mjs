@@ -11,7 +11,7 @@ import { SOURCE } from '../findings.mjs';
 import { lintReportProblem, readLintReport } from './lint-readers.mjs';
 import { FULL_SHA, expandKit } from '../kit.mjs';
 import { managedStack, walkPerState } from './stack.mjs';
-import { isSnapshotFinding } from '../walk/snapshot.mjs';
+import { isSnapshotFinding, SNAPSHOT_RULES, SNAPSHOT_STATUS, ciRefusal, snapshotSummary } from '../walk/snapshot.mjs';
 
 // Heuristic checks (focus visibility, contrast estimates, order, reflow...) are too noisy for a gate.
 export const GATE_SOURCES = [SOURCE.AXE, SOURCE.DIALOG, SOURCE.RENDERED_HTML, SOURCE.LINT];
@@ -54,8 +54,11 @@ export function knownFailuresAt(ref, path, git = (args) => execFileSync('git', a
 const asWalk = (w) => (Array.isArray(w) ? { results: w, groups: [] } : { results: w?.results, groups: w?.groups ?? [] });
 const stateLabel = (g) => g.state ?? 'base';
 /** Snapshot differences gate on their own: a snapshot is accepted by updating the file, never by a known-failures entry. */
-const snapshotsOf = (results) => results.flatMap((r) => (Array.isArray(r.findings) ? r.findings : [])).filter(isSnapshotFinding);
-const gatedOf = (results) => results.flatMap((r) => (Array.isArray(r.findings) ? r.findings : [])).filter((f) => GATE_SOURCES.includes(f.source));
+const findingsOf = (results) => results.flatMap((r) => (Array.isArray(r.findings) ? r.findings : []));
+const snapshotsOf = (results) => findingsOf(results).filter(isSnapshotFinding);
+const gatedOf = (results) => findingsOf(results).filter((f) => GATE_SOURCES.includes(f.source));
+/** A missing file is a failure at once: a second walk could not change it. Only a difference is confirmed. */
+const isDifference = (f) => f.rule === SNAPSHOT_RULES.CHANGED;
 
 /** One line per state group: its flows with their gated finding counts, and an error line when the group failed. */
 export function groupLines(groups, results) {
@@ -84,7 +87,7 @@ function walkProblems({ results, groups }) {
  * produced no valid result (a flow failed, a state's stack failed, a report is missing or invalid). walk() may also return
  * { results, groups }. confirm(flowIds) walks just those flows again, to confirm differences before they fail (see README).
  */
-export async function runGate({ walk, confirm, lint, knownFailures = [], seed: seedOpts, baseRef, baseKnown, configFlows }) {
+export async function runGate({ walk, confirm, lint, knownFailures = [], seed: seedOpts, baseRef, baseKnown, configFlows, updateSnapshots = false }) {
   let flows = [], groups = [], lintFindings = [];
   const problems = [];
   if (!walk && !lint) problems.push('nothing to check: no walk and no lint report');
@@ -104,21 +107,22 @@ export async function runGate({ walk, confirm, lint, knownFailures = [], seed: s
   }
   const groupText = groups.length ? groupLines(groups, flows).join('\n') + '\n' : '';
   if (problems.length) {
-    const partial = [...flows.flatMap((r) => (Array.isArray(r.findings) ? r.findings : [])), ...lintFindings].filter((f) => GATE_SOURCES.includes(f.source));
+    const partial = [...gatedOf(flows), ...lintFindings.filter((f) => GATE_SOURCES.includes(f.source)), ...snapshotsOf(flows)];
     return { code: 2, findings: partial, output: `${groupText}Gate could not finish: ${problems.length} problem(s).\n${problems.map((p) => `  - ${p}`).join('\n')}\nKnown failures were not compared, because of the problems above.\nNo valid result, so the gate fails. It never passes silently.\n` };
   }
-  const findings = [...flows.flatMap((r) => r.findings), ...lintFindings].filter((f) => GATE_SOURCES.includes(f.source));
+  const findings = [...gatedOf(flows), ...lintFindings.filter((f) => GATE_SOURCES.includes(f.source))];
   const scope = new Set(flows.map((r) => r.flow));
   if (lint) scope.add('static'); // a partial run can only judge the entries of the flows it walked (and static, when lint ran)
   let snapshotFails = snapshotsOf(flows);
-  const written = flows.flatMap((r) => r.snapshots ?? []);
+  const snapshotResults = flows.flatMap((r) => r.snapshots ?? []);
+  const orphans = flows.flatMap((r) => r.orphans ?? []);
   let { newFailures, stale, accepted, ignored } = compare(findings, knownFailures.filter((e) => scope.has(e.flow)));
   if (seedOpts && knownFailures.length && !seedOpts.force && !seedOpts.dryRun) { // refuse before a second walk starts stacks for nothing
-    return { code: 2, findings, output: `Not seeding: ${seedOpts.file} already has ${knownFailures.length} entr${knownFailures.length === 1 ? 'y' : 'ies'}. Use --force to overwrite them (their reasons and tickets are lost).\n` };
+    return { code: 2, findings: [...findings, ...snapshotFails], output: `Not seeding: ${seedOpts.file} already has ${knownFailures.length} entr${knownFailures.length === 1 ? 'y' : 'ies'}. Use --force to overwrite them (their reasons and tickets are lost).\n` };
   }
   let unstable = [], confirmed = [];
-  if (confirm && (!seedOpts || knownFailures.length) && (newFailures.length || stale.length || snapshotFails.length)) {
-    const ids = [...new Set([...flowsToConfirm({ newFailures, stale }), ...snapshotFails.map((x) => x.flow)])];
+  if (confirm && (!seedOpts || knownFailures.length) && (newFailures.length || stale.length || snapshotFails.some(isDifference))) {
+    const ids = [...new Set([...flowsToConfirm({ newFailures, stale }), ...snapshotFails.filter(isDifference).map((x) => x.flow)])];
     if (ids.length) {
       let second;
       try {
@@ -128,7 +132,7 @@ export async function runGate({ walk, confirm, lint, knownFailures = [], seed: s
         for (const id of ids) if (!got.has(id)) again.push(`the second walk returned no result for flow "${id}"`);
         if (again.length) throw Object.assign(new Error(again.join('; ')), { problems: again });
       } catch (e) {
-        return { code: 2, findings, output: `${groupText}Gate could not finish: the second walk (${ids.join(', ')}) failed.\n${(e.problems ?? [e.message]).map((p) => `  - ${p}`).join('\n')}\nNo valid result, so the gate fails. It never passes silently.\n` };
+        return { code: 2, findings: [...findings, ...snapshotFails], output: `${groupText}Gate could not finish: the second walk (${ids.join(', ')}) failed.\n${(e.problems ?? [e.message]).map((p) => `  - ${p}`).join('\n')}\nNo valid result, so the gate fails. It never passes silently.\n` };
       }
       confirmed = ids;
       const inIds = (e) => ids.includes(e.flow);
@@ -139,8 +143,8 @@ export async function runGate({ walk, confirm, lint, knownFailures = [], seed: s
       newFailures = [...newFailures.filter((e) => !inIds(e)), ...c.newFailures];
       stale = [...stale.filter((e) => !inIds(e)), ...c.stale];
       unstable = c.unstable;
-      const sc = confirmDiff({ newFailures: snapshotFails.filter(inIds), stale: [] }, { newFailures: snapshotsOf(second.results).filter(inIds), stale: [] });
-      snapshotFails = [...snapshotFails.filter((e) => !inIds(e)), ...sc.newFailures];
+      const sc = confirmDiff({ newFailures: snapshotFails.filter((e) => inIds(e) && isDifference(e)), stale: [] }, { newFailures: snapshotsOf(second.results).filter((e) => inIds(e) && isDifference(e)), stale: [] });
+      snapshotFails = [...snapshotFails.filter((e) => !inIds(e) || !isDifference(e)), ...sc.newFailures];
       unstable.push(...sc.unstable);
     }
   }
@@ -148,16 +152,18 @@ export async function runGate({ walk, confirm, lint, knownFailures = [], seed: s
     const flaky = new Set(unstable.filter((u) => u.kind === 'new').map((u) => u.entry.id));
     const entries = seed(findings.filter((f) => !flaky.has(f.id)), seedOpts, seedOpts.force ? knownFailures : []);
     for (const u of unstable) if (u.kind === 'stale' && !entries.some((e) => e.id === u.entry.id)) entries.push(u.entry); // found by one walk only: keep it, it is not new next run
-    if (seedOpts.dryRun) return { code: 0, findings, output: `${groupText}${seedSummary(entries)}${unstableLines(unstable)}Dry run: nothing written. ${seedOpts.file} is unchanged.\n` };
+    if (seedOpts.dryRun) return { code: 0, findings: [...findings, ...snapshotFails], output: `${groupText}${seedSummary(entries)}${unstableLines(unstable)}Dry run: nothing written. ${seedOpts.file} is unchanged.\n` };
     mkdirSync(dirname(resolve(seedOpts.file)), { recursive: true });
     writeFileSync(seedOpts.file, JSON.stringify(entries, null, 2) + '\n');
-    return { code: 0, findings, output: `${groupText}${seedSummary(entries)}${unstableLines(unstable)}Seeded ${entries.length} known failure(s) into ${seedOpts.file}. Give each a reason and a ticket.\n${snapshotFails.length ? `${snapshotFails.length} ARIA snapshot difference(s) were not seeded: accept them with --update-snapshots.\n` : ''}` };
+    return { code: 0, findings: [...findings, ...snapshotFails], output: `${groupText}${seedSummary(entries)}${unstableLines(unstable)}Seeded ${entries.length} known failure(s) into ${seedOpts.file}. Give each a reason and a ticket.\n${snapshotFails.length ? `${snapshotFails.length} ARIA snapshot difference(s) were not seeded: accept them with --update-snapshots.\n` : ''}` };
   }
   const out = groupText ? groupText.trimEnd().split('\n') : [];
   if (confirmed.length) out.push(`Confirmed by a second walk of: ${confirmed.join(', ')}.`);
   if (newFailures.length) out.push(`New required failures (${newFailures.length}): fix them, or add to known-failures with a reason and ticket.`, ...newFailures.map(lineWithId));
   if (snapshotFails.length) out.push(`ARIA snapshot differences (${snapshotFails.length}): not known failures. Fix the page, or accept the change with --update-snapshots and review the file in the PR.`, ...snapshotFails.map((x) => `  - ${x.checkpoint} at ${x.flow} (${x.target}):\n${x.message.split('\n').map((l) => `    ${l}`).join('\n')}`));
-  for (const x of written) out.push(`Snapshot ${x.status}: ${x.file}`);
+  for (const x of snapshotResults.filter((s) => s.status !== SNAPSHOT_STATUS.SAME)) out.push(`Snapshot ${x.status}: ${x.file}`);
+  if (updateSnapshots && snapshotResults.length) out.push(snapshotSummary(snapshotResults));
+  if (orphans.length) out.push(`Orphan snapshot files (${orphans.length}): no step produces them, not failing. Delete them, or run with --update-snapshots --prune-snapshots.`, ...orphans.map((f) => `  - ${f}`));
   if (stale.length) out.push(`Stale entries (${stale.length}): no longer found. Remove them from known-failures.`, ...stale.map(line));
   if (unstable.length) out.push(...unstableLines(unstable).trimEnd().split('\n'));
   const bad = newFailures.length + stale.length + snapshotFails.length;
@@ -185,10 +191,10 @@ export function unstableLines(unstable) {
 }
 
 /** Real walk through the shared walkFlows: only axe, the dialog check and rendered-html run. */
-export async function browserWalk(config, flows, { evidence, updateSnapshots = false }) {
+export async function browserWalk(config, flows, { evidence, updateSnapshots = false, pruneSnapshots = false }) {
   const { GATE_CHECKS } = await import('../walk/checks.mjs'); // the gate's checks live with the walk
   const { walkFlows } = await import('../walk/run.mjs'); // loaded only when walking: a lint-only gate needs none of the kit's dependencies
-  return walkFlows(config, flows, { evidence, only: GATE_CHECKS, updateSnapshots });
+  return walkFlows(config, flows, { evidence, only: GATE_CHECKS, updateSnapshots, pruneSnapshots });
 }
 
 export async function main(argv = process.argv.slice(2)) {
@@ -196,8 +202,10 @@ export async function main(argv = process.argv.slice(2)) {
     config: { type: 'string', default: 'a11y.config.json' }, flows: { type: 'string', default: 'main' }, lint: { type: 'string', multiple: true, default: [] },
     'lint-only': { type: 'boolean', default: false }, 'dry-run': { type: 'boolean', default: false },
     evidence: { type: 'string', default: 'browser' }, 'base-ref': { type: 'string' }, seed: { type: 'boolean', default: false }, force: { type: 'boolean', default: false },
-    'no-stack': { type: 'boolean', default: false }, 'update-snapshots': { type: 'boolean', default: false },
+    'no-stack': { type: 'boolean', default: false }, 'update-snapshots': { type: 'boolean', default: false }, 'prune-snapshots': { type: 'boolean', default: false },
   } });
+  const refusal = values['update-snapshots'] ? ciRefusal() : values['prune-snapshots'] ? '--prune-snapshots needs --update-snapshots' : null;
+  if (refusal) { console.error(`Gate could not run: ${refusal}`); return 2; }
   if (values['dry-run'] && !values.seed) { console.error('Gate could not run: --dry-run only works with --seed'); return 2; }
   const lintOnly = values['lint-only'];
   const config = JSON.parse(readFileSync(values.config, 'utf8'));
@@ -215,14 +223,15 @@ export async function main(argv = process.argv.slice(2)) {
   // Managed stack: the gate starts the mock and the app per data state (stack.app.start in the config), unless --no-stack.
   const managed = !lintOnly && managedStack(config, values['no-stack']);
   const dir = join(resolve(config.docs?.rawOutput ?? '.a11y/'), new Date().toISOString().slice(0, 10), 'gate');
-  const walkFlows = (fl, updateSnapshots = false) => browserWalk(config, fl, { evidence: values.evidence, updateSnapshots });
+  const updateSnapshots = values['update-snapshots']; // computed once; the confirming walk never updates
+  const walkFlows = (fl, update = false) => browserWalk(config, fl, { evidence: values.evidence, updateSnapshots: update, pruneSnapshots: update && values['prune-snapshots'] });
   // A dry run writes nothing under the gate folder, not even logs. A real run clears what an earlier run left, so a stale verdict can't be misread.
   const logDir = values['dry-run'] ? mkdtempSync(join(tmpdir(), 'a11y-gate-')) : join(dir, 'logs');
   if (!values['dry-run']) {
     for (const name of ['result.txt', 'findings.json', 'new-entries.json']) rmSync(join(dir, name), { force: true });
     rmSync(join(dir, 'html'), { recursive: true, force: true });
   }
-  const walkIn = (fl, sub) => (managed ? walkPerState(config, fl, (g) => walkFlows(g, sub !== 'confirm' && values['update-snapshots']), { logDir: sub ? join(logDir, sub) : logDir, setup: sub !== 'confirm' }) : walkFlows(fl, sub !== 'confirm' && values['update-snapshots']));
+  const walkIn = (fl, sub) => (managed ? walkPerState(config, fl, (g) => walkFlows(g, updateSnapshots && sub !== 'confirm'), { logDir: sub ? join(logDir, sub) : logDir, setup: sub !== 'confirm' }) : walkFlows(fl, updateSnapshots && sub !== 'confirm'));
   let walked = [];
   const res = await runGate({
     walk: lintOnly ? undefined : async () => { const w = await walkIn(flows); walked = asWalk(w).results ?? []; return w; },
@@ -240,7 +249,7 @@ export async function main(argv = process.argv.slice(2)) {
       if (problems.length) throw Object.assign(new Error(problems.join('; ')), { problems });
       return findings;
     } : undefined,
-    knownFailures, baseRef: values['base-ref'], configFlows: (config.flows ?? []).map((f) => f.id),
+    knownFailures, updateSnapshots, baseRef: values['base-ref'], configFlows: (config.flows ?? []).map((f) => f.id),
     baseKnown: values['base-ref'] ? knownFailuresAt(values['base-ref'], kfPath) : undefined,
     seed: values.seed ? { file: kfPath, force: values.force, dryRun: values['dry-run'], reason: 'Seeded from the first audit', ticket: '', today: new Date().toISOString().slice(0, 10) } : undefined,
   });
