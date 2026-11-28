@@ -87,8 +87,8 @@ test('a group error keeps earlier groups and starts no further group', async () 
   const walk = async (flows) => { if (flows[0].id === 'two') throw new Error('walk blew up'); return flows.map((f) => ({ flow: f.id })); };
   const { results, groups } = await walkPerState(config, [flow('one', 'a'), flow('two', 'b'), flow('three')], walk, { logDir: join(dir, 'logs'), timeoutMs: 15000 });
   assert.deepEqual(results, [{ flow: 'one' }]);
-  assert.deepEqual(groups.map((g) => [g.state, g.count, !!g.error]), [['a', 1, false], ['b', 0, true]]);
-  assert.match(groups[1].error, /walk blew up/);
+  assert.deepEqual(groups.map((g) => [g.state, g.count, !!g.error, !!g.skipped]), [['a', 1, false, false], ['b', 0, true, false], [null, 0, false, true]]);
+  assert.match(groups[1].error, /data state "b": walk blew up/);
 });
 
 test('something already serving the app url fails the group instead of walking the wrong server', async () => {
@@ -161,4 +161,26 @@ test('waitForUrl rejects a 500 and times out', async () => {
   const s = http((q, r) => { r.statusCode = 500; r.end(); });
   await new Promise((r) => s.listen(0, r));
   try { await assert.rejects(waitForUrl(`http://127.0.0.1:${s.address().port}/`, { timeoutMs: 600, intervalMs: 100 }), /answered 500/); } finally { s.close(); }
+});
+
+test('two SIGINTs in quick succession still stop everything that was started', async () => {
+  const { dir, config, urls } = await setup();
+  const script = join(dir, 'run2.mjs');
+  writeFileSync(script, `import { walkPerState } from ${JSON.stringify(new URL('./stack.mjs', import.meta.url).href)};
+const config = JSON.parse(process.argv[2]);
+await walkPerState(config, [{ id: 'x', steps: [] }], async () => new Promise(() => {}), { logDir: process.argv[3], timeoutMs: 30000 });`);
+  const child = spawn(process.execPath, [script, JSON.stringify(config), join(dir, 'logs')], { stdio: 'ignore' });
+  const exited = new Promise((r) => child.once('close', r));
+  for (let i = 0; i < 100 && !(await up(urls[1])); i++) await new Promise((r) => setTimeout(r, 100));
+  child.kill('SIGINT'); child.kill('SIGINT');
+  assert.equal(await exited, 130);
+  for (const u of urls) assert.equal(await up(u), false, `${u} still answers`);
+});
+
+test('setup: false skips stack.app.setup', async () => {
+  const { dir, config } = await setup();
+  const marker = join(dir, 'setup-ran');
+  config.stack.app.setup = [`touch ${marker}`];
+  await walkPerState(config, [flow('one')], async () => [], { logDir: join(dir, 'logs'), timeoutMs: 15000, setup: false });
+  assert.equal(existsSync(marker), false);
 });

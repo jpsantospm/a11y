@@ -8,6 +8,13 @@ import { startProc, stopProc, gone } from '../proc/proc.mjs';
 export const STACK_TIMEOUT_MS = 120_000;
 const BASE = 'base';
 
+/** The app's baseUrl, or a throw: a managed stack needs it to know when the app is up. */
+export function requireBaseUrl(config) {
+  const baseUrl = config.stack?.app?.baseUrl;
+  if (!baseUrl) throw new Error('a managed stack needs stack.app.baseUrl (to know when the app is up)');
+  return baseUrl;
+}
+
 /** True when the gate starts the stack itself: the config says how (`stack.app.start`) and --no-stack was not given. */
 export const managedStack = (config, noStack = false) => !noStack && !!config.stack?.app?.start;
 
@@ -78,15 +85,21 @@ export function runSetup(config, { logDir, env = {} }) {
  * Refuses to start when something already answers on those URLs (it would walk the wrong server). A failed stop throws
  * too, with the result of fn() on `error.results`.
  */
-export async function withStack(config, state, fn, { logDir, timeoutMs = STACK_TIMEOUT_MS, stopMs = 5000 } = {}) {
+export async function withStack(config, state, fn, opts = {}) {
   const label = state ?? BASE;
+  try { return await runStack(config, state, label, fn, opts); } catch (e) {
+    e.message = `data state "${label}": ${e.message}`; // every error names its state, here and nowhere else
+    throw e;
+  }
+}
+
+async function runStack(config, state, label, fn, { logDir, timeoutMs = STACK_TIMEOUT_MS, stopMs = 5000 }) {
   const safe = label.replace(/[^a-z0-9._-]/gi, '-');
   const { mockStart, appEnv } = stackFor(config, state);
   const ready = config.stack?.mockBackend?.ready;
-  const baseUrl = config.stack?.app?.baseUrl;
-  if (!baseUrl) throw new Error('a managed stack needs stack.app.baseUrl (to know when the app is up)');
+  const baseUrl = requireBaseUrl(config);
   for (const url of [mockStart && ready, baseUrl]) {
-    if (url && await answers(url)) throw new Error(`data state "${label}": something is already serving ${url}: stop it or use --no-stack`);
+    if (url && await answers(url)) throw new Error(`something is already serving ${url}: stop it or use --no-stack`);
   }
   const started = [];
   const stopErrors = [];
@@ -97,11 +110,12 @@ export async function withStack(config, state, fn, { logDir, timeoutMs = STACK_T
     }
   };
   const onSignal = (sig) => {
+    if (stopping) return; // a terminal's Ctrl-C and the bin's forward both arrive: the second must not interrupt the stop
     stopping = true;
     Promise.resolve(starting).catch(() => {}).then(stopAll).finally(() => process.exit(128 + (sig === 'SIGINT' ? 2 : 15)));
   };
   const sigint = () => onSignal('SIGINT'), sigterm = () => onSignal('SIGTERM');
-  process.once('SIGINT', sigint); process.once('SIGTERM', sigterm);
+  process.on('SIGINT', sigint); process.on('SIGTERM', sigterm);
   let result, failure;
   try {
     const up = async (what, command, env, url) => {
@@ -112,17 +126,17 @@ export async function withStack(config, state, fn, { logDir, timeoutMs = STACK_T
         started.push(id);
         if (stopping) throw new Error('stopped by a signal');
         if (url) await waitForUrl(url, { timeoutMs, abortIf: () => (gone(id) ? `the process exited before ${url} answered` : null) });
-      } catch (e) { throw new Error(`data state "${label}": the ${what} did not come up: ${e.message}; log: ${log}`); }
+      } catch (e) { throw new Error(`the ${what} did not come up: ${e.message}; log: ${log}`); }
     };
     if (mockStart) await up('mock', mockStart, {}, ready);
     await up('app', config.stack.app.start, appEnv, baseUrl);
     result = await fn();
   } catch (e) { failure = e; } finally {
-    process.off('SIGINT', sigint); process.off('SIGTERM', sigterm);
     await stopAll();
+    if (!stopping) { process.off('SIGINT', sigint); process.off('SIGTERM', sigterm); } // when stopping, the handler exits and keeps swallowing repeats
   }
   if (failure) { if (stopErrors.length) failure.message += `; also could not stop: ${stopErrors.join('; ')}`; throw failure; }
-  if (stopErrors.length) throw Object.assign(new Error(`data state "${label}": could not stop the stack: ${stopErrors.join('; ')}`), { results: result });
+  if (stopErrors.length) throw Object.assign(new Error(`could not stop the stack: ${stopErrors.join('; ')}`), { results: result });
   return result;
 }
 
@@ -132,16 +146,17 @@ export async function withStack(config, state, fn, { logDir, timeoutMs = STACK_T
  * [{ state, flows: [ids], count: results of the group, error? }] for the groups attempted, in order.
  * A group that fails (start, ready, walk or stop) gets `error`, its stack is stopped, and NO further group starts
  * (a stack that could not be stopped or a broken app would only make the rest noise); earlier groups keep their results.
+ * Groups after a failed one come back as `skipped: true` (never started). `setup: false` skips `stack.app.setup` (the confirm walk).
  * Throws up front (nothing started) for a config problem: no stack.app.baseUrl, an unknown state, a failing setup.
  * The caller decides the exit code: any group `error` is exit 2.
  */
-export async function walkPerState(config, flows, walk, { logDir, ...opts }) {
+export async function walkPerState(config, flows, walk, { logDir, setup = true, ...opts }) {
   const plan = groupByState(flows);
-  if (plan.length && !config.stack?.app?.baseUrl) throw new Error('a managed stack needs stack.app.baseUrl (to know when the app is up)');
+  if (plan.length) requireBaseUrl(config);
   for (const g of plan) stackFor(config, g.state); // an unknown state stops the run before anything starts
-  if (plan.length) runSetup(config, { logDir });
+  if (plan.length && setup) runSetup(config, { logDir });
   const results = [], groups = [];
-  for (const g of plan) {
+  for (const [i, g] of plan.entries()) {
     const entry = { state: g.state, flows: g.flows.map((f) => f.id), count: 0 };
     groups.push(entry);
     try {
@@ -150,6 +165,7 @@ export async function walkPerState(config, flows, walk, { logDir, ...opts }) {
     } catch (e) {
       if (e.results) { results.push(...e.results); entry.count = e.results.length; }
       entry.error = e.message;
+      for (const rest of plan.slice(i + 1)) groups.push({ state: rest.state, flows: rest.flows.map((f) => f.id), count: 0, skipped: true });
       break;
     }
   }
