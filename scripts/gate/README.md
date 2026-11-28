@@ -4,11 +4,11 @@ The known-failures ratchet. It fails the build on a **new `required`** finding, 
 
 ## Run locally
 
-Start the app (and mock backend) first, then:
+The gate starts the stack itself (see **The stack** below); nothing needs to be running first. Then:
 
 ```sh
 npx eslint -c eslint.a11y.config.mjs -f json -o .a11y/eslint-report.json .   # your lint run (the config's stack.lint.command); the gate-only config is in references/stacks.md
-a11y gate --config a11y.config.json [--flows main|all|id1,id2] [--lint <report>]... [--evidence mock-data] [--base-ref <ref>]
+a11y gate --config a11y.config.json [--flows main|all|id1,id2] [--lint <report>]... [--evidence mock-data] [--base-ref <ref>] [--no-stack]
 a11y gate --config a11y.config.json --lint-only --lint <report>...   # no walk, no flows, no browser
 ```
 
@@ -26,6 +26,19 @@ Exit codes:
 
 The gate never passes silently. Every run writes `findings.json`, `result.txt` and the rendered HTML of each scan (`html/<flow>/`) to `<docs.rawOutput>/<date>/gate/` (the CI artifact). A partial run (`--flows`) only judges the entries of the flows it walked.
 
+## The stack
+
+**One rule, here and nowhere else:** the gate starts and stops the stack itself whenever the config has `stack.app.start`; `--no-stack` turns that off and the gate walks against whatever is already running (an external stack, or an app you started by hand). `--lint-only` never starts anything.
+
+Managed mode, in order:
+
+1. The selected flows are grouped by `flows[].data.state`; flows with no state are the base mock group. Setup flows run `after` go with the flow that needs them. A state that is not in `stack.mockBackend.states` stops the run before anything starts.
+2. `stack.app.setup` (if any) runs once, in order. A failing command stops the run.
+3. For each group: the mock starts (the state's `start`, which replaces `mockBackend.start`; no mock if neither exists), then the app (`stack.app.start`, with `mockBackend.env` and the state's `env` merged over it), each in its own process group. The gate waits up to 120 s for `mockBackend.ready` and for `stack.app.baseUrl` (2xx or 3xx), walks the group's flows, and stops both. Findings from all groups are joined and compared with the known failures as one result, one exit code.
+4. Logs: `<docs.rawOutput>/<date>/gate/logs/<state|base>-<mock|app>.log` (and `app-setup.log`), so the CI artifact has them.
+
+A command that fails to start, a mock or app that never answers, a failing setup command or an unknown state: exit `2`, naming the state and the log file. Whatever was started is stopped, also on errors and on SIGINT/SIGTERM. The commands are the project's own, run as given (`sh -c`), with the gate's environment (so a login's `valueEnv` secrets reach the app). macOS and Linux only.
+
 ## What it checks
 
 Per flow × width: axe (WCAG A/AA tags), the dialog keyboard check on scans marked `"dialog": true`, `rendered-html` (html-validate on the page as rendered, html-validate's `a11y` preset plus `heading-level`), and the lint findings. Nothing else runs in the gate (`runChecks(..., { only })`): the heuristic checks (focus visibility, contrast estimates, order, reflow, zoom, spacing) are too noisy for a gate. Run them with the walk.
@@ -35,25 +48,25 @@ Per flow × width: axe (WCAG A/AA tags), the dialog keyboard check on scans mark
 `ci/github-actions.yml` is the one template. Fill it from the config:
 
 ```sh
-a11y ci --config a11y.config.json [--commit <sha>] [--out .github/workflows/a11y.yml]
+a11y ci --config a11y.config.json [--out .github/workflows/a11y.yml]
 ```
 
-`fill.mjs` replaces the placeholders (`<A11Y>` (`npx -y github:jpsantospm/a11y#$A11Y_COMMIT a11y`), `<COMMIT>` (once, in the job's `env: A11Y_COMMIT`), `<PROJECT_PATH>`, `<PROJECT_PREFIX>`, `<LOCKFILE>`, `<LINT_COMMAND>` (`stack.lint.command`; a leading `<a11y>` in it becomes the pinned npx command), `<APP_START>`, `<BASE_URL>`, `<ENV_NAMES>`, `<MOCK_BACKEND_START>`, `<APP_SETUP>`, `<NODE_VERSION_FILE>`, `<PM_CACHE>`, `<INSTALL_COMMAND>`, plus `<LINT_ARGS>` and `<LINT_REPORT>`, both derived from the lint command's output file) and deletes the blocks the project does not use (`# a11y:block <name>` … `# a11y:end`, with an optional `# a11y:else` whose part is kept only when the block is deleted; names: `node-from-nvmrc`, `pnpm`, `yarn`, `project-install`, `app-setup`, `mock-backend`, `env`, `lint`, `walk`, `subfolder` (only when the project is not the git root)). A project with no flows gets a lint-only gate.
+`fill.mjs` replaces the placeholders (`<A11Y>` (`npx -y github:jpsantospm/a11y#$A11Y_COMMIT a11y`, from `kitCommand` in `scripts/kit.mjs`), `<COMMIT>` (once, in the job's `env: A11Y_COMMIT`), `<PROJECT_PATH>`, `<PROJECT_PREFIX>`, `<LOCKFILE>`, `<LINT_COMMAND>` (`stack.lint.command`; a leading `<a11y>` in it becomes the pinned npx command), `<ENV_NAMES>`, `<NODE_VERSION_FILE>`, `<PM_CACHE>`, `<INSTALL_COMMAND>`, plus `<LINT_ARGS>` and `<LINT_REPORT>`, both derived from the lint command's output file) and deletes the blocks the project does not use (`# a11y:block <name>` … `# a11y:end`, with an optional `# a11y:else` whose part is kept only when the block is deleted; names: `node-from-nvmrc`, `pnpm`, `yarn`, `project-install`, `env`, `lint`, `walk`, `subfolder` (only when the project is not the git root)). A project with no flows gets a lint-only gate.
 
 It reads the project next to the config instead of taking flags:
 
-- **Kit commit.** One number: `kit.commit` in `a11y.config.json` (full 40-character sha; `--commit` overrides it; a short sha or none stops the fill). It is written once, as the job's `env: A11Y_COMMIT`; the npx commands, the cache key and the lint command use `$A11Y_COMMIT` / `${{ env.A11Y_COMMIT }}`. To bump: change `kit.commit`, re-run `a11y ci --write --force`. Nothing of the kit is copied or installed into the project.
+- **Kit commit.** One number: `kit.commit` in `a11y.config.json` (full 40-character sha; a short sha or none stops the fill; there is no `--commit` flag, so the pin lives in one place). It is written once, as the job's `env: A11Y_COMMIT`; the npx commands, the cache key and the lint command use `$A11Y_COMMIT` / `${{ env.A11Y_COMMIT }}`. To bump: change `kit.commit`, re-run `a11y ci --write --force`. Nothing of the kit is copied or installed into the project.
 - **Node.** `.nvmrc` or `.node-version` becomes `node-version-file`; with neither, `node-version: 20`.
 - **Monorepo.** When the project folder is not the git root (`git rev-parse --show-toplevel`; no git means the project folder is the root), `--write` saves `<git root>/.github/workflows/a11y-<folder>.yml` (`a11y.yml` stays the name at the root; `--out` overrides). The job gets `defaults.run.working-directory: <project path>` and `on.pull_request.paths: [<project path>/**]`; the `uses:` inputs that ignore the working directory (`node-version-file`, `cache-dependency-path`, the pnpm `package_json_file`, the artifact `path`) are prefixed with the project path. The template has only a `pull_request` trigger, so there is no `push.paths`; add one yourself if you add a push trigger.
 - **Lint report path.** `fill.mjs` finds it in the lint command from `-o <file>`, `--output-file <file>`, `> <file>`, or `-f json=<file>` / `--formatter json=<file>` (also in a list such as `-f text,json=<file>`); quoted paths work. Otherwise it uses `a11y-lint-report.json`, so make the command write there.
 - **Install.** The lockfile picks the package manager: `package-lock.json` → `npm ci`; `pnpm-lock.yaml` → `pnpm/action-setup` and `pnpm install --frozen-lockfile`; `yarn.lock` with a `.yarnrc.yml` (Yarn 2+) → `corepack enable` and `yarn install --immutable`; `yarn.lock` without one (Yarn 1) → `yarn install --frozen-lockfile`, no corepack (the Ubuntu runners ship Yarn 1.22). The `setup-node` cache matches. A `package.json` with no lockfile stops the fill (commit a lockfile first). No `package.json` (plain HTML) means no install step and no cache. For pnpm, the action reads the pnpm version from `packageManager` in `package.json`; if it is not set, add `version` to the step.
-- **App setup.** `stack.app.setup` (a list of shell commands, for example `composer install`, `cp .env.example .env`, `php artisan migrate --force`) becomes one `App setup` step after the installs and before the app starts. Without it, the step is left out. The runner's PHP and Composer are used as they come; to pin PHP, add `shivammathur/setup-php` yourself.
+- **App and mock.** The workflow has no step for them: the gate starts them per data state (see **The stack**), so a project whose flows need different mock states works in CI. `stack.app.start` and `stack.app.baseUrl` are required to keep the walk; `stack.app.setup` runs inside the gate, once. Their logs are in `.a11y/`, which the artifact step uploads.
 
 The kit's browser is installed with `<A11Y> install-browser --with-deps`, and `~/.npm/_npx` (where npx keeps the kit download) is cached by `actions/cache`, keyed on the commit (the rest of `~/.npm` is `setup-node`'s `cache`). The lint step has no `|| true`: exit 1 (problems found) is tolerated, exit 2 or more fails the job. One blocking job on hosted Linux; no pre-commit hook. Other CI systems come later.
 
 ## Seed (legacy projects)
 
-After the first audit, with the app running. Seed with the same flow selection CI runs (`--flows main`), so nothing is seeded that CI would call stale:
+After the first audit, (the gate starts the stack; with `--no-stack`, start it yourself). Seed with the same flow selection CI runs (`--flows main`), so nothing is seeded that CI would call stale:
 
 ```sh
 a11y gate --config a11y.config.json --flows main --lint <report> --seed --dry-run
