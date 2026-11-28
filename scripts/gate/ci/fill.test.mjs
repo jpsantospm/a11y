@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { readFileSync, writeFileSync, mkdtempSync, existsSync } from 'node:fs';
+import { readFileSync, writeFileSync, mkdtempSync, existsSync, mkdirSync } from 'node:fs';
 import { spawnSync } from 'node:child_process';
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
@@ -249,4 +249,55 @@ test('CLI: prints by default, --write saves, an existing file needs --force', ()
   assert.equal(again.status, 1);
   assert.match(again.stderr, /--force/);
   assert.equal(run('--write', '--force', '--out', out).status, 0);
+});
+
+test('lintReportPath: formatter lists, --formatter and quoted paths', () => {
+  assert.equal(lintReportPath('npx html-validate -f text,json=out.json .'), 'out.json');
+  assert.equal(lintReportPath('npx html-validate --formatter json=out.json .'), 'out.json');
+  assert.equal(lintReportPath('npx html-validate --formatter=json="my out.json" .'), 'my out.json');
+  assert.equal(lintReportPath('npx eslint -f json -o "out dir/e.json" .'), 'out dir/e.json');
+  assert.equal(lintReportPath("npx eslint -f json > 'e.json'"), 'e.json');
+});
+
+const monoProject = { nodeVersionFile: '.nvmrc', packageManager: 'pnpm' };
+
+test('subfolder: working directory, path filter, and the inputs that ignore it are prefixed', () => {
+  const text = fillTemplate(template, reactPw, { skillPath: '../.agents/a11y', project: monoProject, projectPath: 'apps/web' });
+  const doc = parse(text);
+  assert.deepEqual(doc.on.pull_request.paths, ['apps/web/**']);
+  assert.equal(doc.defaults.run['working-directory'], 'apps/web');
+  const steps = doc.jobs.gate.steps;
+  const node = steps.find((s) => s.uses?.startsWith('actions/setup-node'));
+  assert.equal(node.with['node-version-file'], 'apps/web/.nvmrc');
+  assert.equal(node.with['cache-dependency-path'], 'apps/web/pnpm-lock.yaml');
+  assert.equal(steps.find((s) => s.uses?.startsWith('pnpm/action-setup')).with.package_json_file, 'apps/web/package.json');
+  const art = steps.find((s) => s.uses?.startsWith('actions/upload-artifact')).with.path.split('\n').filter(Boolean);
+  assert.deepEqual(art, ['apps/web/.a11y/', 'apps/web/.a11y/eslint-report.json', 'apps/web/.a11y-app.log', 'apps/web/.a11y-mock.log']);
+  assert.match(runs(text), /--lint \.a11y\/eslint-report\.json/);
+});
+
+test('root case: no subfolder blocks (no defaults, no paths, no prefix)', () => {
+  const text = fillTemplate(template, reactPw, { project: monoProject, projectPath: '' });
+  const doc = parse(text);
+  assert.equal(doc.defaults, undefined);
+  assert.equal(doc.on.pull_request, null);
+  assert.doesNotMatch(text, /cache-dependency-path|package_json_file|apps\//);
+  assert.match(text, /^ {12}\.a11y\/$/m);
+});
+
+test('CLI in a monorepo: writes <git root>/.github/workflows/a11y-<folder>.yml; at the root keeps a11y.yml', () => {
+  const root = mkdtempSync(join(tmpdir(), 'a11y-mono-'));
+  spawnSync('git', ['init', '-q', root]);
+  const proj = join(root, 'apps', 'web');
+  mkdirSync(proj, { recursive: true });
+  writeFileSync(join(proj, 'a11y.config.json'), JSON.stringify(plainHtml));
+  const fill = join(dirname(fileURLToPath(import.meta.url)), 'fill.mjs');
+  const run = (cwd, ...a) => spawnSync(process.execPath, [fill, '--config', join(cwd, 'a11y.config.json'), '--skill-path', '.agents/a11y', '--write', ...a], { encoding: 'utf8', cwd });
+  assert.equal(run(proj).status, 0);
+  const file = join(root, '.github', 'workflows', 'a11y-apps-web.yml');
+  assert.equal(parse(readFileSync(file, 'utf8')).defaults.run['working-directory'], 'apps/web');
+  assert.equal(existsSync(join(proj, '.github')), false);
+  writeFileSync(join(root, 'a11y.config.json'), JSON.stringify(plainHtml));
+  assert.equal(run(root).status, 0);
+  assert.equal(existsSync(join(root, '.github', 'workflows', 'a11y.yml')), true);
 });
