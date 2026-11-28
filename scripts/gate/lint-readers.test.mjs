@@ -45,6 +45,16 @@ test('invalid reports are named', () => {
   assert.equal(lintReportProblem(hv), null);
 });
 
+test('a missing rule from another plugin is ignored; a missing accessibility rule is not', () => {
+  const msg = (id) => ({ ruleId: id, severity: 2, message: `Definition for rule '${id}' was not found.`, line: 1, column: 1 });
+  const other = [{ filePath: 'a.tsx', messages: [msg('react-hooks/exhaustive-deps'), msg('@typescript-eslint/ban-ts-comment'), msg('import/no-unresolved')] }];
+  assert.equal(lintReportProblem(other), null);
+  assert.deepEqual(readLintReport(other), []);
+  for (const id of ['jsx-a11y/alt-text', 'vuejs-accessibility/alt-text', 'svelte/a11y-missing-attribute', '@angular-eslint/template/alt-text']) {
+    assert.match(lintReportProblem([{ filePath: 'a', messages: [msg(id)] }]), /plugin/);
+  }
+});
+
 test('every message of the gate-only report is read, whatever the plugin names its rules', () => {
   const ids = ['@angular-eslint/template/alt-text', '@angular-eslint/template/click-events-have-key-events', 'svelte/valid-compile', 'vuejs-accessibility/alt-text', 'jsx-a11y/alt-text'];
   const report = [{ filePath: 'src/x', messages: ids.map((ruleId, i) => ({ ruleId, severity: 2, message: 'm', line: i + 1, column: 1 })) }];

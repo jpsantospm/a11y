@@ -10,7 +10,7 @@
   "stack": {
     "framework": "react",
     "e2e": { "runner": "playwright", "config": "playwright.config.ts" },
-    "lint": { "tool": "eslint", "config": "eslint.a11y.config.mjs", "command": "npx eslint -c eslint.a11y.config.mjs -f json -o eslint-report.json ." },
+    "lint": { "tool": "eslint", "config": "eslint.a11y.config.mjs", "command": "npx eslint -c eslint.a11y.config.mjs -f json -o .a11y/eslint-report.json ." },
     "ci": "github-actions",
     "app": { "start": "npm run dev", "baseUrl": "http://localhost:5173" }
   },

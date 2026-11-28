@@ -7,7 +7,7 @@ The known-failures ratchet. It fails the build on a **new `required`** finding, 
 Start the app (and mock backend) first, then:
 
 ```sh
-npx eslint -c eslint.a11y.config.mjs -f json -o eslint-report.json .   # your lint run (the config's stack.lint.command); the gate-only config is in references/stacks.md
+npx eslint -c eslint.a11y.config.mjs -f json -o .a11y/eslint-report.json .   # your lint run (the config's stack.lint.command); the gate-only config is in references/stacks.md
 node scripts/gate/gate.mjs --config a11y.config.json [--flows main|all|id1,id2] [--lint <report>]... [--evidence mock-data] [--base-ref <ref>]
 node scripts/gate/gate.mjs --config a11y.config.json --lint-only --lint <report>...   # no walk, no flows, no browser
 ```

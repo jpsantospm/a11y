@@ -57,6 +57,15 @@ export const HTML_VALIDATE_CRITERIA = {
 
 export const WCAG_BY_RULE = { ...JSX_A11Y_CRITERIA, ...HTML_VALIDATE_CRITERIA };
 
+// Accessibility rules of the stacks the kit lints (the gate-only config loads only these).
+const ANGULAR_A11Y = ['alt-text', 'click-events-have-key-events', 'elements-content', 'interactive-supports-focus', 'label-has-associated-control', 'mouse-events-have-key-events', 'no-autofocus', 'no-distracting-elements', 'no-positive-tabindex', 'role-has-required-aria', 'table-scope', 'valid-aria'];
+export const isA11yRule = (id = '') => /^(jsx-a11y|vuejs-accessibility)\//.test(id) || /^svelte\/a11y/.test(id)
+  || (id.startsWith('@angular-eslint/template/') && ANGULAR_A11Y.includes(id.slice('@angular-eslint/template/'.length)));
+
+const missingRuleId = (m) => /Definition for rule '([^']+)'/.exec(m.message ?? '')?.[1] ?? null;
+/** "Definition for rule 'x' was not found" on a rule that is not an accessibility rule: a disable comment for another plugin. */
+const isForeignMissingRule = (m) => { const id = missingRuleId(m); return id !== null && !isA11yRule(id); };
+
 const messagesOf = (report) => report.flatMap((f) => f.messages ?? []);
 
 /** 'html-validate' when messages carry its ruleUrl/selector or `wcag/` rule ids; otherwise 'eslint'. */
@@ -68,7 +77,7 @@ export function detectFormat(report) {
 /**
  * A report we can trust: a list of per-file results with filePath and messages. An empty list `[]` is valid and clean:
  * html-validate prints it when nothing is wrong, and ESLint fails by itself when no file matches. For ESLint, a
- * "Definition for rule" error means a plugin is missing.
+ * "Definition for rule" error on an accessibility rule means its plugin is missing; on any other rule it is ignored.
  * Returns an error message, or null when the report is usable.
  */
 export function lintReportProblem(report) {
@@ -78,7 +87,7 @@ export function lintReportProblem(report) {
     const fatal = f.messages.find((m) => m.fatal === true);
     if (fatal) return `${f.filePath}: ${fatal.message ?? 'parse error'} (the file could not be linted)`;
   }
-  const missing = messagesOf(report).find((m) => /Definition for rule '/.test(m.message ?? ''));
+  const missing = messagesOf(report).find((m) => missingRuleId(m) !== null && !isForeignMissingRule(m));
   if (missing) return `a lint plugin is not loaded in the eslint config (${missing.message})`;
   return null;
 }
@@ -90,6 +99,7 @@ export function readLintReport(report, { cwd = process.cwd() } = {}) {
     const rel = isAbsolute(file.filePath) ? relative(cwd, file.filePath) : file.filePath;
     const counts = new Map();
     for (const m of file.messages) {
+      if (isForeignMissingRule(m)) continue; // a disable comment naming a plugin the gate-only config doesn't load
       if (!m.ruleId) continue; // parse errors and the like have no rule
       const n = counts.get(m.ruleId) ?? 0;
       counts.set(m.ruleId, n + 1);

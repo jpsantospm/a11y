@@ -22,7 +22,7 @@ Copy the example into the project; importing it from the kit folder fails (`ERR_
 ```js
 // eslint.a11y.config.mjs: run only by the a11y gate (React, flat config)
 import jsxA11y from 'eslint-plugin-jsx-a11y';
-// For TypeScript, add the same parser as the main config under languageOptions.
+// TypeScript: also `import tseslint from 'typescript-eslint';` and add `languageOptions: { parser: tseslint.parser }` to the block below.
 export default [
   // Keep the kit folder (its own scripts), build output and dependencies out of the report.
   { ignores: ['.agents/**', 'dist/**', 'build/**', 'node_modules/**'] },
@@ -45,7 +45,17 @@ export default [
 
 If the kit lives in another folder (the project's own skills folder), put that folder in `ignores`.
 
-Command: `npx eslint -c eslint.a11y.config.mjs -f json -o eslint-report.json .`. Legacy ESLint 8 (`.eslintrc`): a second file `.eslintrc.a11y.json` run with `--no-eslintrc -c`.
+TypeScript variant of the block that sets the rules:
+
+```js
+import tseslint from 'typescript-eslint';
+// … inside the second block:
+//   languageOptions: { parser: tseslint.parser },
+```
+
+It is a standalone file: don't extend the project's main ESLint config. Copy from it only the `ignores` (vendored folders) and the design-system `components` mapping. `// eslint-disable` comments in the app that name other plugins (`react-hooks/…`, `@typescript-eslint/…`, `import/…`) make ESLint report "Definition for rule … was not found"; the gate ignores those messages. A missing accessibility rule still makes the report invalid.
+
+Command: `npx eslint -c eslint.a11y.config.mjs -f json -o .a11y/eslint-report.json .`. Legacy ESLint 8 (`.eslintrc`): a second file `.eslintrc.a11y.json` run with `--no-eslintrc -c`.
 
 ### Rules with no WCAG reference: `warn`
 
@@ -117,7 +127,7 @@ export default tseslint.config(
 
 ### Plain HTML/CSS/JS (`vanilla`)
 
-- **Linter:** [html-validate](https://html-validate.org/) with its `html-validate:a11y` preset ([rule list](https://html-validate.org/rules/)), in a gate-only `.htmlvalidate.a11y.json` at the project root. No ESLint and no project `package.json`: the kit folder holds html-validate, so run `npx --prefix <skill> html-validate -c .htmlvalidate.a11y.json -f json <folder> > html-validate-report.json` (`<skill>` is `.agents/skills/a11y/`). Config in `stack.lint`: `{ "tool": "html-validate", "config": ".htmlvalidate.a11y.json", "command": "…" }`. Node is needed only inside the kit folder; with no local Node, use the [Playwright Docker image](https://playwright.dev/docs/docker).
+- **Linter:** [html-validate](https://html-validate.org/) with its `html-validate:a11y` preset ([rule list](https://html-validate.org/rules/)), in a gate-only `.htmlvalidate.a11y.json` at the project root. No ESLint and no project `package.json`: the kit folder holds html-validate, so run `npx --prefix <skill> html-validate -c .htmlvalidate.a11y.json -f json=.a11y/html-validate-report.json <folder>` (`<skill>` is `.agents/skills/a11y/`). Config in `stack.lint`: `{ "tool": "html-validate", "config": ".htmlvalidate.a11y.json", "command": "…" }`. Node is needed only inside the kit folder; with no local Node, use the [Playwright Docker image](https://playwright.dev/docs/docker).
 
 ```json
 {

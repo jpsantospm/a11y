@@ -169,7 +169,7 @@ test('stack.lint.command that does not mention stack.lint.config is a warning, n
   const c = example();
   assert.deepEqual(validateConfig(c), []);
   assert.deepEqual(configWarnings(c), []);
-  c.stack.lint.command = 'npx eslint -f json -o eslint-report.json .';
+  c.stack.lint.command = 'npx eslint -f json -o .a11y/eslint-report.json .';
   assert.deepEqual(validateConfig(c), []);
   assert.match(configWarnings(c).join('\n'), /stack\/lint\/command.*eslint\.a11y\.config\.mjs/);
 });
