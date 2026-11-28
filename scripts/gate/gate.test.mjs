@@ -330,3 +330,26 @@ test('a real run overwrites the old result files; a dry run touches nothing unde
   assert.equal(existsSync(join(gateDir, 'new-entries.json')), false);
   assert.equal(existsSync(join(gateDir, 'html')), false);
 });
+
+test('seed refusal happens before any second walk', async () => {
+  let confirms = 0;
+  const r = await runGate({ walk: walkOf([f('a')]), confirm: async () => { confirms++; return [res([f('a')])]; }, knownFailures: [entry('old')], seed: { file: 'x.json', reason: '', ticket: '', today: '2026-11-25' } });
+  assert.equal(r.code, 2);
+  assert.equal(confirms, 0);
+});
+
+test('a flow missing from the second walk is a problem, never a pass', async () => {
+  const r = await runGate({ walk: walkOf([f('a')]), confirm: async () => [res([f('a')], 'other')], knownFailures: [] });
+  assert.equal(r.code, 2);
+  assert.match(r.output, /no result for flow "sign-in"/);
+});
+
+test('seed --force keeps an entry that one walk missed and the other found', async () => {
+  const file = join(mkdtempSync(join(tmpdir(), 'gate-')), 'kf.json');
+  const r = await runGate({
+    walk: walkOf([]), confirm: async () => [res([f('a')])], knownFailures: [entry('a')],
+    seed: { file, force: true, reason: 'x', ticket: '', today: '2026-11-25' },
+  });
+  assert.equal(r.code, 0);
+  assert.deepEqual(JSON.parse(readFileSync(file, 'utf8')).map((e) => e.id), ['a']);
+});

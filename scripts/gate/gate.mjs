@@ -65,7 +65,7 @@ export function groupLines(groups, results) {
 
 /** Problems of one walk: a failed group, a flow with errors, no findings list or no scan checkpoint. */
 function walkProblems({ results, groups }) {
-  const problems = groups.filter((g) => g.error).map((g) => (/data state/.test(g.error) ? g.error : `data state "${stateLabel(g)}": ${g.error}`));
+  const problems = groups.filter((g) => g.error).map((g) => g.error);
   if (!Array.isArray(results) || (!results.length && !problems.length)) throw new Error('the walk returned no flows');
   for (const r of results) {
     if (r.errors?.length) problems.push(...r.errors.map((e) => `${r.flow}: ${e}`));
@@ -108,6 +108,9 @@ export async function runGate({ walk, confirm, lint, knownFailures = [], seed: s
   const scope = new Set(flows.map((r) => r.flow));
   if (lint) scope.add('static'); // a partial run can only judge the entries of the flows it walked (and static, when lint ran)
   let { newFailures, stale, accepted, ignored } = compare(findings, knownFailures.filter((e) => scope.has(e.flow)));
+  if (seedOpts && knownFailures.length && !seedOpts.force && !seedOpts.dryRun) { // refuse before a second walk starts stacks for nothing
+    return { code: 2, findings, output: `Not seeding: ${seedOpts.file} already has ${knownFailures.length} entr${knownFailures.length === 1 ? 'y' : 'ies'}. Use --force to overwrite them (their reasons and tickets are lost).\n` };
+  }
   let unstable = [], confirmed = [];
   if (confirm && (!seedOpts || knownFailures.length) && (newFailures.length || stale.length)) {
     const ids = flowsToConfirm({ newFailures, stale });
@@ -116,6 +119,8 @@ export async function runGate({ walk, confirm, lint, knownFailures = [], seed: s
       try {
         second = asWalk(await confirm(ids));
         const again = walkProblems(second);
+        const got = new Set((second.results ?? []).map((r) => r.flow));
+        for (const id of ids) if (!got.has(id)) again.push(`the second walk returned no result for flow "${id}"`);
         if (again.length) throw Object.assign(new Error(again.join('; ')), { problems: again });
       } catch (e) {
         return { code: 2, findings, output: `${groupText}Gate could not finish: the second walk (${ids.join(', ')}) failed.\n${(e.problems ?? [e.message]).map((p) => `  - ${p}`).join('\n')}\nNo valid result, so the gate fails. It never passes silently.\n` };
@@ -132,11 +137,9 @@ export async function runGate({ walk, confirm, lint, knownFailures = [], seed: s
     }
   }
   if (seedOpts) {
-    if (knownFailures.length && !seedOpts.force && !seedOpts.dryRun) {
-      return { code: 2, findings, output: `Not seeding: ${seedOpts.file} already has ${knownFailures.length} entr${knownFailures.length === 1 ? 'y' : 'ies'}. Use --force to overwrite them (their reasons and tickets are lost).\n` };
-    }
     const flaky = new Set(unstable.filter((u) => u.kind === 'new').map((u) => u.entry.id));
     const entries = seed(findings.filter((f) => !flaky.has(f.id)), seedOpts, seedOpts.force ? knownFailures : []);
+    for (const u of unstable) if (u.kind === 'stale' && !entries.some((e) => e.id === u.entry.id)) entries.push(u.entry); // found by one walk only: keep it, it is not new next run
     if (seedOpts.dryRun) return { code: 0, findings, output: `${groupText}${seedSummary(entries)}${unstableLines(unstable)}Dry run: nothing written. ${seedOpts.file} is unchanged.\n` };
     mkdirSync(dirname(resolve(seedOpts.file)), { recursive: true });
     writeFileSync(seedOpts.file, JSON.stringify(entries, null, 2) + '\n');
@@ -209,7 +212,7 @@ export async function main(argv = process.argv.slice(2)) {
     for (const name of ['result.txt', 'findings.json', 'new-entries.json']) rmSync(join(dir, name), { force: true });
     rmSync(join(dir, 'html'), { recursive: true, force: true });
   }
-  const walkIn = (fl, sub) => (managed ? walkPerState(config, fl, walkFlows, { logDir: sub ? join(logDir, sub) : logDir }) : walkFlows(fl));
+  const walkIn = (fl, sub) => (managed ? walkPerState(config, fl, walkFlows, { logDir: sub ? join(logDir, sub) : logDir, setup: sub !== 'confirm' }) : walkFlows(fl));
   let walked = [];
   const res = await runGate({
     walk: lintOnly ? undefined : async () => { const w = await walkIn(flows); walked = asWalk(w).results ?? []; return w; },
@@ -232,7 +235,7 @@ export async function main(argv = process.argv.slice(2)) {
     seed: values.seed ? { file: kfPath, force: values.force, dryRun: values['dry-run'], reason: 'Seeded from the first audit', ticket: '', today: new Date().toISOString().slice(0, 10) } : undefined,
   });
   process.stdout.write(res.output);
-  if (values['dry-run']) return res.code; // a dry run writes nothing, not even the CI artifact
+  if (values['dry-run']) { rmSync(logDir, { recursive: true, force: true }); return res.code; } // a dry run writes nothing, not even the CI artifact
   // Leave something for the CI artifact: the findings, the verdict and the rendered HTML.
   mkdirSync(dir, { recursive: true });
   writeFileSync(join(dir, 'findings.json'), JSON.stringify(res.findings, null, 2) + '\n');
