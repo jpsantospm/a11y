@@ -29,16 +29,22 @@ const runsAt = (item, width) => !item.widths || item.widths.includes(width);
  * runChecks). Returns { findings, checkpoints, ran, skipped, html: [{ name, content }] }. A failing step throws an
  * error that carries what was found so far in `partial`.
  */
-export async function walkFlow(page, flow, { baseUrl = '', width, target, evidence = 'browser', env = process.env, plan, only, scan = true, log = () => {} } = {}) {
+export async function walkFlow(page, flow, { baseUrl = '', width, target, evidence = 'browser', env = process.env, plan, only, scan = true, errorText = [], log = () => {} } = {}) {
   if (width) await page.setViewportSize(viewportFor(width));
   const w = page.viewportSize().width;
   const state = {};
+  // The app's own error page can look fine to a waitFor (it has an h1): a main document answered ≥ 400 is an error.
+  page.on('response', (res) => {
+    if (res.request().isNavigationRequest() && res.frame() === page.mainFrame()) state.badResponse = res.status() >= 400 ? { status: res.status(), url: res.url() } : undefined;
+  });
   const findings = [], checkpoints = [], html = [], scanned = [], ran = new Set(), skipped = new Set();
   try {
     for (const step of flow.steps) {
       if (!runsAt(step, w)) continue;
       log(`  ${describeStep(step).text}`);
       const hit = await runStep(page, step, { baseUrl, env, state });
+      if (state.badResponse) throw new Error(`${state.badResponse.url} responded ${state.badResponse.status}: the app returned an error, not the page this flow expects`);
+      if ((hit || step.waitFor !== undefined) && await errorTextVisible(page, errorText)) throw new Error(`landed on the app's error page (saw "${await errorTextVisible(page, errorText)}"): the app or its backend is not in the state this flow needs`);
       if (step.goto !== undefined) state.requested = new URL(step.goto, baseUrl || undefined).href;
       else if (step.click !== undefined) state.requested = undefined;
       if (!hit || !scan) continue;
@@ -58,6 +64,20 @@ export async function walkFlow(page, flow, { baseUrl = '', width, target, eviden
     throw e;
   }
   return { findings, checkpoints, scanned, ran: [...ran], skipped: [...skipped], html };
+}
+
+/** The first of `texts` that is visible on the page, else undefined. */
+export async function errorTextVisible(page, texts = []) {
+  for (const t of texts) if (await page.getByText(t).first().isVisible()) return t;
+  return undefined;
+}
+
+/** The mock backend must answer before the walk. Any HTTP answer below 500 counts; a refusal, a timeout or a 5xx stops the walk. */
+export async function probeReady(url, { timeoutMs = 5000 } = {}) {
+  let res;
+  try { res = await fetch(url, { signal: AbortSignal.timeout(timeoutMs) }); }
+  catch (e) { throw new Error(`Mock backend is not answering at ${url} (${e.cause?.code ?? e.message}). Start it (stack.mockBackend.start) with the right data state, then walk again.`); }
+  if (res.status >= 500) throw new Error(`Mock backend answered ${res.status} at ${url}: it is up but not healthy. Check it, then walk again.`);
 }
 
 /** One finding per id; the first seen wins (widths run narrowest first). */
@@ -143,9 +163,15 @@ export async function walkFlows(config, flows, { widths, baseUrl, evidence = 'br
   const known = config.flows ?? flows;
   const setups = new Map();
   for (const f of flows) if (f.after && !known.some((k) => k.id === f.after)) throw new Error(`Flow "${f.id}" runs after "${f.after}", which is not in the config`);
+  for (const f of [...flows, ...flows.filter((x) => x.after).map((x) => known.find((k) => k.id === x.after))]) {
+    const todo = f.steps.find((st) => st.todo);
+    if (todo) throw new Error(`Flow "${f.id}" has a step marked todo: ${todo.todo}. Check it against the real page, fix the step, then walk.`);
+  }
   const missing = missingEnv([...flows, ...flows.filter((f) => f.after).map((f) => known.find((k) => k.id === f.after))], env);
   if (missing.length) throw new Error(`Environment variables not set: ${missing.join(', ')}`);
   const target = config.target ?? DEFAULT_TARGET;
+  const errorText = config.stack?.app?.errorText ?? [];
+  if (config.stack?.mockBackend?.ready) await probeReady(config.stack.mockBackend.ready);
   const { chromium } = await import('@playwright/test');
   const browser = await chromium.launch();
   const storageFor = async (setupId, width) => {
@@ -155,7 +181,7 @@ export async function walkFlows(config, flows, { widths, baseUrl, evidence = 'br
         const context = await browser.newContext({ viewport: viewportFor(width) });
         try {
           const page = await context.newPage();
-          await walkFlow(page, known.find((k) => k.id === setupId), { baseUrl, width, target, evidence, env, scan: false, log });
+          await walkFlow(page, known.find((k) => k.id === setupId), { baseUrl, width, target, evidence, env, scan: false, errorText, log });
           return await context.storageState();
         } finally { await context.close(); }
       })());
@@ -178,7 +204,7 @@ export async function walkFlows(config, flows, { widths, baseUrl, evidence = 'br
           const storageState = flow.after ? await storageFor(flow.after, width) : undefined;
           context = await browser.newContext({ viewport: viewportFor(width), ...(storageState ? { storageState } : {}) });
           const page = await context.newPage();
-          const r = await walkFlow(page, flow, { baseUrl, width, target, evidence, env, plan, only, log });
+          const r = await walkFlow(page, flow, { baseUrl, width, target, evidence, env, plan, only, errorText, log });
           all.push(...r.findings); html.push(...r.html); r.checkpoints.forEach((c) => checkpoints.add(c)); noteRun(r);
           skippedEverywhere = skippedEverywhere ? skippedEverywhere.filter((x) => r.skipped.includes(x)) : r.skipped;
         } catch (e) {

@@ -14,6 +14,7 @@ Output: `<docs.rawOutput>/<YYYY-MM-DD>/<flow>/findings.json`, `summary.md` (coun
 
 - `flows[].widths` and `steps[].widths` limit where a flow or a step runs.
 - `flows[].after` is the id of a setup flow (for example a sign-in). It runs once per width in its own browser context; its Playwright `storageState` (cookies, local storage) starts the flow's context. Scans in a setup flow are skipped, but the config still needs one `scan` step in it (every flow has one).
+- A flow with a step marked `todo` (a locator name not confirmed against the page) is refused before the browser starts. `stack.mockBackend.ready`, if set, must answer first. A main document answered with status 400 or above, or `stack.app.errorText` visible at a scan or after a `waitFor`, makes the flow error. Locators take `exact: true` (role, label, text).
 - A flow that fails (a locator that never matches, a page that does not load) records its error in `summary.md` and keeps the findings it already has; the run goes on with the next flow. `run.mjs` exits 1 if any flow failed; the gate exits 2.
 
 ## What runs at each `scan`

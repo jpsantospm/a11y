@@ -148,3 +148,12 @@ test('check plan: reflow at 320 or the narrowest up to 400; zoom at the widest f
   assert.deepEqual(planChecks([390, 1440]), { reflowAt: 390, zoomAt: 1440 });
   assert.deepEqual(planChecks([768, 1024]), { reflowAt: null, zoomAt: null });
 });
+
+test('exact: true is passed to Playwright for role name, label and text', () => {
+  assert.deepEqual(locatorSpec({ label: 'Password', exact: true }), { method: 'getByLabel', args: ['Password', { exact: true }] });
+  assert.deepEqual(locatorSpec({ text: 'Hi', exact: true }), { method: 'getByText', args: ['Hi', { exact: true }] });
+  assert.deepEqual(locatorSpec({ role: 'button', name: 'Save', exact: true }), { method: 'getByRole', args: ['button', { name: 'Save', exact: true }] });
+  assert.deepEqual(locatorSpec({ label: 'Password', exact: true, nth: 1 }), { method: 'getByLabel', args: ['Password', { exact: true }], nth: 1 });
+  assert.deepEqual(locatorSpec({ label: 'Password', exact: false }), { method: 'getByLabel', args: ['Password'] });
+  assert.throws(() => locatorSpec({ label: 'P', exact: 'yes' }), /exact must be true or false/);
+});
