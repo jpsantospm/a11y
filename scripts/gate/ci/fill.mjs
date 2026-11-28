@@ -1,10 +1,11 @@
 #!/usr/bin/env node
 // Fills scripts/gate/ci/github-actions.yml from a11y.config.json and deletes the blocks the project does not use.
-// It reads the project next to the config: Node version file, lockfile (npm, pnpm or yarn), where the kit folder sits.
-// Usage: node fill.mjs --config a11y.config.json [--skill-path <kit folder>] [--write [--force] [--out <file>]]
+// It reads the project next to the config: Node version file, lockfile (npm, pnpm or yarn). The workflow runs the CLI with npx, pinned to --commit.
+// Usage: node fill.mjs --config a11y.config.json [--commit <sha>] [--write [--force] [--out <file>]]
 // It prints the workflow to stdout. --write saves it (to .github/workflows/a11y.yml; in a subfolder of a git repository, to <git root>/.github/workflows/a11y-<folder>.yml, with the working directory set); it refuses to replace an existing file unless --force.
 import { readFileSync, writeFileSync, mkdirSync, existsSync } from 'node:fs';
 import { dirname, resolve, relative, join, sep } from 'node:path';
+import { installedCommit } from '../../update-check.mjs';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import { parseArgs } from 'node:util';
 import { spawnSync } from 'node:child_process';
@@ -76,19 +77,13 @@ export function detectProject(dir) {
   return { nodeVersionFile, packageManager: yarnClassic ? 'yarn-classic' : lock[1] };
 }
 
-/** The kit folder as a path relative to the config's folder (fill.mjs sits at <kit>/scripts/gate/ci). */
-export function defaultSkillPath(configDir, kitRoot = resolve(dirname(fileURLToPath(import.meta.url)), '..', '..', '..')) {
-  const rel = relative(resolve(configDir), kitRoot);
-  if (rel.startsWith('..')) throw new Error(`the kit folder (${kitRoot}) is not inside ${resolve(configDir)}: pass --skill-path`);
-  return rel.split(sep).join('/') || '.';
-}
-
 /**
- * Fill the template. `options`: skillPath (kit folder relative to the repo root) and `project` ({ nodeVersionFile,
+ * Fill the template. `options`: commit (the kit commit the workflow is pinned to, 40 hex chars) and `project` ({ nodeVersionFile,
  * packageManager }, from detectProject) and projectPath (the project folder relative to the git root; '' when it is the root).
  * Throws when something the used blocks need is missing.
  */
-export function fillTemplate(template, config, { skillPath = '.agents/skills/a11y', project = { nodeVersionFile: null, packageManager: null }, projectPath = '' } = {}) {
+export function fillTemplate(template, config, { commit, project = { nodeVersionFile: null, packageManager: null }, projectPath = '' } = {}) {
+  if (!/^[0-9a-f]{40}$/i.test(commit ?? '')) throw new Error('the kit commit is missing: pass --commit <sha> (the commit in skills-lock.json)');
   const lint = config.stack?.lint ?? {};
   const hasLint = !!lint.tool && lint.tool !== 'none' && !!lint.command;
   // Light is lint-only, unless the person chose the walk gate on a PHP project (gate.lightOnPhp: "walk").
@@ -110,8 +105,6 @@ export function fillTemplate(template, config, { skillPath = '.agents/skills/a11
   if (mock && hasWalk) used.add('mock-backend');
   if (env.length) used.add('env');
   if (hasLint) used.add('lint');
-  // The kit's packages are needed by the walk, and by a lint command that runs from the kit folder (`--prefix <skill>`).
-  if (hasWalk || (hasLint && /--prefix[ =]/.test(lint.command))) used.add('kit-install');
   if (hasWalk) used.add('walk');
   if (projectPath) used.add('subfolder');
   const body = template.slice(template.indexOf('\nname: a11y') + 1);
@@ -119,7 +112,7 @@ export function fillTemplate(template, config, { skillPath = '.agents/skills/a11
   const lockfile = { npm: 'package-lock.json', pnpm: 'pnpm-lock.yaml', yarn: 'yarn.lock', 'yarn-classic': 'yarn.lock' }[pmName];
   const map = {
     '<PROJECT_PATH>': projectPath, '<PROJECT_PREFIX>': projectPath ? `${projectPath}/` : '', '<LOCKFILE>': lockfile,
-    '<PATH_TO_SKILL>': skillPath, '<LINT_COMMAND>': (lint.command ?? '').replace(/\n/g, '\n          '), '<APP_START>': app.start,
+    '<A11Y>': `npx -y github:jpsantospm/a11y#${commit} a11y`, '<COMMIT>': commit, '<LINT_COMMAND>': (lint.command ?? '').replace(/\n/g, '\n          '), '<APP_START>': app.start,
     '<BASE_URL>': app.baseUrl, '<MOCK_BACKEND_START>': mock, '<LINT_ARGS>': report ? `--lint ${/\s/.test(report) ? `"${report}"` : report}` : '', '<LINT_REPORT>': report,
     '<NODE_VERSION_FILE>': project.nodeVersionFile, '<PM_CACHE>': pmName === 'yarn-classic' ? 'yarn' : pmName, '<INSTALL_COMMAND>': INSTALL[pmName],
   };
@@ -127,10 +120,10 @@ export function fillTemplate(template, config, { skillPath = '.agents/skills/a11
     if (line.includes('<ENV_NAMES>')) return env.map((n) => line.replace('<ENV_NAMES>', `${n}: \${{ secrets.${n} }}`));
     if (line.includes('<APP_SETUP>')) return appSetup.map((c) => line.replace('<APP_SETUP>', c));
     if (line.includes('<LINT_REPORT>') && !report) return [];
-    return [line.replace(/<[A-Z_]+>/g, (p) => map[p] ?? p).replace(/ +$/, '')];
+    return [line.replace(/<[A-Z0-9_]+>/g, (p) => map[p] ?? p).replace(/ +$/, '')];
   });
   const out = `# Generated from the a11y kit's github-actions.yml by fill.mjs. Edit freely.\n${lines.join('\n').replace(/\n{3,}/g, '\n\n')}`;
-  const left = out.match(/<[A-Z_]+>/g);
+  const left = out.match(/<[A-Z0-9_]+>/g);
   if (left) throw new Error(`placeholders left unfilled: ${unique(left).join(', ')}`);
   return out;
 }
@@ -146,13 +139,13 @@ export function gitLocation(dir) {
 
 export function main(argv = process.argv.slice(2)) {
   const { values } = parseArgs({ args: argv, options: {
-    config: { type: 'string', default: 'a11y.config.json' }, 'skill-path': { type: 'string' },
+    config: { type: 'string', default: 'a11y.config.json' }, commit: { type: 'string' },
     out: { type: 'string' }, write: { type: 'boolean', default: false }, force: { type: 'boolean', default: false },
   } });
   const config = JSON.parse(readFileSync(values.config, 'utf8'));
   const dir = dirname(resolve(values.config));
   const { root, projectPath } = gitLocation(dir);
-  const text = fillTemplate(readFileSync(TEMPLATE, 'utf8'), config, { skillPath: values['skill-path'] ?? defaultSkillPath(dir), project: detectProject(dir), projectPath });
+  const text = fillTemplate(readFileSync(TEMPLATE, 'utf8'), config, { commit: values.commit ?? installedCommit(dir), project: detectProject(dir), projectPath });
   // A subfolder of a repository: GitHub only reads <git root>/.github/workflows, and two apps must not share a file name.
   const out = values.out ?? (projectPath ? join(root, '.github', 'workflows', `a11y-${projectPath.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '')}.yml`) : '.github/workflows/a11y.yml');
   if (!values.write) { process.stdout.write(text.endsWith('\n') ? text : `${text}\n`); return; }
