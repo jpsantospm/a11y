@@ -9,7 +9,9 @@ import { join } from 'node:path';
 import { validateConfig, configWarnings } from './validate-config.mjs';
 
 const exampleUrl = new URL('../../schema/a11y.config.example.json', import.meta.url);
-const example = () => JSON.parse(readFileSync(exampleUrl, 'utf8'));
+const REAL = 'a'.repeat(40); // the example files hold an all-zero placeholder, which validate rejects
+const withCommit = (c) => ({ ...c, kit: { commit: REAL } });
+const example = () => withCommit(JSON.parse(readFileSync(exampleUrl, 'utf8')));
 const has = (errors, text) => assert.ok(errors.some((e) => e.includes(text)), `expected "${text}" in:\n${errors.join('\n')}`);
 
 test('the example config is valid', () => {
@@ -25,7 +27,13 @@ test('kit.commit must be a full sha, and is required', () => {
   const c = example(); c.kit.commit = 'abc123';
   has(validateConfig(c), '/kit/commit');
   const d = example(); delete d.kit;
-  has(validateConfig(d), 'kit');
+  has(validateConfig(d), 'kit.commit is missing: add it with the commit from');
+  has(validateConfig(d), 'update-check --commit');
+});
+
+test('an all-zero kit.commit (the example placeholder) is rejected', () => {
+  const c = JSON.parse(readFileSync(exampleUrl, 'utf8'));
+  has(validateConfig(c), 'replace the placeholder');
 });
 
 test('unknown field is rejected', () => {
@@ -80,14 +88,19 @@ test('WCAG 2.1 AA meets the EU minimum', () => {
 
 test('CLI exits 1 with readable errors on a bad file, 0 on the example', () => {
   const script = fileURLToPath(new URL('./validate-config.mjs', import.meta.url));
-  const ok = spawnSync('node', [script, fileURLToPath(exampleUrl)], { encoding: 'utf8' });
+  const file = join(mkdtempSync(join(tmpdir(), 'a11y-vc-')), 'a11y.config.json');
+  writeFileSync(file, JSON.stringify(example()));
+  const ok = spawnSync('node', [script, file], { encoding: 'utf8' });
   assert.equal(ok.status, 0);
+  const zeros = spawnSync('node', [script, fileURLToPath(exampleUrl)], { encoding: 'utf8' });
+  assert.equal(zeros.status, 1);
+  assert.match(zeros.stderr, /replace the placeholder/);
   const bad = spawnSync('node', [script, fileURLToPath(new URL('./validate-config.test.mjs', import.meta.url))], { encoding: 'utf8' });
   assert.equal(bad.status, 1);
   assert.match(bad.stderr, /Cannot read/);
 });
 
-const light = () => JSON.parse(readFileSync(new URL('../../schema/a11y.config.light.example.json', import.meta.url), 'utf8'));
+const light = () => withCommit(JSON.parse(readFileSync(new URL('../../schema/a11y.config.light.example.json', import.meta.url), 'utf8')));
 
 test('the Light example is valid and needs no markets, flows or stack.app', () => {
   assert.deepEqual(validateConfig(light()), []);

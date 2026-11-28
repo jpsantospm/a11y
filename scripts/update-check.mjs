@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 // Says whether a newer kit exists. Run at the start of any `a11y` call; never updates anything, always exits 0.
-// Not for the gate or CI scripts. Usage: a11y update-check [--force] [--project <dir>] | --commit (prints the commit to pin: kit.commit of ./a11y.config.json, else the skill's lock commit, else the public repo's current commit)
+// Not for the gate or CI scripts. Usage: a11y update-check [--force] [--project <dir>] | --commit (prints kit.commit, else the lock commit, else the public repo's current commit)
 import { readFileSync, writeFileSync, existsSync, realpathSync } from 'node:fs';
 import { execFile, execFileSync } from 'node:child_process';
 import { promisify } from 'node:util';
@@ -8,6 +8,7 @@ import { createHash } from 'node:crypto';
 import { tmpdir } from 'node:os';
 import { join, dirname, resolve } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
+import { FULL_SHA } from './kit.mjs';
 
 export const DEFAULT_SOURCE = 'https://github.com/jpsantospm/a11y.git';
 const SKILL = 'a11y';
@@ -31,6 +32,9 @@ function lockEntry(projectDir) {
   if (!skills) return null;
   return skills[SKILL] ?? Object.values(skills).find((e) => e?.skillName === SKILL) ?? null;
 }
+
+/** A lock entry for a skill installed from a folder on this machine (no remote to compare with). */
+const isLocalSource = (e) => !!e && (e.sourceType === 'local' || /^(\/|\.{1,2}\/|~)/.test(e.source ?? ''));
 
 const git = (dir, ...args) => execFileSync('git', ['-C', dir, ...args], { encoding: 'utf8', stdio: ['ignore', 'pipe', 'ignore'], timeout: 3000 }).trim();
 
@@ -59,7 +63,7 @@ export function installedCommit(start = process.cwd()) {
 /** `kit.commit` of the project's a11y.config.json (only in `dir` itself), or null. */
 export function configuredCommit(dir = process.cwd()) {
   const c = readJson(join(dir, 'a11y.config.json'))?.kit?.commit;
-  return /^[0-9a-f]{40}$/i.test(c ?? '') ? c : null;
+  return FULL_SHA.test(c ?? '') ? c : null;
 }
 
 /** The commit to pin: the project's `kit.commit`, else the skill's lock commit, else the public repo's current commit (a global install has no lock). */
@@ -67,8 +71,8 @@ export async function commitToPin({ cwd = process.cwd(), lsRemote = lsRemoteHead
   const known = configuredCommit(cwd) ?? installedCommit(cwd);
   if (known) return { commit: known, note: null };
   let head; try { head = await lsRemote(DEFAULT_SOURCE); } catch { head = null; }
-  if (!/^[0-9a-f]{40}$/i.test(head ?? '')) return { commit: null, note: null };
-  return { commit: head, note: "Pinned to the public repo's current commit (global install: no commit in a lock)." };
+  if (!FULL_SHA.test(head ?? '')) return { commit: null, note: null };
+  return { commit: head, note: "Pinned to the public repo's current commit (global install or local-path source: no commit in a lock)." };
 }
 
 /** { local, source, ref? }: the lock's commit, else the kit folder's own git HEAD, else null. */
@@ -105,20 +109,21 @@ function message(local, pin, remote, slug) {
 export async function updateCheck({ projectDir = process.cwd(), skillDir = resolve(dirname(fileURLToPath(import.meta.url)), '..'), env = process.env, now = Date.now(), force = false, tmp = tmpdir(), gitHead = gitHeadOf, lsRemote = lsRemoteHead } = {}) {
   try {
     if (env.CI) return null;
-    // Only the working folder's lock counts: under npx the kit's own folder is a cache, and walking up from it can find an unrelated lock.
+    // The lock is searched walking up from the working folder only (never from the kit's own folder: under npx that is a cache, and a lock found there would be unrelated).
     const lockDir = findProjectDir(projectDir) ?? projectDir;
     const { local, source, ref } = localVersion({ projectDir: lockDir, skillDir, gitHead });
     const pin = configuredCommit(projectDir);
+    if (!local && !pin && isLocalSource(lockEntry(lockDir))) return "The skill was installed from a local folder, so there is no remote to compare it with; no update check.";
     if (!local && !pin) return 'Can\'t tell which kit version is installed (no commit in skills-lock.json). Reinstall the skill with `npx skills add jpsantospm/a11y` to get update checks.';
     const { url, slug } = repoFromSource(source);
     const file = cachePath(projectDir, tmp);
     const cached = readJson(file);
     if (!force && cached && cached.local === local && (cached.pin ?? null) === pin && now - cached.checkedAt < DAY && cached.remote) return message(local, pin, cached.remote, slug);
-    if (!force && cached?.failed && cached.local === local && (cached.pin ?? null) === pin && (cached.pin ?? null) === pin && now - cached.checkedAt < DAY) return null; // already said so today
+    if (!force && cached?.failed && cached.local === local && (cached.pin ?? null) === pin && now - cached.checkedAt < DAY) return null; // already said so today
     const save = (entry) => { try { writeFileSync(file, JSON.stringify(entry) + '\n'); } catch { /* cache is optional */ } };
     let remote;
     try { remote = await lsRemote(url, ref); } catch { remote = null; }
-    if (!/^[0-9a-f]{40}$/i.test(remote ?? '')) { save({ checkedAt: now, local, ...(pin ? { pin } : {}), remote: null, failed: true }); return FAILED; }
+    if (!FULL_SHA.test(remote ?? '')) { save({ checkedAt: now, local, ...(pin ? { pin } : {}), remote: null, failed: true }); return FAILED; }
     save({ checkedAt: now, local, ...(pin ? { pin } : {}), remote });
     return message(local, pin, remote, slug);
   } catch {

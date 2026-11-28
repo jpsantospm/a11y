@@ -19,13 +19,13 @@ export const COMMANDS = {
   ci: { script: 'scripts/gate/ci/fill.mjs', help: 'Fill the GitHub Actions workflow from the config (--write to save)' },
   start: { script: 'scripts/proc/start.mjs', help: 'Start the app or mock in its own process group' },
   stop: { script: 'scripts/proc/stop.mjs', help: 'Stop what `start` started' },
-  'update-check': { script: 'scripts/update-check.mjs', help: 'Say whether a newer kit exists; --commit prints the installed commit' },
+  'update-check': { script: 'scripts/update-check.mjs', help: 'Say whether a newer kit exists; --commit prints kit.commit, else the lock commit, else the public repo\'s current commit' },
   example: { file: ['schema/a11y.config.example.json', 'schema/a11y.config.light.example.json'], help: 'Print the example config (--light for the Light track)' },
   'html-validate': { tool: 'html-validate', help: 'The kit\'s html-validate, passed through' },
   'install-browser': { tool: '@playwright/test', args: ['install', 'chromium'], help: 'Install the Playwright Chromium the walk needs (--with-deps in CI)' },
 };
 
-const HELP = `a11y <command> [args]\n\nRun: npx -y -p github:jpsantospm/a11y#<commit> a11y <cmd>\n\n${Object.entries(COMMANDS).map(([n, c]) => `  ${n.padEnd(16)}${c.help}`).join('\n')}\n`;
+const HELP = `a11y <command> [args]\n\nRun: npx -y github:jpsantospm/a11y#<commit> a11y <cmd>\n\n${Object.entries(COMMANDS).map(([n, c]) => `  ${n.padEnd(16)}${c.help}`).join('\n')}\n`;
 
 /** The bin file of a dependency, read from its package.json (`exports` hides the bin path). */
 const binOf = (pkg) => {

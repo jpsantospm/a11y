@@ -26,14 +26,19 @@ function describe(err) {
   return `${where}: ${err.message}${err.params && err.params.additionalProperty ? ` "${err.params.additionalProperty}"` : ''}`;
 }
 
+export const MISSING_KIT = 'kit.commit is missing: add it with the commit from `npx -y github:jpsantospm/a11y a11y update-check --commit` (configs written before 2026-11-28 lack it)';
+
 export function validateConfig(config) {
   const errors = [];
+  if (config && typeof config === 'object' && config.kit?.commit === undefined) return [`/kit: ${MISSING_KIT}`];
   if (!validateSchema(config)) {
     // oneOf noise: keep the specific errors, drop the generic "must match exactly one schema" ones.
     const specific = validateSchema.errors.filter((e) => e.keyword !== 'oneOf');
     for (const e of specific.length ? specific : validateSchema.errors) errors.push(describe(e));
     return errors;
   }
+
+  if (/^0{40}$/.test(config.kit.commit)) errors.push('/kit/commit: replace the placeholder (all zeros) with the commit from `npx -y github:jpsantospm/a11y a11y update-check --commit`');
 
   const seen = new Set();
   (config.flows ?? []).forEach((flow, i) => {

@@ -248,3 +248,13 @@ test('checkTitles: hash routes are different pages', async () => {
   const plain = [{ checkpoint: 'a', url: 'http://x.test/p#top', title: 'App' }, { checkpoint: 'b', url: 'http://x.test/p#end', title: 'App' }];
   assert.equal(checkTitles(plain, { flow: 'f', evidence: 'browser' }).length, 0);
 });
+
+test('checkTitles: hashbang routes (#!/x) are different pages too', async () => {
+  const { checkTitles } = await import('./checks.mjs');
+  const scans = [
+    { checkpoint: 'a', url: 'http://x.test/#!/a', title: 'App' },
+    { checkpoint: 'b', url: 'http://x.test/#!/b', title: 'App' },
+  ];
+  const fs = checkTitles(scans, { flow: 'f', evidence: 'browser' });
+  assert.equal(fs.filter((f) => f.rule === 'page-title-duplicate').length, 1);
+});
