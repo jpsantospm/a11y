@@ -15,6 +15,12 @@
 
 Lint findings have `source: "lint"`, `evidence: "code"` and `flow: "static"`. Error → `required`, warning → `recommended` (`findings.md`).
 
+**Sorting the lint output:**
+
+- "Definition for rule … not found" from an `eslint-disable` comment for a non-a11y plugin is noise, not a finding. The gate drops it too.
+- A jsx-a11y hit on a component mapped to a native element: check the rendered element first, then report it only if the rendered element has the problem.
+- Anything else from an a11y rule is a finding, with its WCAG success criterion.
+
 ## Which linter, how it runs
 
 Per stack, with the gate-only config and the setup check: [stacks.md](stacks.md). The gate reads the report with `--lint` (`scripts/gate/README.md`). Setup lists the files it would write, says which are committed, and writes only after the person's OK.

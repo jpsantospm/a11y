@@ -29,12 +29,10 @@ export default [
   {
     ...jsxA11y.flatConfigs.strict,
     files: ['**/*.{js,jsx,ts,tsx}'],
-    settings: { 'jsx-a11y': { components: { Button: 'button', Link: 'a' } } }, // design-system wrappers
+    settings: { 'jsx-a11y': { components: { Button: 'button' } } }, // design-system wrappers only, not router links
     // Rules whose docs page cites no WCAG criterion: warnings, so they never fail the gate (list below).
     rules: {
       ...jsxA11y.flatConfigs.strict.rules,
-      // A router Link mapped to `a` takes `to`, not `href`; without this every Link fails anchor-is-valid.
-      'jsx-a11y/anchor-is-valid': ['error', { components: ['Link'], specialLink: ['to'] }],
       'jsx-a11y/aria-activedescendant-has-tabindex': 'warn',
       'jsx-a11y/img-redundant-alt': 'warn',
       'jsx-a11y/no-access-key': 'warn',
@@ -81,7 +79,7 @@ Last checked for each: 2026-11-25. Tool versions are in each tool's own docs.
 
 ### React (`react`)
 
-- **Linter:** [`eslint-plugin-jsx-a11y`](https://github.com/jsx-eslint/eslint-plugin-jsx-a11y), `strict` preset (example above). Map design-system wrappers under `settings['jsx-a11y'].components`; leave vendored component folders to the walk. Mapping a router `Link` (React Router, Remix, TanStack) to `a`: list it in `anchor-is-valid`'s `components` with `specialLink: ['to']`, as in the example, or every link is a false failure. Next.js `Link` takes `href` and needs no option.
+- **Linter:** [`eslint-plugin-jsx-a11y`](https://github.com/jsx-eslint/eslint-plugin-jsx-a11y), `strict` preset (example above). Map design-system wrappers under `settings['jsx-a11y'].components`; leave vendored component folders to the walk. Don't map React Router, Remix or TanStack `Link`/`NavLink` (they take `to`, not `href`, so rules like `click-events-have-key-events` and `no-static-element-interactions` fire falsely on `<Link to onClick>`); the walk checks the rendered `<a href>`. Next.js `Link` takes `href` and can be mapped to `a`.
 - **Editor:** the ESLint extension ([VS Code](https://marketplace.visualstudio.com/items?itemName=dbaeumer.vscode-eslint); JetBrains has ESLint built in).
 
 ### Vue (`vue`)
