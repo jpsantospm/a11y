@@ -5,6 +5,7 @@ import { fileURLToPath } from 'node:url';
 import { dirname, resolve } from 'node:path';
 import Ajv2020 from 'ajv/dist/2020.js';
 import addFormats from 'ajv-formats';
+import { afterChain } from '../flows.mjs';
 import { decideTrack, EU_MEMBERS } from './triage.mjs';
 
 const here = dirname(fileURLToPath(import.meta.url));
@@ -56,19 +57,14 @@ export function validateConfig(config) {
   }
 
   const ids = new Map((config.flows ?? []).map((f) => [f.id, f]));
+  let cycle = false;
   (config.flows ?? []).forEach((flow, i) => {
-    if (flow.after !== undefined && !ids.has(flow.after)) {
-      errors.push(`/flows/${i}/after: "${flow.after}" is not a flow id`);
+    try { afterChain(flow.id, ids); }
+    catch (e) {
+      if (e.code === 'unknown' && !ids.has(flow.after)) errors.push(`/flows/${i}/after: ${e.message}`);
+      else if (e.code === 'cycle' && !cycle) { cycle = true; errors.push(`/flows: ${e.message}`); }
     }
   });
-  for (const flow of ids.values()) {
-    const chain = [flow.id];
-    for (let n = ids.get(flow.after); n; n = ids.get(n.after)) {
-      if (chain.includes(n.id)) { errors.push(`/flows: "after" forms a cycle (${[...chain, n.id].join(' -> ')})`); break; }
-      chain.push(n.id);
-    }
-    if (errors.some((e) => e.startsWith('/flows: "after" forms a cycle'))) break;
-  }
 
   for (const market of config.markets ?? []) {
     const min = MARKET_MINIMUM[market];

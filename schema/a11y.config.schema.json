@@ -283,7 +283,7 @@
             "start": {
               "type": "string",
               "minLength": 1,
-              "description": "Command that starts the mock, the default for every data state. A state's own start replaces it. See references/config.md \u00a7 mockBackend.states."
+              "description": "See references/config.md \u00a7 mockBackend.states."
             },
             "notes": {
               "type": "string"
@@ -293,7 +293,7 @@
               "additionalProperties": {
                 "type": "string"
               },
-              "description": "Environment variables the app must be started with to use the mock (for example {\"BACKEND_URL\":\"http://localhost:8081/api\"}). Never secrets. A state's env is merged over these (the state wins)."
+              "description": "See references/config.md \u00a7 mockBackend.states."
             },
             "ready": {
               "type": "string",
@@ -302,7 +302,7 @@
             },
             "states": {
               "type": "object",
-              "description": "Optional. Data state name (as in flows[].data.state) \u2192 how to get the mock into it. A state's start replaces mockBackend.start; its env is merged over mockBackend.env. See references/config.md \u00a7 mockBackend.states.",
+              "description": "See references/config.md \u00a7 mockBackend.states.",
               "additionalProperties": {
                 "type": "object",
                 "additionalProperties": false,
@@ -310,14 +310,14 @@
                   "start": {
                     "type": "string",
                     "minLength": 1,
-                    "description": "Command that starts the mock in this state."
+                    "description": "See references/config.md \u00a7 mockBackend.states."
                   },
                   "env": {
                     "type": "object",
                     "additionalProperties": {
                       "type": "string"
                     },
-                    "description": "Environment variables for this state, on top of mockBackend.env."
+                    "description": "See references/config.md \u00a7 mockBackend.states."
                   },
                   "notes": {
                     "type": "string"
@@ -330,14 +330,7 @@
       }
     },
     "widths": {
-      "type": "array",
-      "minItems": 1,
-      "uniqueItems": true,
-      "items": {
-        "type": "integer",
-        "minimum": 200,
-        "maximum": 4000
-      },
+      "$ref": "#/$defs/widths",
       "default": [
         320,
         1280
@@ -706,8 +699,7 @@
       ],
       "properties": {
         "id": {
-          "type": "string",
-          "pattern": "^[a-z0-9]+(-[a-z0-9]+)*$"
+          "$ref": "#/$defs/flowId"
         },
         "story": {
           "type": "string",
@@ -746,19 +738,11 @@
           "format": "date"
         },
         "after": {
-          "type": "string",
-          "pattern": "^[a-z0-9]+(-[a-z0-9]+)*$",
+          "$ref": "#/$defs/flowId",
           "description": "Id of a setup flow, run once per width; its Playwright storageState is reused."
         },
         "widths": {
-          "type": "array",
-          "minItems": 1,
-          "uniqueItems": true,
-          "items": {
-            "type": "integer",
-            "minimum": 200,
-            "maximum": 4000
-          },
+          "$ref": "#/$defs/widths",
           "description": "Limit the widths this flow runs at."
         }
       }
@@ -778,6 +762,10 @@
       "description": "Marks a step whose locator name was not confirmed against the page (what to check). The walk refuses to run a flow with a todo step until it is resolved."
     },
     "stepWidths": {
+      "$ref": "#/$defs/widths",
+      "description": "Limit the widths this step runs at."
+    },
+    "widths": {
       "type": "array",
       "minItems": 1,
       "uniqueItems": true,
@@ -785,8 +773,11 @@
         "type": "integer",
         "minimum": 200,
         "maximum": 4000
-      },
-      "description": "Limit the widths this step runs at."
+      }
+    },
+    "flowId": {
+      "type": "string",
+      "pattern": "^[a-z0-9]+(-[a-z0-9]+)*$"
     }
   },
   "allOf": [

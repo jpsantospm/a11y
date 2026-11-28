@@ -7,6 +7,7 @@ import { parseArgs } from 'node:util';
 import { pathToFileURL } from 'node:url';
 import { runChecks, planChecks, GATE_CHECKS, CHECK_NAMES } from './checks.mjs';
 import { SEVERITIES, DEFAULT_TARGET } from '../findings.mjs';
+import { afterChain } from '../flows.mjs';
 import { runStep, describeStep } from './steps.mjs';
 
 export const DEFAULT_WIDTHS = [320, 1280];
@@ -81,7 +82,10 @@ async function settle(page) {
 
 /** Throws when the last main-document answer is not the one this step expects (≥ 400 unless `expectStatus` says otherwise). */
 function checkResponse({ response, expectStatus }) {
-  if (!response) return;
+  if (!response) {
+    if (expectStatus !== undefined) throw new Error('expectStatus set but the step made no document request');
+    return;
+  }
   const { status, url } = response;
   if (expectStatus !== undefined) {
     if (status !== expectStatus) throw new Error(`${url} responded ${status}, but this step expects ${expectStatus} (expectStatus)`);
@@ -141,7 +145,7 @@ export function summarize(findings, { flow, date, widths, checkpoints = [], skip
     '',
     `Checks run: ${ran.join(', ') || 'none'}`,
     `Not run: ${CHECK_NAMES.filter((n) => !ran.includes(n)).join(', ') || 'none'}`,
-    ...scanned.map((p) => `Scanned: "${p.checkpoint}" ${p.url}${p.title ? ` (title: ${p.title})` : ''}${p.from ? ` (redirected from ${p.from})` : ''}`),
+    ...scanned.map((p) => `Scanned: "${p.checkpoint}" ${p.url}${p.title ? ` (title: ${p.title})` : ''}${p.from ? ` (redirected from ${p.from})` : ''}${p.queryVaries ? ' (query varies)' : ''}`),
     '',
     ...(errors.length ? ['## Errors', '', 'The flow did not finish. What was found before the error is kept below.', '', ...errors.map((e) => `- ${e}`), ''] : []),
     '## Counts',
@@ -163,6 +167,19 @@ export function summarize(findings, { flow, date, widths, checkpoints = [], skip
   return lines.join('\n');
 }
 
+const noQuery = (u) => { try { const x = new URL(u); return x.origin + x.pathname; } catch { return u; } };
+
+/**
+ * Add a scan to `scanned` (a Map). The same scan step seen at another width is listed once; when its URL differs only in
+ * the query string (a per-run PKCE `code_challenge`, `state` or `nonce`), it shows origin + path and `queryVaries`.
+ */
+export function noteScanned(scanned, p) {
+  const key = `${p.step}|${p.checkpoint}|${noQuery(p.url)}|${p.from ? noQuery(p.from) : ''}`;
+  const have = scanned.get(key);
+  if (!have) scanned.set(key, p);
+  else if (have.url !== p.url || (have.from ?? '') !== (p.from ?? '')) scanned.set(key, { ...have, url: noQuery(have.url), ...(have.from ? { from: noQuery(have.from) } : {}), queryVaries: true });
+}
+
 /** Names of the environment variables the flows' fill steps need (`valueEnv`) that are not set. Names only, never values. An empty value counts as unset. */
 export function missingEnv(flows, env = process.env) {
   const names = new Set();
@@ -174,17 +191,10 @@ export function missingEnv(flows, env = process.env) {
 
 /** `flows` plus the setup flows they run `after`, following chains, each once. Throws on an unknown setup flow or a cycle. */
 export function withSetups(flows, known) {
+  const byId = new Map(known.map((k) => [k.id, k]));
   const out = new Map(flows.map((f) => [f.id, f]));
   for (const flow of flows) {
-    const chain = [flow.id];
-    for (let f = flow; f.after;) {
-      const next = known.find((k) => k.id === f.after);
-      if (!next) throw new Error(`Flow "${f.id}" runs after "${f.after}", which is not in the config`);
-      if (chain.includes(next.id)) throw new Error(`Flows run after each other in a cycle: ${[...chain, next.id].join(' -> ')}`);
-      chain.push(next.id);
-      if (!out.has(next.id)) out.set(next.id, next);
-      f = next;
-    }
+    for (const id of afterChain(flow.id, new Map([...byId, [flow.id, flow]]))) if (!out.has(id)) out.set(id, byId.get(id));
   }
   return [...out.values()];
 }
@@ -212,14 +222,17 @@ export async function walkFlows(config, flows, { widths, baseUrl, evidence = 'br
   if (config.stack?.mockBackend?.ready) await probeReady(config.stack.mockBackend.ready);
   const { chromium } = await import('@playwright/test');
   const browser = await chromium.launch();
-  const storageFor = async (setupId, width) => {
+  // A setup flow starts from its own setup's storage state, so a chain C after B after A carries A's login into B and B's into C.
+  const storageFor = (setupId, width) => {
     const key = `${setupId}@${width}`;
     if (!setups.has(key)) {
+      const setup = known.find((k) => k.id === setupId);
       setups.set(key, (async () => {
-        const context = await browser.newContext({ viewport: viewportFor(width) });
+        const storageState = setup.after ? await storageFor(setup.after, width) : undefined;
+        const context = await browser.newContext({ viewport: viewportFor(width), ...(storageState ? { storageState } : {}) });
         try {
           const page = await context.newPage();
-          await walkFlow(page, known.find((k) => k.id === setupId), { baseUrl, width, target, evidence, env, scan: false, errorText, log });
+          await walkFlow(page, setup, { baseUrl, width, target, evidence, env, scan: false, errorText, log });
           return await context.storageState();
         } finally { await context.close(); }
       })());
@@ -234,7 +247,7 @@ export async function walkFlows(config, flows, { widths, baseUrl, evidence = 'br
       const plan = planChecks(flowWidths);
       const all = [], html = [], errors = [], checkpoints = new Set(), ran = new Set(), scanned = new Map();
       let skippedEverywhere = null;
-      const noteRun = (r) => { r.ran.forEach((x) => ran.add(x)); r.scanned.forEach((p) => scanned.set(`${p.step}|${p.checkpoint}|${p.url}|${p.from ?? ''}`, p)); };
+      const noteRun = (r) => { r.ran.forEach((x) => ran.add(x)); r.scanned.forEach((p) => noteScanned(scanned, p)); };
       for (const width of flowWidths) {
         log(` ${width}px`);
         let context;
