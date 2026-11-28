@@ -59,7 +59,7 @@ Start each with the kit's CLI, not shell job control (`set -m` fails in an agent
 <a11y> stop <id> [--timeout-ms 5000]
 ```
 
-`start.mjs` runs the command in its own process group (so `npm`, `npx` and `make` children are stopped with it), appends its output to the log, prints the group id and returns at once. `stop.mjs` sends SIGTERM to that group, waits, then SIGKILL; it exits 0 if the group is already gone, and refuses a group `start.mjs` did not start. macOS and Linux only. Pass the command as one quoted argument. Stop only what you started, when done; never `pkill`. Keep the log: `walk` reads the mock's log to check the app really talks to it.
+`start.mjs` runs the command in its own process group (so `npm`, `npx` and `make` children are stopped with it), appends its output to the log, prints the group id and returns at once. `stop.mjs` sends SIGTERM to that group, waits, then SIGKILL; it exits 0 if the group is already gone, and refuses a group `start.mjs` did not start. macOS and Linux only. Pass the command as one quoted argument. Stop only what you started, when done; never `pkill`. Keep the log: `walk` reads the mock's log to check the app really talks to it. The gate does this itself: with `stack.app.start` set it starts and stops the mock and the app per data state (logs under `.a11y/`), see the gate README, section "The stack"; use `start`/`stop` yourself for `walk`.
 
 ## mockBackend.states
 
@@ -69,6 +69,7 @@ How a flow's `data.state` is turned into a running mock. Defined here once; the 
 - A state's `start` **replaces** `mockBackend.start` for that state.
 - A state's `env` is **merged over** `mockBackend.env` (the state wins on a clash) and is the environment the app is started with.
 - A state's `start` must not depend on a git-ignored file existing (a seed or fixture someone has to create by hand): generate it in the command if needed.
+- The gate starts one stack per state: the flows are grouped by `data.state`, and each group is walked against that state's mock and the app started with the merged env, then both are stopped.
 - A flow whose `data.state` has no entry: `walk` says so and asks; it never walks with the wrong data. `validate-config` warns when a flow has `data.state` but there is no `mockBackend` or no `states`, or the state is missing.
 
 ## Flows

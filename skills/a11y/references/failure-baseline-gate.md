@@ -17,7 +17,7 @@ Commands, flags and exit codes: [`scripts/gate/README.md`](https://github.com/jp
 
 ## What it runs
 
-Per flow × width, against a mock backend where there is one: axe with WCAG A/AA tags, the dialog keyboard check on scans marked `"dialog": true`, html-validate on the rendered HTML, and the project's lint report. Heuristic checks (focus visibility, contrast estimates, order, reflow, zoom, spacing) stay out of the gate; they are noisy. Run them with `walk`.
+Per flow × width, against a mock backend where there is one (the gate starts it, and the app, once per data state): axe with WCAG A/AA tags, the dialog keyboard check on scans marked `"dialog": true`, html-validate on the rendered HTML, and the project's lint report. Heuristic checks (focus visibility, contrast estimates, order, reflow, zoom, spacing) stay out of the gate; they are noisy. Run them with `walk`.
 
 A separately built login or identity-provider page gets the same checks only when it changes.
 
