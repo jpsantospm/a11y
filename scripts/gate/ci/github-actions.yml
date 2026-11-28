@@ -1,7 +1,7 @@
 # a11y gate: GitHub Actions job template. `<a11y> ci --config a11y.config.json` fills the
 # <PLACEHOLDERS> and deletes the blocks the project does not use, then prints the workflow (`--write` saves .github/workflows/a11y.yml).
 # Blocks: `# a11y:block <name>` ... `# a11y:end` (they can nest). An optional `# a11y:else` splits a block: the part after it
-# stays when the block is deleted. Block names: node-from-nvmrc, pnpm, yarn, project-install, app-setup, mock-backend, env, lint, walk, subfolder (only when the project is not the git root).
+# stays when the block is deleted. Block names: node-from-nvmrc, pnpm, yarn, project-install, env, lint, walk, subfolder (only when the project is not the git root).
 # Pin the action versions to a full commit SHA once you have checked them (tags shown for readability).
 name: a11y
 on:
@@ -81,25 +81,9 @@ jobs:
       # a11y:end
 
       # a11y:block walk
-      # The kit's browser.
+      # The kit's browser. The gate itself starts the mock and the app for each data state (stack.app.setup, stack.app.start and
+      # stack.mockBackend in the config) and stops them; their logs are in `.a11y/`.
       - run: <A11Y> install-browser --with-deps
-
-      # a11y:block app-setup
-      # From stack.app.setup in the config: what the app needs before it starts (dependencies, .env, database, build).
-      - name: App setup
-        run: |
-          <APP_SETUP>
-      # a11y:end
-
-      # a11y:block mock-backend
-      - name: Start mock backend
-        run: (<MOCK_BACKEND_START>) > .a11y-mock.log 2>&1 &
-      # a11y:end
-
-      - name: Start app
-        run: |
-          (<APP_START>) > .a11y-app.log 2>&1 &
-          npx --yes wait-on@8 --timeout 120000 <BASE_URL>
 
       # a11y:end
 
@@ -122,12 +106,8 @@ jobs:
         uses: actions/upload-artifact@v7
         with:
           name: a11y-raw-output
-          include-hidden-files: true # `.a11y/` and the app logs start with a dot; skipped by default
+          include-hidden-files: true # `.a11y/` starts with a dot; skipped by default
           path: |
             <PROJECT_PREFIX>.a11y/
             <PROJECT_PREFIX><LINT_REPORT>
-            <PROJECT_PREFIX>.a11y-app.log
-            # a11y:block mock-backend
-            <PROJECT_PREFIX>.a11y-mock.log
-            # a11y:end
           if-no-files-found: ignore
