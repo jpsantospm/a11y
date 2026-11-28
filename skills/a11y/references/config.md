@@ -2,7 +2,7 @@
 
 One file at the project root. It never holds secrets, only the names of environment variables. Check a file with `<a11y> validate [path]`.
 
-**The shape is owned elsewhere.** Fields, allowed values, defaults and what is optional by track: `schema/a11y.config.schema.json` and `schema/a11y.config.example.json`. Tracks and the setup questions: [triage.md](triage.md). This file says only, per field, how it gets filled: **detected** (setup reads it from the project and asks only if it can't), **asked** (in setup's one batch), **deferred** (a later mode asks), **derived** or **set by the kit**.
+**The shape is owned elsewhere.** Fields, allowed values, defaults and what is optional by track: [`schema/a11y.config.schema.json`](https://github.com/jpsantospm/a11y/blob/main/schema/a11y.config.schema.json) and [`schema/a11y.config.example.json`](https://github.com/jpsantospm/a11y/blob/main/schema/a11y.config.example.json). Tracks and the setup questions: [triage.md](triage.md). This file says only, per field, how it gets filled: **detected** (setup reads it from the project and asks only if it can't), **asked** (in setup's one batch), **deferred** (a later mode asks), **derived** or **set by the kit**.
 
 ## Kit
 
@@ -24,7 +24,7 @@ One file at the project root. It never holds secrets, only the names of environm
 |---|---|
 | `triage.audience`, `triage.operator` | Asked (skipped when already answered) |
 | `triage.resold` | Asked only when business customers are the sole audience |
-| `triage.track` | The track in use, the only one the modes read. Worked out from the answers (`scripts/static/triage.mjs`) |
+| `triage.track` | The track in use, the only one the modes read. Worked out from the answers ([`scripts/static/triage.mjs`](https://github.com/jpsantospm/a11y/blob/main/scripts/static/triage.mjs)) |
 | `triage.override` | `{by, reason, on}`: who chose a weaker track than the answers lead to, why, when. No track in it. Not allowed for a public body |
 | `triage.decidedOn` | Set by the kit |
 | `markets` | Asked when the track needs it (a hint: `<html lang>`, locale folders) |
