@@ -314,3 +314,13 @@ test('a step may carry a todo note', () => {
   const c = example(); c.flows[0].steps[0].todo = 'confirm the heading name';
   assert.deepEqual(validateConfig(c), []);
 });
+
+test('an ariaSnapshot step is valid; a duplicate name in a flow or an unsafe name is reported', () => {
+  const c = example();
+  c.flows[0].steps.splice(1, 0, { ariaSnapshot: { role: 'navigation', name: 'Main' }, name: 'main-nav' });
+  assert.deepEqual(validateConfig(c), []);
+  c.flows[0].steps.splice(1, 0, { ariaSnapshot: { role: 'banner' }, name: 'main-nav' });
+  has(validateConfig(c), 'duplicate ariaSnapshot name');
+  c.flows[0].steps[1].name = 'Bad Name/..';
+  assert.ok(validateConfig(c).length > 0);
+});
