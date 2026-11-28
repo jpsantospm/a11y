@@ -22,7 +22,7 @@ Load the mode file only when it runs. `a11y <mode>` runs it directly. A mode the
 
 | Mode | When | File |
 |---|---|---|
-| `setup` | Once per project: about eight questions, config, the stack's lint | `modes/setup.md` |
+| `setup` | Once per project: six or seven questions, config, the stack's lint | `modes/setup.md` |
 | `audit` | After setup: static audit, walk plan, summary; writes audit, plan and `ACCESSIBILITY.md` only | `modes/audit.md` |
 | `walk <chunk>` | Walk chosen flows in a real browser; drafts the statement after the first chunk (Full; Middle when a contract asks) | `modes/walk.md` |
 | `gate` | CI job, known-failures baseline, definition of done | `modes/gate.md` |
@@ -32,7 +32,7 @@ Load the mode file only when it runs. `a11y <mode>` runs it directly. A mode the
 ## Always
 
 - **Every mode starts with the update check** (`node <skill>/scripts/update-check.mjs`, the remote check runs at most once a day; the line prints on every mode, and stays silent only in CI or after a failure already reported that day). If the line says a newer kit is available, say so and carry on; never update the kit yourself. Not run by the gate or CI.
-- **Kit packages and browser.** Before a mode runs a script that needs them, check that `<skill>/node_modules` exists and is not older than the kit's lockfile (`<skill>/package-lock.json`), and that the Playwright browser is installed. If either is missing or older, say so, ask, and on OK run `npm ci --prefix <skill>` and `npx --prefix <skill> playwright install chromium`. Never install without asking.
+- **Kit packages and browser.** Before a mode runs a script that needs them, check that `<skill>/node_modules` exists and is not older than the kit's lockfile (`<skill>/package-lock.json`; for example `node -e "const f=require('fs');process.exit(f.statSync('<skill>/node_modules/.package-lock.json').mtimeMs<f.statSync('<skill>/package-lock.json').mtimeMs?1:0)"`, exit 1 means older), and that the Playwright browser is installed. If either is missing or older, say so, ask, and on OK run `npm ci --prefix <skill>` and `npx --prefix <skill> playwright install chromium`. Never install without asking.
 - **Show before writing.** Before writing committed files, list them (path, one line, committed or git-ignored) and wait for OK; the person may drop items.
 - **Say only what ran.** Name the checks, flows, states and widths you ran, and what you did not reach. "axe clean" and "Lighthouse 100" are not conformance; automated checks cover only part of the problem (`references/findings.md`).
 - **A bare "is it accessible? yes or no" gets an honest answer:** what was checked (checks, flows, widths), what was not, and no yes/no claim. Say what would be needed for a stronger statement (a walk, a manual screen-reader pass).
