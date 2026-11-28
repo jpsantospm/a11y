@@ -62,6 +62,7 @@ Setup then installs the kit's packages (`npm ci --prefix <folder>`) and its brow
 | `templates/` | Files the skill fills in for a project (`ACCESSIBILITY.md`, audit, plan, statement, proposal) |
 | `scripts/static/` | Stack detection, triage, config validation |
 | `scripts/walk/` | The browser walk |
+| `scripts/proc/` | Start and stop the app and mock in their own process group |
 | `scripts/gate/` | The CI gate, the known-failures ratchet and the one CI template (`ci/`) |
 | `evals/` | Tests of the skill itself, run against small sample projects |
 
