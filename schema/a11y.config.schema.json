@@ -283,7 +283,7 @@
             "start": {
               "type": "string",
               "minLength": 1,
-              "description": "See references/config.md \u00a7 mockBackend.states."
+              "description": "Default command that starts the mock; a state's start replaces it. See references/config.md \u00a7 mockBackend.states."
             },
             "notes": {
               "type": "string"
@@ -293,7 +293,7 @@
               "additionalProperties": {
                 "type": "string"
               },
-              "description": "See references/config.md \u00a7 mockBackend.states."
+              "description": "Env vars the app is started with so it talks to the mock (e.g. BACKEND_URL). See references/config.md \u00a7 mockBackend.states."
             },
             "ready": {
               "type": "string",
@@ -302,7 +302,7 @@
             },
             "states": {
               "type": "object",
-              "description": "See references/config.md \u00a7 mockBackend.states.",
+              "description": "Per data state: its own start command and/or env, used when a flow's data.state names it. See references/config.md \u00a7 mockBackend.states.",
               "additionalProperties": {
                 "type": "object",
                 "additionalProperties": false,
@@ -310,14 +310,14 @@
                   "start": {
                     "type": "string",
                     "minLength": 1,
-                    "description": "See references/config.md \u00a7 mockBackend.states."
+                    "description": "Start command for this state; replaces mockBackend.start. See references/config.md \u00a7 mockBackend.states."
                   },
                   "env": {
                     "type": "object",
                     "additionalProperties": {
                       "type": "string"
                     },
-                    "description": "See references/config.md \u00a7 mockBackend.states."
+                    "description": "Env for this state, merged over mockBackend.env (state wins); goes to the app. See references/config.md \u00a7 mockBackend.states."
                   },
                   "notes": {
                     "type": "string"
