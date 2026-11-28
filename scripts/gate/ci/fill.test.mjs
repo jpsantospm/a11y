@@ -40,8 +40,9 @@ test('React + Playwright fixture: valid YAML, no placeholder left, everything ke
   const r = runs(text);
   assert.match(r, /npm ci\b/);
   assert.ok(r.includes(`${A11Y} install-browser --with-deps`));
-  assert.match(r, /npm run mock/);
-  assert.match(r, /wait-on@8 --timeout 120000 http:\/\/localhost:5173/);
+  // The gate starts the mock and the app itself, per data state: the workflow has no step for either.
+  assert.doesNotMatch(r, /npm run (mock|dev)|wait-on|Start (app|mock)/);
+  assert.doesNotMatch(stepsOf(text).map((x) => x.name ?? '').join('\n'), /Start|App setup/);
   assert.ok(r.includes(`${A11Y} gate --config a11y.config.json --flows main --lint .a11y/eslint-report.json`));
   assert.doesNotMatch(text, /--prefix|skills\/a11y|node .*gate\.mjs/);
   const cache = stepsOf(text).find((s) => s.uses?.startsWith('actions/cache'));
@@ -60,7 +61,7 @@ test('plain HTML fixture: no node file, no project install, no mock, no lint; st
   const r = runs(text);
   assert.doesNotMatch(r, /npm ci\s*$/m);
   assert.doesNotMatch(r, /npm ci --prefix/);
-  assert.match(r, /npx --yes serve \. -l 4173/);
+  assert.doesNotMatch(r, /serve/);
   assert.doesNotMatch(r, /mock|eslint|--lint/);
   assert.doesNotMatch(text, /a11y-mock/);
 });
@@ -156,26 +157,24 @@ test('no package.json: no install and no cache', () => {
   assert.doesNotMatch(runs(text), /^(npm ci|pnpm install --frozen-lockfile|yarn install --immutable)$/m);
 });
 
-test('PHP project (Laravel): app-setup commands run after the installs and before the app starts', () => {
+test('PHP project (Laravel): stack.app.setup and start are the gate\'s to run, not workflow steps', () => {
   const laravel = {
     stack: { framework: 'laravel', lint: { tool: 'eslint', command: 'npx eslint -c eslint.a11y.config.mjs -f json -o r.json .' },
-      app: { start: 'php artisan serve --port 8000', baseUrl: 'http://localhost:8000', setup: ['composer install --no-interaction', 'cp .env.example .env', 'php artisan key:generate', 'php artisan migrate --force', 'npm ci && npm run build'] } },
+      app: { start: 'php artisan serve --port 8000', baseUrl: 'http://localhost:8000', setup: ['composer install --no-interaction', 'php artisan migrate --force'] } },
     flows: [{ id: 'home', steps: [{ goto: '/' }, { scan: 'home' }] }],
   };
   const text = fillTemplate(template, laravel, { project: { nodeVersionFile: null, packageManager: 'npm' } });
   assert.doesNotMatch(text, /<[A-Z0-9_]+>/);
-  const steps = stepsOf(text);
-  const at = steps.findIndex((s) => /composer install/.test(s.run ?? ''));
-  assert.ok(at > steps.findIndex((s) => s.run === 'npm ci'));
-  assert.ok(at < steps.findIndex((s) => /php artisan serve/.test(s.run ?? '')));
-  assert.deepEqual(steps[at].run.trim().split('\n'), laravel.stack.app.setup);
+  assert.doesNotMatch(runs(text), /composer|artisan/);
+  assert.match(runs(text), /a11y gate .*--flows main/);
 });
 
-test('no stack.app.setup: the app-setup block is removed', () => {
-  assert.doesNotMatch(fillTemplate(template, reactPw, { project: { nodeVersionFile: null, packageManager: 'npm' } }), /App setup/);
+test('walking needs stack.app.start and baseUrl: the gate starts the app in CI', () => {
+  const cfg = { stack: { app: { baseUrl: 'http://localhost:1' } }, flows: [{ id: 'h', steps: [{ goto: '/' }, { scan: 'h' }] }] };
+  assert.throws(() => fillTemplate(template, cfg, { project: proj }), /stack\.app\.start/);
 });
 
-test('the artifact step uploads hidden files: `.a11y/` and the app log start with a dot and v4 skips them by default', () => {
+test('the artifact step uploads hidden files: `.a11y/` starts with a dot and v4 skips them by default', () => {
   const text = fillTemplate(template, reactPw, { project: { nodeVersionFile: null, packageManager: 'npm' } });
   const upload = stepsOf(text).find((s) => s.uses?.startsWith('actions/upload-artifact'));
   assert.equal(upload.with['include-hidden-files'], true);
@@ -235,8 +234,8 @@ test('pull requests fetch the base branch and the gate gets --base-ref origin/<b
 });
 
 test('CLI: prints by default, --write saves, an existing file needs --force', () => {
-  const dir = tmp({ 'a11y.config.json': JSON.stringify(plainHtml) });
-  const run = (...a) => spawnSync(process.execPath, [join(dirname(fileURLToPath(import.meta.url)), 'fill.mjs'), '--config', join(dir, 'a11y.config.json'), '--commit', COMMIT, ...a], { encoding: 'utf8' });
+  const dir = tmp({ 'a11y.config.json': JSON.stringify({ ...plainHtml, kit: { commit: COMMIT } }) });
+  const run = (...a) => spawnSync(process.execPath, [join(dirname(fileURLToPath(import.meta.url)), 'fill.mjs'), '--config', join(dir, 'a11y.config.json'), ...a], { encoding: 'utf8' });
   const out = join(dir, '.github', 'workflows', 'a11y.yml');
   const shown = run();
   assert.equal(shown.status, 0);
@@ -271,7 +270,7 @@ test('subfolder: working directory, path filter, and the inputs that ignore it a
   assert.equal(node.with['cache-dependency-path'], 'apps/web/pnpm-lock.yaml');
   assert.equal(steps.find((s) => s.uses?.startsWith('pnpm/action-setup')).with.package_json_file, 'apps/web/package.json');
   const art = steps.find((s) => s.uses?.startsWith('actions/upload-artifact')).with.path.split('\n').filter(Boolean);
-  assert.deepEqual(art, ['apps/web/.a11y/', 'apps/web/.a11y/eslint-report.json', 'apps/web/.a11y-app.log', 'apps/web/.a11y-mock.log']);
+  assert.deepEqual(art, ['apps/web/.a11y/', 'apps/web/.a11y/eslint-report.json']);
   assert.match(runs(text), /--lint \.a11y\/eslint-report\.json/);
 });
 
@@ -289,14 +288,14 @@ test('CLI in a monorepo: writes <git root>/.github/workflows/a11y-<folder>.yml; 
   spawnSync('git', ['init', '-q', root]);
   const proj = join(root, 'apps', 'web');
   mkdirSync(proj, { recursive: true });
-  writeFileSync(join(proj, 'a11y.config.json'), JSON.stringify(plainHtml));
+  writeFileSync(join(proj, 'a11y.config.json'), JSON.stringify({ ...plainHtml, kit: { commit: COMMIT } }));
   const fill = join(dirname(fileURLToPath(import.meta.url)), 'fill.mjs');
-  const run = (cwd, ...a) => spawnSync(process.execPath, [fill, '--config', join(cwd, 'a11y.config.json'), '--commit', COMMIT, '--write', ...a], { encoding: 'utf8', cwd });
+  const run = (cwd, ...a) => spawnSync(process.execPath, [fill, '--config', join(cwd, 'a11y.config.json'), '--write', ...a], { encoding: 'utf8', cwd });
   assert.equal(run(proj).status, 0);
   const file = join(root, '.github', 'workflows', 'a11y-apps-web.yml');
   assert.equal(parse(readFileSync(file, 'utf8')).defaults.run['working-directory'], 'apps/web');
   assert.equal(existsSync(join(proj, '.github')), false);
-  writeFileSync(join(root, 'a11y.config.json'), JSON.stringify(plainHtml));
+  writeFileSync(join(root, 'a11y.config.json'), JSON.stringify({ ...plainHtml, kit: { commit: COMMIT } }));
   assert.equal(run(root).status, 0);
   assert.equal(existsSync(join(root, '.github', 'workflows', 'a11y.yml')), true);
 });
@@ -307,15 +306,14 @@ test('the commit is written once: the job env; cache key, <a11y> and the lint co
   assert.equal(text.split(COMMIT).length - 1, 1);
 });
 
-test('main reads kit.commit from the config; --commit overrides; a short sha is refused', () => {
+test('main reads kit.commit from the config; --commit is gone; a short sha is refused', () => {
   const d = mkdtempSync(join(tmpdir(), 'a11y-fill-'));
   const cfg = join(d, 'a11y.config.json');
   const write = (kit) => writeFileSync(cfg, JSON.stringify({ ...(kit ? { kit } : {}), stack: { lint: { tool: 'eslint', command: 'npx eslint -f json -o r.json .' } }, flows: [] }));
   const fill = (...a) => spawnSync(process.execPath, [join(dirname(fileURLToPath(import.meta.url)), 'fill.mjs'), '--config', cfg, ...a], { encoding: 'utf8' });
   write({ commit: COMMIT });
   assert.match(fill().stdout, new RegExp(`A11Y_COMMIT: ${COMMIT}`));
-  assert.match(fill('--commit', 'd'.repeat(40)).stdout, new RegExp(`A11Y_COMMIT: ${'d'.repeat(40)}`));
-  assert.notEqual(fill('--commit', 'abc123').status, 0);
+  assert.notEqual(fill('--commit', 'd'.repeat(40)).status, 0); // the pin lives only in kit.commit
   write({ commit: 'abc' });
   assert.notEqual(fill().status, 0);
   write(null);

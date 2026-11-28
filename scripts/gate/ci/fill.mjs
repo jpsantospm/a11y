@@ -1,8 +1,8 @@
 #!/usr/bin/env node
 // Fills scripts/gate/ci/github-actions.yml from a11y.config.json and deletes the blocks the project does not use.
-// It reads the project next to the config: Node version file, lockfile (npm, pnpm or yarn). The workflow runs the CLI with npx, pinned to kit.commit (or --commit).
+// It reads the project next to the config: Node version file, lockfile (npm, pnpm or yarn). The workflow runs the CLI with npx, pinned to kit.commit.
 // The commit is written once, as the job env A11Y_COMMIT; `<a11y>` in stack.lint.command becomes the pinned npx command.
-// Usage: node fill.mjs --config a11y.config.json [--commit <sha>] [--write [--force] [--out <file>]]
+// Usage: node fill.mjs --config a11y.config.json [--write [--force] [--out <file>]]
 // It prints the workflow to stdout. --write saves it (to .github/workflows/a11y.yml; in a subfolder of a git repository, to <git root>/.github/workflows/a11y-<folder>.yml, with the working directory set); it refuses to replace an existing file unless --force.
 import { readFileSync, writeFileSync, mkdirSync, existsSync } from 'node:fs';
 import { dirname, resolve, relative, join, sep } from 'node:path';
@@ -10,6 +10,7 @@ import { fileURLToPath, pathToFileURL } from 'node:url';
 import { parseArgs } from 'node:util';
 import { spawnSync } from 'node:child_process';
 import { realpathSync } from 'node:fs';
+import { FULL_SHA, kitCommand, expandKit } from '../../kit.mjs';
 
 const TEMPLATE = resolve(dirname(fileURLToPath(import.meta.url)), 'github-actions.yml');
 const MARK = /^\s*# a11y:(block (\S+)|else|end)\s*$/;
@@ -44,8 +45,8 @@ export function render(nodes, used) {
 }
 
 // The CLI as the workflow runs it: the commit comes from the job's A11Y_COMMIT env, so it is written in one place.
-const NPX_KIT = 'npx -y github:jpsantospm/a11y#$A11Y_COMMIT a11y';
-const FULL_SHA = /^[0-9a-f]{40}$/i;
+const COMMIT_VAR = '$A11Y_COMMIT';
+const NPX_KIT = kitCommand(COMMIT_VAR);
 
 const unique = (xs) => [...new Set(xs)];
 
@@ -87,7 +88,7 @@ export function detectProject(dir) {
  * Throws when something the used blocks need is missing.
  */
 export function fillTemplate(template, config, { commit, project = { nodeVersionFile: null, packageManager: null }, projectPath = '' } = {}) {
-  if (!FULL_SHA.test(commit ?? '')) throw new Error('the kit commit is missing or not a full 40-character sha: set kit.commit in a11y.config.json (or pass --commit <sha>)');
+  if (!FULL_SHA.test(commit ?? '')) throw new Error('the kit commit is missing or not a full 40-character sha: set kit.commit in a11y.config.json');
   const lint = config.stack?.lint ?? {};
   const hasLint = !!lint.tool && lint.tool !== 'none' && !!lint.command;
   // Light is lint-only, unless the person chose the walk gate on a PHP project (gate.lightOnPhp: "walk").
@@ -96,17 +97,13 @@ export function fillTemplate(template, config, { commit, project = { nodeVersion
   if (lint.tool && lint.tool !== 'none' && !lint.command) throw new Error('stack.lint.command is missing: it is what CI runs to produce the lint report');
   if (!hasLint && !hasWalk) throw new Error('nothing to gate: the config has no lint command, and no flows to walk (Light only walks when gate.lightOnPhp is "walk")');
   const app = config.stack?.app ?? {};
-  if (hasWalk && (!app.start || !app.baseUrl)) throw new Error('stack.app.start and stack.app.baseUrl are needed to walk the flows in CI');
-  const mock = config.stack?.mockBackend?.start;
-  const appSetup = hasWalk ? (app.setup ?? []) : [];
+  if (hasWalk && (!app.start || !app.baseUrl)) throw new Error('stack.app.start and stack.app.baseUrl are needed to walk the flows in CI: the gate starts the app (and the mock) itself');
   const env = envNames(config);
   const pmName = project.packageManager;
   const used = new Set();
   if (project.nodeVersionFile) used.add('node-from-nvmrc');
   if (pmName) used.add('project-install');
   if (pmName === 'pnpm' || pmName === 'yarn') used.add(pmName);
-  if (appSetup.length) used.add('app-setup');
-  if (mock && hasWalk) used.add('mock-backend');
   if (env.length) used.add('env');
   if (hasLint) used.add('lint');
   if (hasWalk) used.add('walk');
@@ -116,13 +113,11 @@ export function fillTemplate(template, config, { commit, project = { nodeVersion
   const lockfile = { npm: 'package-lock.json', pnpm: 'pnpm-lock.yaml', yarn: 'yarn.lock', 'yarn-classic': 'yarn.lock' }[pmName];
   const map = {
     '<PROJECT_PATH>': projectPath, '<PROJECT_PREFIX>': projectPath ? `${projectPath}/` : '', '<LOCKFILE>': lockfile,
-    '<A11Y>': NPX_KIT, '<COMMIT>': commit, '<LINT_COMMAND>': (lint.command ?? '').replaceAll('<a11y>', NPX_KIT).replace(/\n/g, '\n          '), '<APP_START>': app.start,
-    '<BASE_URL>': app.baseUrl, '<MOCK_BACKEND_START>': mock, '<LINT_ARGS>': report ? `--lint ${/\s/.test(report) ? `"${report}"` : report}` : '', '<LINT_REPORT>': report,
+    '<A11Y>': NPX_KIT, '<COMMIT>': commit, '<LINT_COMMAND>': expandKit(lint.command, COMMIT_VAR).replace(/\n/g, '\n          '), '<LINT_ARGS>': report ? `--lint ${/\s/.test(report) ? `"${report}"` : report}` : '', '<LINT_REPORT>': report,
     '<NODE_VERSION_FILE>': project.nodeVersionFile, '<PM_CACHE>': pmName === 'yarn-classic' ? 'yarn' : pmName, '<INSTALL_COMMAND>': INSTALL[pmName],
   };
   const lines = render(parseBlocks(body), used).flatMap((line) => {
     if (line.includes('<ENV_NAMES>')) return env.map((n) => line.replace('<ENV_NAMES>', `${n}: \${{ secrets.${n} }}`));
-    if (line.includes('<APP_SETUP>')) return appSetup.map((c) => line.replace('<APP_SETUP>', c));
     if (line.includes('<LINT_REPORT>') && !report) return [];
     return [line.replace(/<[A-Z0-9_]+>/g, (p) => map[p] ?? p).replace(/ +$/, '')];
   });
@@ -143,13 +138,12 @@ export function gitLocation(dir) {
 
 export function main(argv = process.argv.slice(2)) {
   const { values } = parseArgs({ args: argv, options: {
-    config: { type: 'string', default: 'a11y.config.json' }, commit: { type: 'string' },
-    out: { type: 'string' }, write: { type: 'boolean', default: false }, force: { type: 'boolean', default: false },
+    config: { type: 'string', default: 'a11y.config.json' },     out: { type: 'string' }, write: { type: 'boolean', default: false }, force: { type: 'boolean', default: false },
   } });
   const config = JSON.parse(readFileSync(values.config, 'utf8'));
   const dir = dirname(resolve(values.config));
   const { root, projectPath } = gitLocation(dir);
-  const text = fillTemplate(readFileSync(TEMPLATE, 'utf8'), config, { commit: values.commit ?? config.kit?.commit, project: detectProject(dir), projectPath });
+  const text = fillTemplate(readFileSync(TEMPLATE, 'utf8'), config, { commit: config.kit?.commit, project: detectProject(dir), projectPath });
   // A subfolder of a repository: GitHub only reads <git root>/.github/workflows, and two apps must not share a file name.
   const out = values.out ?? (projectPath ? join(root, '.github', 'workflows', `a11y-${projectPath.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '')}.yml`) : '.github/workflows/a11y.yml');
   if (!values.write) { process.stdout.write(text.endsWith('\n') ? text : `${text}\n`); return; }

@@ -4,14 +4,14 @@ import { mkdtempSync, writeFileSync, readFileSync, existsSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { createServer } from 'node:net';
-import { managedStack, groupByState, stackFor, waitForUrl, withStack, walkPerState } from './stack.mjs';
+import { managedStack, groupByState, stackFor, waitForUrl, walkPerState } from './stack.mjs';
 import { runGate } from './gate.mjs';
 
 const freePort = () => new Promise((res) => { const s = createServer().listen(0, () => { const { port } = s.address(); s.close(() => res(port)); }); });
 const up = async (url) => { try { await fetch(url, { signal: AbortSignal.timeout(1000) }); return true; } catch { return false; } };
 
 // A mock that answers /health and /name with its own name, and an app whose page title is the name its mock gave it.
-function fixture(extra = {}) {
+function fixture() {
   const dir = mkdtempSync(join(tmpdir(), 'a11y-stack-'));
   writeFileSync(join(dir, 'mock.mjs'), `import http from 'node:http'; const [port, name] = process.argv.slice(2);
 http.createServer((q, r) => r.end(q.url === '/health' ? 'ok' : name)).listen(+port);`);

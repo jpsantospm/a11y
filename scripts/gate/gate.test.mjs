@@ -225,3 +225,10 @@ test('main gathers a problem per bad --lint file and exits 2', async () => {
   assert.ok(!out.includes(good));
   assert.match(out, /Known failures were not compared/);
 });
+
+test('the lint hint expands <a11y> with kit.commit', () => {
+  const sha = 'a'.repeat(40);
+  const hint = lintMissing({ kit: { commit: sha }, stack: { lint: { tool: 'html-validate', command: '<a11y> html-validate -f json=r.json .' } } }, []);
+  assert.match(hint, new RegExp(`npx -y github:jpsantospm/a11y#${sha} a11y html-validate`));
+  assert.doesNotMatch(lintMissing({ stack: { lint: { tool: 'eslint', command: 'npx eslint .' } } }, []), /undefined/);
+});
