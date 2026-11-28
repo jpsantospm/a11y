@@ -14,7 +14,7 @@
 
 ## Checks per checkpoint
 
-Run by `scripts/walk` at every `scan`, after the page settles (network idle plus one animation frame):
+Run by [`scripts/walk`](https://github.com/jpsantospm/a11y/blob/main/scripts/walk) at every `scan`, after the page settles (network idle plus one animation frame):
 
 | Check | What it looks at | WCAG |
 |---|---|---|

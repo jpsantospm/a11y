@@ -37,7 +37,7 @@ Before writing anything into your project, the skill lists the files it will wri
 
 ## Install
 
-**The skill, per developer.** `npx skills add jpsantospm/a11y` (add `-g` for all your projects). Only `skills/a11y/` is installed: `SKILL.md`, `modes/`, `references/`, `templates/`. It is not committed into projects; `skills-lock.json` may be, and its `commit` is the version everything else pins to.
+**The skill, per developer.** `npx skills add jpsantospm/a11y` (add `-g` for all your projects). Only `skills/a11y/` is installed: `SKILL.md`, `modes/`, `references/`, `templates/`. It is not committed into projects; `skills-lock.json` may be, and its `commit` pins the skill version for the team.
 
 **The CLI, with npx, never copied into a project.** This repo is an npm package with one bin, `a11y`. Run it as
 
@@ -45,9 +45,9 @@ Before writing anything into your project, the skill lists the files it will wri
 npx -y github:jpsantospm/a11y#<commit> a11y <command>
 ```
 
-pinned to a commit (the skill calls this `<a11y>`; `a11y update-check --commit` prints the commit from `skills-lock.json`). Commands: `walk`, `gate`, `detect`, `validate`, `triage`, `ci`, `start`, `stop`, `update-check`, `example`, `html-validate` (passthrough), `install-browser`. Run `a11y --help`. Node 20 or later. The walk needs Playwright's Chromium: `a11y install-browser` (`--with-deps` in CI). The package ships only what the CLI needs at run time (`bin/`, `scripts/` without tests, `schema/`).
+pinned to a commit (the skill calls this `<a11y>`; `a11y update-check --commit` prints `kit.commit`, else the lock commit, else the public repo's current commit). Commands: `walk`, `gate`, `detect`, `validate`, `triage`, `ci`, `start`, `stop`, `update-check`, `example`, `html-validate` (passthrough), `install-browser`. Run `a11y --help`. Node 20 or later. The walk needs Playwright's Chromium: `a11y install-browser` (`--with-deps` in CI). The package ships only what the CLI needs at run time (`bin/`, `scripts/` without tests, `schema/`).
 
-**What a project commits:** `a11y.config.json`, the known-failures file, `eslint.a11y.config.mjs` (or `.htmlvalidate.a11y.json`) if any, the CI workflow (`.github/workflows/a11y.yml`, pinned to a commit), `ACCESSIBILITY.md` (with the "how to run" line, also pinned). To update the kit, update the skill (`npx skills update a11y`), then change the commit in the workflow and `ACCESSIBILITY.md`.
+**What a project commits:** `a11y.config.json`, the known-failures file, `eslint.a11y.config.mjs` (or `.htmlvalidate.a11y.json`) if any, the CI workflow (`.github/workflows/a11y.yml`, pinned to a commit), `ACCESSIBILITY.md` (with the "how to run" line, also pinned). `kit.commit` in `a11y.config.json` is the only pin. To bump it: edit `kit.commit`, then re-run `<a11y> ci --write --force` (the workflow and `ACCESSIBILITY.md` follow). Update the skill itself with `npx skills update a11y`.
 
 **Every stack, PHP included:** a PHP project root gets no npm files; Node is needed only to run the CLI (no local Node: the Playwright Docker image; CI has Node).
 
