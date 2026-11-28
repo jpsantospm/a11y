@@ -58,12 +58,13 @@ export const HTML_VALIDATE_CRITERIA = {
 export const WCAG_BY_RULE = { ...JSX_A11Y_CRITERIA, ...HTML_VALIDATE_CRITERIA };
 
 // Accessibility rules of the stacks the kit lints (the gate-only config loads only these).
-const ANGULAR_A11Y = ['alt-text', 'click-events-have-key-events', 'elements-content', 'interactive-supports-focus', 'label-has-associated-control', 'mouse-events-have-key-events', 'no-autofocus', 'no-distracting-elements', 'no-positive-tabindex', 'role-has-required-aria', 'table-scope', 'valid-aria'];
-export const isA11yRule = (id = '') => /^(jsx-a11y|vuejs-accessibility)\//.test(id) || /^svelte\/a11y/.test(id)
-  || (id.startsWith('@angular-eslint/template/') && ANGULAR_A11Y.includes(id.slice('@angular-eslint/template/'.length)));
+// A missing plugin makes all its rule ids missing, so the plugin name is enough.
+export const isA11yRule = (id = '') => /^(jsx-a11y\/|vuejs-accessibility\/|svelte\/|@angular-eslint\/template\/)/.test(id);
 
 const missingRuleId = (m) => /Definition for rule '([^']+)'/.exec(m.message ?? '')?.[1] ?? null;
-/** "Definition for rule 'x' was not found" on a rule that is not an accessibility rule: a disable comment for another plugin. */
+/** "Definition for rule 'x' was not found" on a rule of an accessibility plugin: that plugin is not loaded. */
+const isA11yMissingRule = (m) => { const id = missingRuleId(m); return id !== null && isA11yRule(id); };
+/** The same message on any other plugin: a disable comment for a plugin the gate-only config doesn't load. */
 const isForeignMissingRule = (m) => { const id = missingRuleId(m); return id !== null && !isA11yRule(id); };
 
 const messagesOf = (report) => report.flatMap((f) => f.messages ?? []);
@@ -87,7 +88,7 @@ export function lintReportProblem(report) {
     const fatal = f.messages.find((m) => m.fatal === true);
     if (fatal) return `${f.filePath}: ${fatal.message ?? 'parse error'} (the file could not be linted)`;
   }
-  const missing = messagesOf(report).find((m) => missingRuleId(m) !== null && !isForeignMissingRule(m));
+  const missing = messagesOf(report).find(isA11yMissingRule);
   if (missing) return `a lint plugin is not loaded in the eslint config (${missing.message})`;
   return null;
 }
