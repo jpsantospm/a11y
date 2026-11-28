@@ -52,3 +52,28 @@ test('seeded file passes the next compare', () => {
   const r = compare(fs, seed(fs, { reason: 'x', ticket: '', today: '2026-11-25' }));
   assert.equal(r.newFailures.length + r.stale.length, 0);
 });
+
+import { confirm, flowsToConfirm } from './ratchet.mjs';
+
+test('flowsToConfirm lists the flows of new and stale entries, once each, never static', () => {
+  const first = compare([f('a'), f('b', 'required', { flow: 'cart' })], [k('gone'), { ...k('old'), flow: 'static' }]);
+  assert.deepEqual(flowsToConfirm(first).sort(), ['cart', 'sign-in']);
+  assert.deepEqual(flowsToConfirm(compare([], [])), []);
+});
+
+test('confirm: an entry still new or stale in the second walk counts; the rest is unstable', () => {
+  const known = [k('gone'), k('flaky-stale')];
+  const first = compare([f('a'), f('flaky-new')], known);
+  const second = compare([f('a'), f('flaky-stale'), f('appeared')], known);
+  const r = confirm(first, second);
+  assert.deepEqual(r.newFailures.map((x) => x.id), ['a']);
+  assert.deepEqual(r.stale.map((x) => x.id), ['gone']);
+  assert.deepEqual(r.unstable.map((u) => [u.kind, u.entry.id]).sort(), [['new', 'appeared'], ['new', 'flaky-new'], ['stale', 'flaky-stale']]);
+});
+
+test('confirm: identical walks leave nothing unstable', () => {
+  const c = compare([f('a')], [k('gone')]);
+  const r = confirm(c, c);
+  assert.equal(r.unstable.length, 0);
+  assert.equal(r.newFailures.length + r.stale.length, 2);
+});

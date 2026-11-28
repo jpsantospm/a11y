@@ -41,7 +41,7 @@ The computed track and whether EU consumers are involved are derived, never stor
 | `stack.lint` | `tool` detected. `config` is the gate-only config setup writes (`eslint.a11y.config.mjs`, `.htmlvalidate.a11y.json`), not the project's own; `detect-stack` reports the project's own as detection output (`lint.mainConfig`), never stored. `command` is what CI runs to produce the report and must run `config` (`validate-config` warns if it doesn't mention it). A preset counts as `present` only when the config text turns it on, not when the package is merely installed; otherwise it is recommended per stack ([stacks.md](stacks.md)) |
 | `stack.ci` | Detected: `.github/workflows/`, `.gitlab-ci.yml` |
 | `stack.app.start` | Detected: the `dev` or `start` script; asked if neither exists. With PHP never taken from `package.json` (those scripts build assets): always asked |
-| `stack.app.setup` | Optional. Commands CI runs after the installs and before the app starts (for Laravel: composer install, `.env`, key, migrate). Suggested per stack, confirmed in setup |
+| `stack.app.setup` | Optional. Commands the gate runs, once, after the installs and before the app starts (for Laravel: composer install, `.env`, key, migrate). Suggested per stack, confirmed in setup |
 | `stack.app.baseUrl` | Always asked (a port in the dev-server config is only a suggestion) |
 | `stack.app.errorText` | Optional. Texts only the app's error page shows, each the **whole text of an element** (exact match, visible elements only: a longer sentence containing it, or a hidden copy, does not count). Asked by `walk` when missing; if one is visible at a scan or after a `waitFor`, the flow errors instead of scanning the error page |
 | `stack.mockBackend` | Detected: a `mock` script, Mockoon or MSW files. How a data state is picked: deferred to `walk` |
@@ -59,7 +59,7 @@ Start each with the kit's CLI, not shell job control (`set -m` fails in an agent
 <a11y> stop <id> [--timeout-ms 5000]
 ```
 
-`start.mjs` runs the command in its own process group (so `npm`, `npx` and `make` children are stopped with it), appends its output to the log, prints the group id and returns at once. `stop.mjs` sends SIGTERM to that group, waits, then SIGKILL; it exits 0 if the group is already gone, and refuses a group `start.mjs` did not start. macOS and Linux only. Pass the command as one quoted argument. Stop only what you started, when done; never `pkill`. Keep the log: `walk` reads the mock's log to check the app really talks to it. The gate does this itself: with `stack.app.start` set it starts and stops the mock and the app per data state (logs under `.a11y/`), see the gate README, section "The stack"; use `start`/`stop` yourself for `walk`.
+`start.mjs` runs the command in its own process group (so `npm`, `npx` and `make` children are stopped with it), appends its output to the log, prints the group id and returns at once. `stop.mjs` sends SIGTERM to that group, waits, then SIGKILL; it exits 0 if the group is already gone, and refuses a group `start.mjs` did not start. macOS and Linux only. Pass the command as one quoted argument. Stop only what you started, when done; never `pkill`. Keep the log: `walk` reads the mock's log to check the app really talks to it. The gate starts its own stack, see https://github.com/jpsantospm/a11y/blob/main/scripts/gate/README.md (section "The stack"); use `start`/`stop` yourself for `walk`.
 
 ## mockBackend.states
 
@@ -69,7 +69,7 @@ How a flow's `data.state` is turned into a running mock. Defined here once; the 
 - A state's `start` **replaces** `mockBackend.start` for that state.
 - A state's `env` is **merged over** `mockBackend.env` (the state wins on a clash) and is the environment the app is started with.
 - A state's `start` must not depend on a git-ignored file existing (a seed or fixture someone has to create by hand): generate it in the command if needed.
-- The gate starts one stack per state: the flows are grouped by `data.state`, and each group is walked against that state's mock and the app started with the merged env, then both are stopped.
+- The gate starts one stack per state (rule: https://github.com/jpsantospm/a11y/blob/main/scripts/gate/README.md, section "The stack").
 - A flow whose `data.state` has no entry: `walk` says so and asks; it never walks with the wrong data. `validate-config` warns when a flow has `data.state` but there is no `mockBackend` or no `states`, or the state is missing.
 
 ## Flows
