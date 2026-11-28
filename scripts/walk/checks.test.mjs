@@ -191,3 +191,52 @@ test('GATE_CHECKS lives in checks.mjs; a11yScan runs only those by default, `che
   assert.ok([...sources(all)].some((s) => !['axe', 'dialog', 'rendered-html'].includes(s)));
   await assert.rejects(a11yScan({}, { flow: 'f', checkpoint: 'c', checks: 'some' }), /checks/);
 });
+
+test('axe label-content-name-mismatch (2.5.3, experimental in axe) is enabled and required', async (t) => {
+  if (skip) return t.skip(skip);
+  const fs = await withPage('<html lang="en"><head><title>t</title></head><body><main><h1>x</h1><button aria-label="Go">Search the catalogue</button></main></body></html>', (p) => checkAxe(p, ctx));
+  const f = has(fs, 'label-content-name-mismatch');
+  assert.ok(f);
+  assert.deepEqual(f.wcag, ['2.5.3']);
+  assert.equal(f.severity, 'required');
+});
+
+test('checkTitles: empty title is required; same title on different paths is one recommended finding listing the paths', async () => {
+  const { checkTitles } = await import('./checks.mjs');
+  const scans = [
+    { checkpoint: 'a', url: 'http://x.test/a?q=1', title: 'App' },
+    { checkpoint: 'b', url: 'http://x.test/b', title: 'App' },
+    { checkpoint: 'a2', url: 'http://x.test/a?q=2', title: 'App' },
+    { checkpoint: 'c', url: 'http://x.test/c', title: 'Unique' },
+    { checkpoint: 'd', url: 'http://x.test/d', title: '  ' },
+  ];
+  const fs = checkTitles(scans, { flow: 'f', evidence: 'browser' });
+  const dup = fs.filter((f) => f.rule === 'page-title-duplicate');
+  assert.equal(dup.length, 1);
+  assert.equal(dup[0].severity, 'recommended');
+  assert.deepEqual(dup[0].wcag, ['2.4.2']);
+  assert.match(dup[0].message, /\/a, \/b/);
+  assert.doesNotMatch(dup[0].message, /\/c/);
+  const empty = fs.filter((f) => f.rule === 'page-title-empty');
+  assert.equal(empty.length, 1);
+  assert.equal(empty[0].severity, 'required');
+  assert.equal(empty[0].checkpoint, 'd');
+});
+
+test('runChecks records the URL the page ended on, and the requested one when it differs', async (t) => {
+  if (skip) return t.skip(skip);
+  const http = await import('node:http');
+  const srv = http.createServer((req, res) => { res.writeHead(200, { 'content-type': 'text/html' }); res.end(req.url === '/start' ? '<html lang="en"><head><title>s</title></head><body><main><h1>x</h1><script>history.replaceState({}, "", "/final")</script><img src="a.png"></main></body></html>' : 'no'); });
+  await new Promise((r) => srv.listen(0, '127.0.0.1', r));
+  try {
+    const context = await browser.newContext();
+    const page = await context.newPage();
+    await page.goto(`http://127.0.0.1:${srv.address().port}/start`);
+    const r = await runChecks(page, { ...ctx, requestedUrl: '/start' }, { only: ['axe'] });
+    assert.ok(r.findings.length);
+    for (const f of r.findings) { assert.equal(f.url, '/final'); assert.equal(f.requestedUrl, '/start'); }
+    const same = await runChecks(page, { ...ctx, requestedUrl: '/final' }, { only: ['axe'] });
+    for (const f of same.findings) assert.equal(f.requestedUrl, undefined);
+    await context.close();
+  } finally { srv.close(); }
+});
