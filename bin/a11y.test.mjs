@@ -67,3 +67,26 @@ test('a leading "a11y" argument is tolerated', () => {
 test('every command has a script, a tool or a file', () => {
   for (const [n, c] of Object.entries(COMMANDS)) assert.ok(c.script || c.tool || c.file, n);
 });
+
+test('SIGINT to the bin stops the child it runs and everything the child started', async () => {
+  const { spawn } = await import('node:child_process');
+  const { mkdtempSync: mk, writeFileSync: wf, readFileSync: rf } = await import('node:fs');
+  const dir = mk(join(tmpdir(), 'a11y-bin-sig-'));
+  const pidFile = join(dir, 'pid');
+  // a fake child: records its pid, exits 130 on SIGINT
+  const script = join(dir, 'child.mjs');
+  wf(script, `import { writeFileSync } from 'node:fs'; writeFileSync(${JSON.stringify(pidFile)}, String(process.pid)); process.on('SIGINT', () => process.exit(130)); setInterval(() => {}, 1000);`);
+  const { COMMANDS: C } = await import('./a11y.mjs');
+  const orig = C.detect.script;
+  C.detect.script = (await import('node:path')).relative(new URL('..', import.meta.url).pathname, script);
+  const runner = join(dir, 'runner.mjs');
+  wf(runner, `import { COMMANDS, main } from ${JSON.stringify(new URL('./a11y.mjs', import.meta.url).href)}; COMMANDS.detect.script = ${JSON.stringify(C.detect.script)}; process.exit(await main(['detect']));`);
+  C.detect.script = orig;
+  const p = spawn(process.execPath, [runner], { stdio: 'ignore' });
+  const exited = new Promise((r) => p.once('close', r));
+  for (let i = 0; i < 100; i++) { try { rf(pidFile); break; } catch { await new Promise((r) => setTimeout(r, 50)); } }
+  const childPid = Number(rf(pidFile, 'utf8'));
+  p.kill('SIGINT');
+  assert.equal(await exited, 130);
+  assert.throws(() => process.kill(childPid, 0), { code: 'ESRCH' });
+});

@@ -5,6 +5,7 @@ import { fileURLToPath } from 'node:url';
 import { dirname, resolve } from 'node:path';
 import Ajv2020 from 'ajv/dist/2020.js';
 import addFormats from 'ajv-formats';
+import { kitCommand } from '../kit.mjs';
 import { afterChain } from '../flows.mjs';
 import { decideTrack, EU_MEMBERS } from './triage.mjs';
 
@@ -26,7 +27,7 @@ function describe(err) {
   return `${where}: ${err.message}${err.params && err.params.additionalProperty ? ` "${err.params.additionalProperty}"` : ''}`;
 }
 
-export const MISSING_KIT = 'kit.commit is missing: add it with the commit from `npx -y github:jpsantospm/a11y a11y update-check --commit` (configs written before 2026-11-28 lack it)';
+export const MISSING_KIT = 'kit.commit is missing: add it with the commit from `'+kitCommand()+' update-check --commit` (configs written before 2026-11-28 lack it)';
 
 export function validateConfig(config) {
   const errors = [];
@@ -38,7 +39,7 @@ export function validateConfig(config) {
     return errors;
   }
 
-  if (/^0{40}$/.test(config.kit.commit)) errors.push('/kit/commit: replace the placeholder (all zeros) with the commit from `npx -y github:jpsantospm/a11y a11y update-check --commit`');
+  if (/^0{40}$/.test(config.kit.commit)) errors.push('/kit/commit: replace the placeholder (all zeros) with the commit from `'+kitCommand()+' update-check --commit`');
 
   const seen = new Set();
   (config.flows ?? []).forEach((flow, i) => {

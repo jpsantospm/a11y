@@ -8,9 +8,9 @@ import { createHash } from 'node:crypto';
 import { tmpdir } from 'node:os';
 import { join, dirname, resolve } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
-import { FULL_SHA } from './kit.mjs';
+import { FULL_SHA, KIT_SLUG } from './kit.mjs';
 
-export const DEFAULT_SOURCE = 'https://github.com/jpsantospm/a11y.git';
+export const DEFAULT_SOURCE = `https://github.com/${KIT_SLUG}.git`;
 const SKILL = 'a11y';
 const DAY = 24 * 3600 * 1000;
 const FAILED = "Couldn't check for kit updates (offline or no access).";
@@ -18,7 +18,7 @@ const run = promisify(execFile);
 
 /** `owner/repo` or a git URL → the URL to ls-remote and the `owner/repo` slug for the compare link. */
 export function repoFromSource(source) {
-  if (!source) return { url: DEFAULT_SOURCE, slug: 'jpsantospm/a11y' };
+  if (!source) return { url: DEFAULT_SOURCE, slug: KIT_SLUG };
   if (/^[\w.-]+\/[\w.-]+$/.test(source)) return { url: `https://github.com/${source}.git`, slug: source };
   const m = source.match(/github\.com[/:]([\w.-]+\/[\w.-]+?)(?:\.git)?\/?$/);
   return { url: source, slug: m?.[1] ?? null };
@@ -114,7 +114,7 @@ export async function updateCheck({ projectDir = process.cwd(), skillDir = resol
     const { local, source, ref } = localVersion({ projectDir: lockDir, skillDir, gitHead });
     const pin = configuredCommit(projectDir);
     if (!local && !pin && isLocalSource(lockEntry(lockDir))) return "The skill was installed from a local folder, so there is no remote to compare it with; no update check.";
-    if (!local && !pin) return 'Can\'t tell which kit version is installed (no commit in skills-lock.json). Reinstall the skill with `npx skills add jpsantospm/a11y` to get update checks.';
+    if (!local && !pin) return `Can't tell which kit version is installed (no commit in skills-lock.json). Reinstall the skill with \`npx skills add ${KIT_SLUG}\` to get update checks.`;
     const { url, slug } = repoFromSource(source);
     const file = cachePath(projectDir, tmp);
     const cached = readJson(file);

@@ -24,7 +24,8 @@ export async function startProc({ command, log, cwd = process.cwd(), env = {} })
   } finally { closeSync(out); }
 }
 
-const gone = (id) => { try { process.kill(-id, 0); return false; } catch (e) { return e.code === 'ESRCH'; } };
+/** True when no process of group `id` is left. */
+export const gone = (id) => { try { process.kill(-id, 0); return false; } catch (e) { return e.code === 'ESRCH'; } };
 const signal = (id, s) => { try { process.kill(-id, s); } catch (e) { if (e.code === 'ESRCH') return; if (e.code === 'EPERM') throw new Error(`group ${id} is not ours`); throw e; } };
 const wait = async (id, ms) => { const end = Date.now() + ms; while (Date.now() < end) { if (gone(id)) return true; await new Promise((r) => setTimeout(r, 50)); } return gone(id); };
 

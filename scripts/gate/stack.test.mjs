@@ -4,8 +4,8 @@ import { mkdtempSync, writeFileSync, readFileSync, existsSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { createServer } from 'node:net';
+import { spawn } from 'node:child_process';
 import { managedStack, groupByState, stackFor, waitForUrl, walkPerState } from './stack.mjs';
-import { runGate } from './gate.mjs';
 
 const freePort = () => new Promise((res) => { const s = createServer().listen(0, () => { const { port } = s.address(); s.close(() => res(port)); }); });
 const up = async (url) => { try { await fetch(url, { signal: AbortSignal.timeout(1000) }); return true; } catch { return false; } };
@@ -63,31 +63,84 @@ test('each state is walked against its own mock and app, then everything is stop
     seen.push(title);
     return flows.map((f) => ({ flow: f.id, findings: [], checkpoints: ['cp'], title }));
   };
-  const results = await walkPerState(config, [flow('one', 'a'), flow('two'), flow('three', 'b'), flow('four', 'a')], walk, { logDir: join(dir, 'logs'), timeoutMs: 15000 });
+  const { results, groups } = await walkPerState(config, [flow('one', 'a'), flow('two'), flow('three', 'b'), flow('four', 'a')], walk, { logDir: join(dir, 'logs'), timeoutMs: 15000 });
   assert.deepEqual(seen, ['a', 'base', 'b']);
+  assert.deepEqual(groups, [{ state: 'a', flows: ['one', 'four'], count: 2 }, { state: null, flows: ['two'], count: 1 }, { state: 'b', flows: ['three'], count: 1 }]);
   assert.deepEqual(results.map((r) => [r.flow, r.title]), [['one', 'a'], ['four', 'a'], ['two', 'base'], ['three', 'b']]);
   for (const u of urls) assert.equal(await up(u), false, `${u} still answers`);
   assert.ok(existsSync(join(dir, 'logs', 'a-app.log')) && existsSync(join(dir, 'logs', 'base-mock.log')));
 });
 
-test('merged results go through the gate as one verdict', async () => {
-  const { dir, config } = await setup();
-  const fnd = (flowId) => ({ id: flowId, flow: flowId, checkpoint: 'cp', rule: 'r', target: flowId, severity: 'required', source: 'axe' });
-  const walk = async (flows) => flows.map((f) => ({ flow: f.id, findings: [fnd(f.id)], checkpoints: ['cp'] }));
-  const r = await runGate({ walk: () => walkPerState(config, [flow('one', 'a'), flow('three', 'b')], walk, { logDir: join(dir, 'logs'), timeoutMs: 15000 }), knownFailures: [] });
-  assert.equal(r.code, 1);
-  assert.deepEqual(r.findings.map((x) => x.flow).sort(), ['one', 'three']);
-});
-
-test('an app that never answers: exit-2 problem names the state and the log, and the mock is stopped', async () => {
+test('an app that never answers: the group gets an error naming the state and the log, and the mock is stopped', async () => {
   const { dir, config, urls } = await setup();
   config.stack.app.start = 'echo boom-from-app; sleep 30';
-  const r = await runGate({ walk: () => walkPerState(config, [flow('one', 'a')], async () => [], { logDir: join(dir, 'logs'), timeoutMs: 1500, stopMs: 1000 }), knownFailures: [] });
-  assert.equal(r.code, 2);
-  assert.match(r.output, /data state "a": the app did not come up/);
-  assert.ok(r.output.includes(join(dir, 'logs', 'a-app.log')));
+  const { results, groups } = await walkPerState(config, [flow('one', 'a')], async () => [], { logDir: join(dir, 'logs'), timeoutMs: 1500, stopMs: 1000 });
+  assert.deepEqual(results, []);
+  assert.match(groups[0].error, /data state "a": the app did not come up/);
+  assert.ok(groups[0].error.includes(join(dir, 'logs', 'a-app.log')));
   assert.match(readFileSync(join(dir, 'logs', 'a-app.log'), 'utf8'), /boom-from-app/);
   for (const u of urls) assert.equal(await up(u), false);
+});
+
+test('a group error keeps earlier groups and starts no further group', async () => {
+  const { dir, config } = await setup();
+  const walk = async (flows) => { if (flows[0].id === 'two') throw new Error('walk blew up'); return flows.map((f) => ({ flow: f.id })); };
+  const { results, groups } = await walkPerState(config, [flow('one', 'a'), flow('two', 'b'), flow('three')], walk, { logDir: join(dir, 'logs'), timeoutMs: 15000 });
+  assert.deepEqual(results, [{ flow: 'one' }]);
+  assert.deepEqual(groups.map((g) => [g.state, g.count, !!g.error]), [['a', 1, false], ['b', 0, true]]);
+  assert.match(groups[1].error, /walk blew up/);
+});
+
+test('something already serving the app url fails the group instead of walking the wrong server', async () => {
+  const { createServer: http } = await import('node:http');
+  const { dir, config, urls } = await setup();
+  const s = http((q, r) => r.end('other app'));
+  await new Promise((r) => s.listen(+new URL(urls[1]).port, '127.0.0.1', r));
+  try {
+    let walked = false;
+    const { groups } = await walkPerState(config, [flow('one', 'a')], async () => { walked = true; return []; }, { logDir: join(dir, 'logs'), timeoutMs: 3000 });
+    assert.match(groups[0].error, /already serving .*--no-stack/);
+    assert.equal(walked, false);
+    assert.equal(await up(urls[0]), false);
+  } finally { s.close(); }
+});
+
+test('an app that exits early fails the group at once, naming the log', async () => {
+  const { dir, config } = await setup();
+  config.stack.app.start = 'echo dying; exit 1';
+  const t = Date.now();
+  const { groups } = await walkPerState(config, [flow('one', 'a')], async () => [], { logDir: join(dir, 'logs'), timeoutMs: 60000 });
+  assert.ok(Date.now() - t < 20000);
+  assert.match(groups[0].error, /process exited.*a-app\.log/);
+});
+
+test('a managed stack without stack.app.baseUrl is an error up front', async () => {
+  const { dir, config, urls } = await setup();
+  delete config.stack.app.baseUrl;
+  await assert.rejects(walkPerState(config, [flow('one')], async () => [], { logDir: join(dir, 'logs') }), /stack\.app\.baseUrl/);
+  assert.equal(await up(urls[0]), false);
+});
+
+test('state names are safe in log file names', async () => {
+  const { dir, config } = await setup();
+  config.stack.mockBackend.states['we ird/x'] = {};
+  await walkPerState(config, [flow('one', 'we ird/x')], async () => [], { logDir: join(dir, 'logs'), timeoutMs: 15000 });
+  assert.ok(existsSync(join(dir, 'logs', 'we-ird-x-app.log')));
+});
+
+
+test('SIGTERM while the stack starts stops the groups already started', async () => {
+  const { dir, config, urls } = await setup();
+  const script = join(dir, 'run.mjs');
+  writeFileSync(script, `import { walkPerState } from ${JSON.stringify(new URL('./stack.mjs', import.meta.url).href)};
+const config = JSON.parse(process.argv[2]);
+await walkPerState(config, [{ id: 'x', steps: [] }], async () => [], { logDir: process.argv[3], timeoutMs: 30000 });`);
+  const child = spawn(process.execPath, [script, JSON.stringify(config), join(dir, 'logs')], { stdio: 'ignore' });
+  const exited = new Promise((r) => child.once('close', r));
+  for (let i = 0; i < 100 && !(await up(urls[0])); i++) await new Promise((r) => setTimeout(r, 100));
+  child.kill('SIGTERM');
+  assert.equal(await exited, 143);
+  for (const u of urls) assert.equal(await up(u), false, `${u} still answers`);
 });
 
 test('a state that is not in the config stops the run before anything starts', async () => {
