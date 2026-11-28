@@ -44,6 +44,7 @@ Automated checks find only part of the problem (see `references/findings.md`). "
 
 - CI gate: {{what runs, where; known failures in `gate.knownFailures`, or "none yet; set up by gate"}}. It fails on a new required finding and on a stale entry in the known-failures file. Recommended findings never fail it.
 - Definition of done for any UI change: `{{docs.dir}}/dod.md` (written by `gate`).
+- How to run the checks locally: `npx -y github:jpsantospm/a11y#{{kit commit}} a11y gate --config a11y.config.json --flows main --lint <report>`. The kit is not installed in this project; the commit is the one the CI workflow uses. To update it, change it here and in the workflow.
 
 ## 5. What contributors and coding agents check
 
@@ -59,7 +60,7 @@ Automated checks find only part of the problem (see `references/findings.md`). "
 
 ## 6. Supported browsers and assistive technology
 
-Editors: the ESLint extension (and, for VS Code, the axe Accessibility Linter extension from Deque, free on the Marketplace) show a11y rules while typing; see `references/stacks.md` in the kit.
+Editors: the ESLint extension (and, for VS Code, the axe Accessibility Linter extension from Deque, free on the Marketplace) show a11y rules while typing; see `references/stacks.md` in the a11y skill.
 
 Not planned yet; set by `release`. When `release` has chosen the readers (one desktop and one mobile, from the audience), `release` replaces this line with a table:
 

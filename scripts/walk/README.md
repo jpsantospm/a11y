@@ -3,10 +3,10 @@
 Walks the flows in `a11y.config.json` in a real browser and writes findings in the shape of `scripts/findings.mjs` (described in `references/findings.md`).
 
 ```sh
-node scripts/walk/run.mjs --config a11y.config.json --flow sign-in[,other] [--widths 320,1280] [--evidence mock-data]
+a11y walk --config a11y.config.json --flow sign-in[,other] [--widths 320,1280] [--evidence mock-data]
 ```
 
-Spot check, no config: `node scripts/walk/run.mjs --url <url> [--widths 320,1280] [--out <dir>]` builds a one-page config in memory (one flow, one `scan` on that URL, the gate's checks `dialog`, `axe`, `rendered-html`) and writes to a temp folder (`<os tmp>/a11y-spot-check`) unless `--out` is given; it writes nothing into the project. With `--config` as well, `--url` wins and one line says so.
+Spot check, no config: `a11y walk --url <url> [--widths 320,1280] [--out <dir>]` builds a one-page config in memory (one flow, one `scan` on that URL, the gate's checks `dialog`, `axe`, `rendered-html`) and writes to a temp folder (`<os tmp>/a11y-spot-check`) unless `--out` is given; it writes nothing into the project. With `--config` as well, `--url` wins and one line says so.
 
 Output: `<docs.rawOutput>/<YYYY-MM-DD>/<flow>/findings.json`, `summary.md` (counts by severity, top items, errors, what was not checked, plus `Checks run:`, `Not run:` and a `Scanned:` line with the final URL of each page, noting a redirect) and `html/` (the rendered HTML of each scan, which the `rendered-html` findings point into). Widths default to `[320, 1280]` and run narrowest first; a finding seen at several widths is kept once (the narrowest). Values for `fill` come from `valueEnv` and are never printed; before walking, every `valueEnv` of the flows (and of their `after` setup flows) must be set (the names are listed if not). An empty value counts as unset.
 
@@ -26,7 +26,7 @@ Severity has one path (`severityFor` in `scripts/findings.mjs`): `required` when
 ## In an existing Playwright suite
 
 ```js
-import { a11yScan } from '<path-to-skill>/scripts/walk/e2e.mjs';
+import { a11yScan } from 'a11y/scripts/walk/e2e.mjs'; // after `npm i -D github:jpsantospm/a11y#<commit>`
 
 test('settings', async ({ page }) => {
   await page.goto('/settings');

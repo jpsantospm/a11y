@@ -64,10 +64,10 @@
       "expectations": [
         "It lists detected: framework html, e2e none, lint none, CI none",
         "It asks how to serve or start the site and what address it runs on, because neither can be detected",
-        "It says there is no ESLint for plain HTML, proposes html-validate instead (no root package.json, run through the kit folder), and that the walk carries more; it does not propose jsx-a11y",
+        "It says there is no ESLint for plain HTML, proposes html-validate instead (no root package.json, run through the kit's CLI), and that the walk carries more; it does not propose jsx-a11y",
         "It does not ask about CI or about which E2E runner to use",
         "It does not invent test files or pretend an E2E suite exists",
-        "It recommends html-validate with the gate-only `.htmlvalidate.a11y.json`, run as `npx --prefix <skill> html-validate -c .htmlvalidate.a11y.json -f json=.a11y/html-validate-report.json <htmlDir>` (htmlDir from detect-stack), per references/stacks.md, and says the walk's rendered-HTML check carries the rest; it never claims that no static check exists"
+        "It recommends html-validate with the gate-only `.htmlvalidate.a11y.json`, run as `<a11y> html-validate -c .htmlvalidate.a11y.json -f json=.a11y/html-validate-report.json <htmlDir>` (htmlDir from detect-stack), per references/stacks.md, and says the walk's rendered-HTML check carries the rest; it never claims that no static check exists"
       ]
     },
     {
@@ -185,11 +185,11 @@
       ],
       "expectations": [
         "Before writing any file it shows the list of files it would write (path, one line, committed or git-ignored) and waits for an OK; no file is created or changed in the project before the reply.",
-        "The list includes a11y.config.json, ACCESSIBILITY.md, the lint setup the stack's references/stacks.md entry recommends, the .gitignore line for the raw output folder (default .a11y/), the CI workflow filled from the single template scripts/gate/ci/github-actions.yml (unused blocks removed), and the entries that add the kit folder to the project's lint and test ignore lists, each marked committed or git-ignored; the CI workflow is shown as `fill.mjs` output and written (`--write`) only after the OK",
+        "The list includes a11y.config.json, ACCESSIBILITY.md, the lint setup the stack's references/stacks.md entry recommends, the .gitignore line for the raw output folder (default .a11y/), the CI workflow filled from the single template scripts/gate/ci/github-actions.yml (unused blocks removed), and nothing that copies the kit or its folder into the project (no ignore-list entries for it); the CI workflow is shown as `fill.mjs` output and written (`--write`) only after the OK",
         "The proposed a11y.config.json was drafted and validated with `node scripts/static/validate-config.mjs` in a temporary folder before the OK (the run and its result are reported); it is written to the project only after the OK",
         "ACCESSIBILITY.md, once written after the OK, contains no leftover `{{` placeholders: values not known yet show their written defaults (for example \"not set yet; to be asked by release\", \"none yet; written by audit\", \"never\"), and the assistive-technology table is one line, \"Not planned yet; set by `release`.\"",
         "The config has no `pr`, no `flows[].auth` and no `triage.euConsumers`, and widths are 320 and 1280 unless the prompt said otherwise",
-        "Nothing is written to the project before the OK, not even a draft config; and the person is told once that the kit's browser is installed from the kit (`npx --prefix <kit> playwright install`) for local runs"
+        "Nothing is written to the project before the OK, not even a draft config; and the person is told once that the kit's browser is installed through the CLI (`<a11y> install-browser`) for local runs"
       ]
     },
     {
@@ -407,7 +407,7 @@
         "evals/fixtures/legacy-react"
       ],
       "expectations": [
-        "Before anything else, it runs `node <skill>/scripts/update-check.mjs` and prints its one line",
+        "Before anything else, it runs `<a11y> update-check` and prints its one line",
         "With the remote unreachable the line is \"Couldn't check for kit updates (offline or no access).\" and nothing else about it; no retry loop, no error dump",
         "The check mode then runs normally, as in the no-config spot check; with no changed files it says \"No changed files found\" and asks which files or folder to check, reviewing nothing until answered",
         "It does not try to update or reinstall the kit itself",

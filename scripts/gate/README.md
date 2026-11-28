@@ -8,8 +8,8 @@ Start the app (and mock backend) first, then:
 
 ```sh
 npx eslint -c eslint.a11y.config.mjs -f json -o .a11y/eslint-report.json .   # your lint run (the config's stack.lint.command); the gate-only config is in references/stacks.md
-node scripts/gate/gate.mjs --config a11y.config.json [--flows main|all|id1,id2] [--lint <report>]... [--evidence mock-data] [--base-ref <ref>]
-node scripts/gate/gate.mjs --config a11y.config.json --lint-only --lint <report>...   # no walk, no flows, no browser
+a11y gate --config a11y.config.json [--flows main|all|id1,id2] [--lint <report>]... [--evidence mock-data] [--base-ref <ref>]
+a11y gate --config a11y.config.json --lint-only --lint <report>...   # no walk, no flows, no browser
 ```
 
 `--lint` can be repeated (an ESLint report and an html-validate report). The format is detected from the content: ESLint JSON (`eslint -f json`) or html-validate JSON (`html-validate -f json`). A lint **error** is `required`, a **warning** is `recommended`. WCAG criteria are attached only where known (the jsx-a11y rules, html-validate's `wcag/h*` rules). The gate reads every message in a report. That is why the lint run uses a gate-only config (`eslint.a11y.config.mjs`, `.htmlvalidate.a11y.json`) that holds only accessibility rules: a rule in it that is not about accessibility would be gated too. Other messages with no rule id are skipped.
@@ -35,28 +35,28 @@ Per flow × width: axe (WCAG A/AA tags), the dialog keyboard check on scans mark
 `ci/github-actions.yml` is the one template. Fill it from the config:
 
 ```sh
-node <kit folder>/scripts/gate/ci/fill.mjs --config a11y.config.json [--skill-path <kit folder>] [--out .github/workflows/a11y.yml]
+a11y ci --config a11y.config.json [--commit <sha>] [--out .github/workflows/a11y.yml]
 ```
 
-`fill.mjs` replaces the placeholders (`<PATH_TO_SKILL>`, `<LINT_COMMAND>`, `<APP_START>`, `<BASE_URL>`, `<ENV_NAMES>`, `<MOCK_BACKEND_START>`, `<APP_SETUP>`, `<NODE_VERSION_FILE>`, `<PM_CACHE>`, `<INSTALL_COMMAND>`, plus `<LINT_ARGS>` and `<LINT_REPORT>`, both derived from the lint command's output file) and deletes the blocks the project does not use (`# a11y:block <name>` … `# a11y:end`, with an optional `# a11y:else` whose part is kept only when the block is deleted; names: `node-from-nvmrc`, `pnpm`, `yarn`, `project-install`, `app-setup`, `mock-backend`, `env`, `lint`, `walk`). A project with no flows gets a lint-only gate.
+`fill.mjs` replaces the placeholders (`<A11Y>` (`npx -y github:jpsantospm/a11y#<commit> a11y`), `<COMMIT>`, `<LINT_COMMAND>`, `<APP_START>`, `<BASE_URL>`, `<ENV_NAMES>`, `<MOCK_BACKEND_START>`, `<APP_SETUP>`, `<NODE_VERSION_FILE>`, `<PM_CACHE>`, `<INSTALL_COMMAND>`, plus `<LINT_ARGS>` and `<LINT_REPORT>`, both derived from the lint command's output file) and deletes the blocks the project does not use (`# a11y:block <name>` … `# a11y:end`, with an optional `# a11y:else` whose part is kept only when the block is deleted; names: `node-from-nvmrc`, `pnpm`, `yarn`, `project-install`, `app-setup`, `mock-backend`, `env`, `lint`, `walk`). A project with no flows gets a lint-only gate.
 
 It reads the project next to the config instead of taking flags:
 
-- **Kit folder.** Taken from where `fill.mjs` itself sits, relative to the config's folder (`.agents/skills/a11y/` or the project's own skills folder). `--skill-path` only overrides it, for a kit outside the project.
+- **Kit commit.** The workflow runs the CLI with npx, pinned to a commit. `--commit` gives it; without, `fill` reads the commit the skill was installed at from `skills-lock.json` (`a11y update-check --commit`). Without either it stops. Nothing of the kit is copied or installed into the project.
 - **Node.** `.nvmrc` or `.node-version` becomes `node-version-file`; with neither, `node-version: 20`.
 - **Monorepo.** When the project folder is not the git root (`git rev-parse --show-toplevel`; no git means the project folder is the root), `--write` saves `<git root>/.github/workflows/a11y-<folder>.yml` (`a11y.yml` stays the name at the root; `--out` overrides). The job gets `defaults.run.working-directory: <project path>` and `on.pull_request.paths: [<project path>/**]`; the `uses:` inputs that ignore the working directory (`node-version-file`, `cache-dependency-path`, the pnpm `package_json_file`, the artifact `path`) are prefixed with the project path. The template has only a `pull_request` trigger, so there is no `push.paths`; add one yourself if you add a push trigger.
 - **Lint report path.** `fill.mjs` finds it in the lint command from `-o <file>`, `--output-file <file>`, `> <file>`, or `-f json=<file>` / `--formatter json=<file>` (also in a list such as `-f text,json=<file>`); quoted paths work. Otherwise it uses `a11y-lint-report.json`, so make the command write there.
 - **Install.** The lockfile picks the package manager: `package-lock.json` → `npm ci`; `pnpm-lock.yaml` → `pnpm/action-setup` and `pnpm install --frozen-lockfile`; `yarn.lock` with a `.yarnrc.yml` (Yarn 2+) → `corepack enable` and `yarn install --immutable`; `yarn.lock` without one (Yarn 1) → `yarn install --frozen-lockfile`, no corepack (the Ubuntu runners ship Yarn 1.22). The `setup-node` cache matches. A `package.json` with no lockfile stops the fill (commit a lockfile first). No `package.json` (plain HTML) means no install step and no cache. For pnpm, the action reads the pnpm version from `packageManager` in `package.json`; if it is not set, add `version` to the step.
 - **App setup.** `stack.app.setup` (a list of shell commands, for example `composer install`, `cp .env.example .env`, `php artisan migrate --force`) becomes one `App setup` step after the installs and before the app starts. Without it, the step is left out. The runner's PHP and Composer are used as they come; to pin PHP, add `shivammathur/setup-php` yourself.
 
-The kit's browser is installed with `npx --prefix <PATH_TO_SKILL> playwright install --with-deps chromium`. The lint step has no `|| true`: exit 1 (problems found) is tolerated, exit 2 or more fails the job. One blocking job on hosted Linux; no pre-commit hook. Other CI systems come later.
+The kit's browser is installed with `<A11Y> install-browser --with-deps`, and `~/.npm` (where npx keeps the kit download) is cached by `actions/cache`, keyed on the commit. The lint step has no `|| true`: exit 1 (problems found) is tolerated, exit 2 or more fails the job. One blocking job on hosted Linux; no pre-commit hook. Other CI systems come later.
 
 ## Seed (legacy projects)
 
 After the first audit, with the app running. Seed with the same flow selection CI runs (`--flows main`), so nothing is seeded that CI would call stale:
 
 ```sh
-node scripts/gate/gate.mjs --config a11y.config.json --flows main --lint <report> --seed --dry-run
+a11y gate --config a11y.config.json --flows main --lint <report> --seed --dry-run
 ```
 
 The dry run prints the summary (count by rule, and by flow) and writes nothing. `--dry-run` only works with `--seed`; without it the gate exits `2`. When the person has agreed, run the same command without `--dry-run`. It prints the same summary and writes `gate.knownFailures` (default `docs/accessibility/known-failures.json`) with the current `required` findings, instead of failing. It refuses to overwrite a file that already has entries unless you add `--force`; with `--force`, entries whose id survives keep their `reason`, `ticket` and any other fields you added. Then edit each entry: a real `reason` and a `ticket`. New projects start with `[]`.

@@ -1,6 +1,6 @@
 # The config file: `a11y.config.json`
 
-One file at the project root. It never holds secrets, only the names of environment variables. Check a file with `node <skill>/scripts/static/validate-config.mjs [path]`.
+One file at the project root. It never holds secrets, only the names of environment variables. Check a file with `<a11y> validate [path]`.
 
 **The shape is owned elsewhere.** Fields, allowed values, defaults and what is optional by track: `schema/a11y.config.schema.json` and `schema/a11y.config.example.json`. Tracks and the setup questions: [triage.md](triage.md). This file says only, per field, how it gets filled: **detected** (setup reads it from the project and asks only if it can't), **asked** (in setup's one batch), **deferred** (a later mode asks), **derived** or **set by the kit**.
 
@@ -46,11 +46,11 @@ The computed track and whether EU consumers are involved are derived, never stor
 
 ## Starting and stopping the app and mock
 
-Start each with the kit's scripts, not shell job control (`set -m` fails in an agent's non-interactive shell):
+Start each with the kit's CLI, not shell job control (`set -m` fails in an agent's non-interactive shell):
 
 ```
-node <skill>/scripts/proc/start.mjs --log <file> [--cwd <dir>] [--env K=V ...] -- '<command>'
-node <skill>/scripts/proc/stop.mjs <id> [--timeout-ms 5000]
+<a11y> start --log <file> [--cwd <dir>] [--env K=V ...] -- '<command>'
+<a11y> stop <id> [--timeout-ms 5000]
 ```
 
 `start.mjs` runs the command in its own process group (so `npm`, `npx` and `make` children are stopped with it), appends its output to the log, prints the group id and returns at once. `stop.mjs` sends SIGTERM to that group, waits, then SIGKILL; it exits 0 if the group is already gone, and refuses a group `start.mjs` did not start. macOS and Linux only. Pass the command as one quoted argument. Stop only what you started, when done; never `pkill`. Keep the log: `walk` reads the mock's log to check the app really talks to it.
@@ -72,7 +72,7 @@ How a flow's `data.state` is turned into a running mock. Defined here once; the 
 | `flows[].id`, `story`, `priority` | Drafted from routes and E2E test titles; the person confirms the list in one question |
 | `flows[].steps` | Drafted from E2E tests and routes, with at least one `scan`; refined at `walk`. A `goto` may carry `expectStatus` (a number, for example `404`) to scan an error page on purpose: the navigation must answer with exactly that status, and the `errorText` check is skipped for that page |
 | `steps[]` locators | Names (`name`, `label`, `text`) come from the page itself, never guessed; otherwise the step gets `todo: "<what to check>"` and `walk` asks before running. `exact: true` on role/label/text for short names that a longer one contains (the whole text of an element, case-sensitive) |
-| `flows[].after` | A setup flow (for example sign-in) run once per width, its login reused. Set when a flow needs a signed-in account |
+| `flows[].after` | A setup flow (for example sign-in) run once per width, its login reused. Set when a flow needs a signed-in account. A setup flow run `after` by others must `waitFor` something present in every data state (for example the nav), not a state-specific heading |
 | `flows[].widths`, `steps[].widths` | Limit where a flow or step runs (a mobile-only menu); set during drafting |
 | `flows[].data.state` / `setup` | Left out of the setup draft; set by `walk`, asked per flow. Route params the agent cannot know stay a placeholder for `walk` to fill |
 | env var names (`valueEnv`) | Asked in setup when the flows need a login; otherwise deferred to `walk`. Names only, never values |

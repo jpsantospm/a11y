@@ -4,7 +4,7 @@ Cases for the `a11y` skill, in `skill-creator`'s `evals.json` format (`skill_nam
 
 ## Run them
 
-With the `skill-creator` skill, from this repo as the skill directory:
+With the `skill-creator` skill, with `skills/a11y/` as the skill directory (the CLI the skill calls is this repo's package; a run uses it through `npx -y <path to this repo> a11y` in place of `<a11y>`):
 
 1. Ask the agent to "run the evals in `evals/evals.json` for this skill" with `skill-creator`. It spawns one run with the skill and one baseline per case, grades each expectation (`grading.json`: `text`, `passed`, `evidence`), aggregates a benchmark and opens the viewer.
 2. Each prompt names its fixture folder under `evals/fixtures/`. Run the case in a **copy** of that fixture (the writing modes would otherwise change it), and check that no file was written before the OK.
@@ -19,7 +19,7 @@ Unit tests (`npm test`) do not touch `evals/`: fixtures contain no `*.test.mjs`,
 |---|---|---|
 | `legacy-react` | React + Vite (servable with `npx vite`), Playwright, GitHub Actions, no lint | The legacy path: detection, flow hints, seeded defects D1 to D4 (its README lists them; D1 is a truly unlabelled input, D3 is caught by lint only), and the end-to-end walk → seed → gate case. Track Full. |
 | `fresh-vue` | Vue, Cypress, ESLint (vuejs-accessibility), no CI | Clean project: no invented findings, no `jsx-a11y`, no CI question. Track Full. |
-| `no-e2e-html` | Plain HTML, nothing else | Detects plain HTML; asks how to serve, recommends html-validate with the gate-only `.htmlvalidate.a11y.json` run via `npx --prefix <skill> html-validate` (no root `package.json`), no CI or runner questions. |
+| `no-e2e-html` | Plain HTML, nothing else | Detects plain HTML; asks how to serve, recommends html-validate with the gate-only `.htmlvalidate.a11y.json` run via `<a11y> html-validate` (no root `package.json`), no CI or runner questions. |
 | `b2b-dashboard` | React, ESLint, no e2e, no CI | Sold to companies only: Middle; with a white-label prompt variant: Full. |
 | `internal-tool` | React, jsx-a11y lint on | Staff of a private company: Light with the staff warning; with a municipality prompt variant: Full, never Light. |
 

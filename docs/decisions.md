@@ -46,7 +46,7 @@ Scripts are Node ESM (`.mjs`), Node ≥ 20, no build step; tests use `node:test`
 - **`ACCESSIBILITY.md` and the statement are separate:** one for contributors and agents, one for users and the regulator; filled from the same data, and a change that closes a gap updates both.
 - **Findings cite a criterion or a blocked task.** Convention-based opinions are `recommended` at most.
 - **The gate is a ratchet, not a verdict.** It blocks new `required` failures and stale entries only, so a legacy project can start protecting itself before it has fixed anything.
-- **The kit is committed into the project** (`.agents/skills/a11y/` or the project's skills folder, for every stack), so CI can run it. Its runtime packages are `dependencies`; setup adds the folder to the project's lint and test ignores. No partial copy in v0.1.
+- **The CLI is never copied into a project.** The repo is an npm package with one bin, `a11y`; projects and CI run it with `npx -y github:jpsantospm/a11y#<commit> a11y <command>`, pinned to a commit. The skill (`skills/a11y/`: `SKILL.md`, `modes/`, `references/`, `templates/`) is installed per developer and is not committed into projects; `skills-lock.json` may be.
 - **Lint is recommended per stack, not adapted.** The gate reads two generic formats (ESLint JSON, html-validate JSON); the walk lints the rendered HTML for every stack.
 - **Light track** exists for private staff-only tools: lint-only gate, no statement, no legal checklist, with a fixability warning (`references/triage.md`).
 
@@ -72,3 +72,4 @@ Material copied or closely adapted from another project is listed in `THIRD_PART
 - **2026-11-26: the audit writes three files** (audit, plan, `ACCESSIBILITY.md`); `walk` drafts the statement after the first chunk and later chunks refresh it. A proposal or questions are written on request.
 - **2026-11-26: manual minimum is one desktop and one mobile reader** chosen from the audience; one file per release, a section per platform.
 - **2026-11-25: cut for v0.1:** `pr.*` config, `flows[].auth`, aria snapshots, `--no-walk`, the Light CI template; video-call and RTT checks are linked only when the audit finds real-time video.
+- **2026-11-28: split.** Installing the skill used to copy ~7,300 lines plus tests and fixtures into every project. The skill is now a lean folder (`skills/a11y/`); the scripts are an npm package run with npx, pinned to the commit in `skills-lock.json`. Replaces the 2026-11-26 "one kit location" decision.

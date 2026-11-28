@@ -5,13 +5,15 @@ description: "Web accessibility. Use to check a component, page, UI change or PR
 
 # a11y
 
-A kit that gets a web project accessible and keeps it so: triage, audit, browser walk, CI gate, per-change check, release pass. Why it is built this way, and where each rule lives: `docs/decisions.md`. Paths below are relative to this folder (`<skill>`); project files live at the project root. Run the scripts from the project root (or pass the project path).
+A kit that gets a web project accessible and keeps it so: triage, audit, browser walk, CI gate, per-change check, release pass. Why it is built this way, and where each rule lives: `docs/decisions.md`. Paths below are relative to this folder; project files live at the project root. `scripts/`, `schema/` and `docs/` named in the files are in the kit's repo (the CLI's package), not in this folder.
+
+**`<a11y>`** below means `npx -y github:jpsantospm/a11y#<commit> a11y`: the kit's CLI, run with npx from the project root, never copied into the project. `<commit>` is the commit the skill was installed at: `npx -y github:jpsantospm/a11y a11y update-check --commit` prints it from `skills-lock.json` (run it once and reuse the number). If it prints nothing (a global install, or no lock), ask which commit to pin; never write an unpinned command into a committed file.
 
 ## Plain `a11y`
 
-0. Run `node <skill>/scripts/update-check.mjs` and print its one line first (`a11y <mode>` too: see Always). It prints nothing in CI, or when it already reported a failure today (that day's result is cached per project). It never blocks.
+0. Run `<a11y> update-check` and print its one line first (`a11y <mode>` too: see Always). It prints nothing in CI, or when it already reported a failure today (that day's result is cached per project). It never blocks.
 1. No `a11y.config.json` → say so in one line and offer two things: check what you're working on now (`check`, no setup), or `setup`. Wait.
-2. Otherwise read the config and `ACCESSIBILITY.md` (and the latest audit and plan in `docs.dir`). Run `node <skill>/scripts/static/validate-config.mjs`.
+2. Otherwise read the config and `ACCESSIBILITY.md` (and the latest audit and plan in `docs.dir`). Run `<a11y> validate`.
 3. Say where the project stands in at most 6 lines: track, target, flows walked vs planned, gate on or off, last review date.
 4. Warn when `triage.decidedOn` is over 12 months old (`references/triage.md`), or when a `Last checked` date in a law file for one of the project's `markets` is over 6 months old (`references/law/`).
 5. Propose the one next step (a mode below) and wait.
@@ -31,8 +33,8 @@ Load the mode file only when it runs. `a11y <mode>` runs it directly. A mode the
 
 ## Always
 
-- **Every mode starts with the update check** (`node <skill>/scripts/update-check.mjs`, the remote check runs at most once a day; the line prints on every mode, and stays silent only in CI or after a failure already reported that day). If the line says a newer kit is available, say so and carry on; never update the kit yourself. Not run by the gate or CI.
-- **Kit packages and browser.** Before a mode runs a script that needs them, check that `<skill>/node_modules` exists and is not older than the kit's lockfile (`<skill>/package-lock.json`; for example `node -e "const f=require('fs');process.exit(f.statSync('<skill>/node_modules/.package-lock.json').mtimeMs<f.statSync('<skill>/package-lock.json').mtimeMs?1:0)"`, exit 1 means older), and that the Playwright browser is installed. If either is missing or older, say so, ask, and on OK run `npm ci --prefix <skill>` and `npx --prefix <skill> playwright install chromium`. Never install without asking.
+- **Every mode starts with the update check** (`<a11y> update-check`, the remote check runs at most once a day; the line prints on every mode, and stays silent only in CI or after a failure already reported that day). If the line says a newer kit is available, say so and carry on; never update the kit yourself. Not run by the gate or CI.
+- **Browser.** Before a mode runs the walk or the gate, make sure the Playwright browser is installed; if the first run says it is missing, say so, ask, and on OK run `<a11y> install-browser`. Never install without asking. Node 20 or later is needed to run `<a11y>`; with no local Node, suggest the Playwright Docker image.
 - **Show before writing.** Before writing committed files, list them (path, one line, committed or git-ignored) and wait for OK; the person may drop items.
 - **Say only what ran.** Name the checks, flows, states and widths you ran, and what you did not reach. "axe clean" and "Lighthouse 100" are not conformance; automated checks cover only part of the problem (`references/findings.md`).
 - **A bare "is it accessible? yes or no" gets an honest answer:** what was checked (checks, flows, widths), what was not, and no yes/no claim. Say what would be needed for a stronger statement (a walk, a manual screen-reader pass).
