@@ -255,8 +255,8 @@ export async function checkAxe(page, ctx) {
 const pathOf = (u) => { try { return new URL(u).pathname; } catch { return u; } };
 
 /**
- * Page titles across the scans of one walk (2.4.2). `scans` = [{ checkpoint, url, title }]. An empty title is required;
- * the same title on pages with different paths is one recommended finding per title, listing the paths.
+ * Page titles across the scans of one walk (2.4.2). `scans` = [{ checkpoint, url, title }]. An empty title is left to axe's
+ * `document-title`; the same title on pages with different paths is one recommended finding per title, listing the paths.
  */
 export function checkTitles(scans, ctx) {
   const out = [];
@@ -264,10 +264,7 @@ export function checkTitles(scans, ctx) {
   for (const s of scans) {
     const title = (s.title ?? '').trim();
     const path = pathOf(s.url);
-    if (!title) {
-      out.push(makeFinding({ ...ctx, checkpoint: s.checkpoint, url: path }, { source: SOURCE.STRUCTURE, rule: 'page-title-empty', wcag: ['2.4.2'], severity: severityFor(['2.4.2'], ctx.target), target: 'title', message: 'Page has an empty title' }));
-      continue;
-    }
+    if (!title) continue;
     if (!groups.has(title)) groups.set(title, { paths: [], checkpoints: [] });
     const g = groups.get(title);
     if (!g.paths.includes(path)) g.paths.push(path);
