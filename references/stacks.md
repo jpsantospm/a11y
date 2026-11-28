@@ -24,8 +24,8 @@ Copy the example into the project; importing it from the kit folder fails (`ERR_
 import jsxA11y from 'eslint-plugin-jsx-a11y';
 // TypeScript: also `import tseslint from 'typescript-eslint';` and add `languageOptions: { parser: tseslint.parser }` to the block below.
 export default [
-  // Keep the kit folder (its own scripts), build output and dependencies out of the report.
-  { ignores: ['.agents/**', 'dist/**', 'build/**', 'node_modules/**'] },
+  // Keep the kit folder (its own scripts), build output, dependencies and test files out of the report.
+  { ignores: ['.agents/**', 'dist/**', 'build/**', 'node_modules/**', '**/__tests__/**', '**/*.{test,spec}.{js,jsx,ts,tsx}'] },
   {
     ...jsxA11y.flatConfigs.strict,
     files: ['**/*.{js,jsx,ts,tsx}'],
@@ -33,6 +33,8 @@ export default [
     // Rules whose docs page cites no WCAG criterion: warnings, so they never fail the gate (list below).
     rules: {
       ...jsxA11y.flatConfigs.strict.rules,
+      // A router Link mapped to `a` takes `to`, not `href`; without this every Link fails anchor-is-valid.
+      'jsx-a11y/anchor-is-valid': ['error', { components: ['Link'], specialLink: ['to'] }],
       'jsx-a11y/aria-activedescendant-has-tabindex': 'warn',
       'jsx-a11y/img-redundant-alt': 'warn',
       'jsx-a11y/no-access-key': 'warn',
@@ -79,7 +81,7 @@ Last checked for each: 2026-11-25. Tool versions are in each tool's own docs.
 
 ### React (`react`)
 
-- **Linter:** [`eslint-plugin-jsx-a11y`](https://github.com/jsx-eslint/eslint-plugin-jsx-a11y), `strict` preset (example above). Map design-system wrappers under `settings['jsx-a11y'].components`; leave vendored component folders to the walk.
+- **Linter:** [`eslint-plugin-jsx-a11y`](https://github.com/jsx-eslint/eslint-plugin-jsx-a11y), `strict` preset (example above). Map design-system wrappers under `settings['jsx-a11y'].components`; leave vendored component folders to the walk. Mapping a router `Link` (React Router, Remix, TanStack) to `a`: list it in `anchor-is-valid`'s `components` with `specialLink: ['to']`, as in the example, or every link is a false failure. Next.js `Link` takes `href` and needs no option.
 - **Editor:** the ESLint extension ([VS Code](https://marketplace.visualstudio.com/items?itemName=dbaeumer.vscode-eslint); JetBrains has ESLint built in).
 
 ### Vue (`vue`)
