@@ -271,6 +271,25 @@ test('a flow data.state missing from mockBackend.states is a warning', () => {
   assert.deepEqual(configWarnings(c), []);
 });
 
+test('a flow data.state with no mockBackend, or no states, is a warning', () => {
+  const c = example();
+  c.flows[0].data = { state: 'subscribed' };
+  delete c.stack.mockBackend;
+  assert.match(configWarnings(c).join('\n'), /subscribed.*no stack\.mockBackend;/);
+  c.stack.mockBackend = { start: 'npm run mock' };
+  assert.match(configWarnings(c).join('\n'), /subscribed.*mockBackend\.states/);
+});
+
+test('goto takes expectStatus (a status number); other steps do not', () => {
+  const c = example();
+  c.flows[0].steps[0] = { goto: '/nope', expectStatus: 404 };
+  assert.deepEqual(validateConfig(c), []);
+  c.flows[0].steps[0] = { goto: '/nope', expectStatus: '404' };
+  assert.notDeepEqual(validateConfig(c), []);
+  c.flows[0].steps[0] = { press: 'Enter', expectStatus: 404 };
+  assert.notDeepEqual(validateConfig(c), []);
+});
+
 test('a step may carry a todo note', () => {
   const c = example(); c.flows[0].steps[0].todo = 'confirm the heading name';
   assert.deepEqual(validateConfig(c), []);

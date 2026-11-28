@@ -14,7 +14,7 @@ test('top items: required first, axe incomplete grouped per rule, counts intact'
   assert.match(lines[0], /\*\*required\*\* label/);
   assert.match(lines[1], /\*\*required\*\* image-alt/);
   assert.match(lines[2], /recommended/);
-  assert.match(lines[3], /28 colour-contrast items axe could not decide: check by hand.*findings\.json/);
+  assert.match(lines[3], /28 color-contrast items axe could not decide: check by hand.*findings\.json/);
   assert.match(md, /- needs-human: 28/);
   assert.match(md, /- required: 2/);
 });
@@ -25,4 +25,12 @@ test('other rules with several incomplete items group by rule id; a single one s
   assert.equal(lines.length, 2);
   assert.match(lines[0], /2 aria-x items axe could not decide/);
   assert.match(lines[1], /lone at "c"/);
+});
+
+test('unknown severities sort last; scanned lines carry name, url and title', () => {
+  const md = summarize([f({ rule: 'odd', severity: 'weird' }), f({ rule: 'real' })], { ...opts, scanned: [{ checkpoint: 'home', url: 'http://a/x', title: 'T' }] });
+  const lines = top(md);
+  assert.match(lines[0], /real/);
+  assert.match(lines[1], /odd/);
+  assert.match(md, /Scanned: "home" http:\/\/a\/x \(title: T\)/);
 });
