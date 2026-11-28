@@ -71,10 +71,28 @@ export function countBySeverity(findings) {
   return Object.fromEntries(SEVERITIES.map((s) => [s, findings.filter((f) => f.severity === s).length]));
 }
 
+/** Axe `incomplete` items of one rule collapse into one needs-human line; the rest sort by severity (SEVERITIES order, stable). At most 10. */
+function topItems(findings) {
+  const incompleteOf = (f) => f.source === 'axe' && f.severity === 'needs-human';
+  const byRule = new Map();
+  for (const f of findings) if (incompleteOf(f)) byRule.set(f.rule, (byRule.get(f.rule) ?? 0) + 1);
+  const done = new Set();
+  const items = [];
+  for (const f of findings) {
+    const n = byRule.get(f.rule);
+    if (!incompleteOf(f) || n < 2) { items.push(f); continue; }
+    if (done.has(f.rule)) continue;
+    done.add(f.rule);
+    const what = f.rule === 'color-contrast' ? 'colour-contrast' : f.rule;
+    items.push({ grouped: true, severity: 'needs-human', line: `- **needs-human** ${n} ${what} items axe could not decide: check by hand (see findings.json)` });
+  }
+  const order = (f) => SEVERITIES.indexOf(f.severity);
+  return items.sort((a, b) => order(a) - order(b)).slice(0, 10);
+}
+
 export function summarize(findings, { flow, date, widths, checkpoints = [], skipped = [], evidence = 'browser', errors = [], ran = [], scanned = [] }) {
   const counts = countBySeverity(findings);
-  const order = (f) => SEVERITIES.indexOf(f.severity);
-  const top = [...findings].sort((a, b) => order(a) - order(b)).slice(0, 10);
+  const top = topItems(findings);
   const lines = [
     `# Walk: ${flow} (${date})`,
     '',
@@ -91,7 +109,7 @@ export function summarize(findings, { flow, date, widths, checkpoints = [], skip
     '',
     '## Top items',
     '',
-    ...(top.length ? top.map((f) => `- **${f.severity}** ${f.rule} at "${f.checkpoint}" (${f.width}px): ${f.message} — \`${f.target}\`${f.wcag.length ? ` [WCAG ${f.wcag.join(', ')}]` : ''}`) : ['- Nothing found by the automated checks. That is not the same as accessible.']),
+    ...(top.length ? top.map((f) => f.grouped ? f.line : `- **${f.severity}** ${f.rule} at "${f.checkpoint}" (${f.width}px): ${f.message} — \`${f.target}\`${f.wcag.length ? ` [WCAG ${f.wcag.join(', ')}]` : ''}`) : ['- Nothing found by the automated checks. That is not the same as accessible.']),
     '',
     '## What was NOT checked',
     '',
