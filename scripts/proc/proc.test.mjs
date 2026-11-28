@@ -40,3 +40,21 @@ test('stop on a gone group exits 0; bad ids are refused', () => {
   assert.notEqual(run('stop.mjs', ['abc']).status, 0);
   assert.notEqual(run('start.mjs', ['--', 'true']).status, 0);
 });
+
+test('stop refuses a live group that start.mjs did not create', async () => {
+  const { spawn } = await import('node:child_process');
+  const other = spawn('sh', ['-c', 'sleep 30'], { detached: true, stdio: 'ignore' });
+  other.unref();
+  try {
+    const s = run('stop.mjs', [String(other.pid), '--timeout-ms', '500']);
+    assert.notEqual(s.status, 0);
+    assert.match(s.stderr, /not started by start\.mjs/);
+    assert.ok(alive(other.pid));
+  } finally { process.kill(-other.pid, 'SIGKILL'); }
+});
+
+test('start refuses an option with no value and more than one command argument', () => {
+  const log = join(mkdtempSync(join(tmpdir(), 'a11y-proc-')), 'app.log');
+  assert.notEqual(run('start.mjs', ['--log', log, '--cwd']).status, 0);
+  assert.notEqual(run('start.mjs', ['--log', log, '--', 'echo', 'hi']).status, 0);
+});

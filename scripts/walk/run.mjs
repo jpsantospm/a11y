@@ -191,10 +191,10 @@ export function missingEnv(flows, env = process.env) {
 
 /** `flows` plus the setup flows they run `after`, following chains, each once. Throws on an unknown setup flow or a cycle. */
 export function withSetups(flows, known) {
-  const byId = new Map(known.map((k) => [k.id, k]));
+  const byId = new Map([...known, ...flows].map((k) => [k.id, k]));
   const out = new Map(flows.map((f) => [f.id, f]));
   for (const flow of flows) {
-    for (const id of afterChain(flow.id, new Map([...byId, [flow.id, flow]]))) if (!out.has(id)) out.set(id, byId.get(id));
+    for (const id of afterChain(flow.id, byId)) if (!out.has(id)) out.set(id, byId.get(id));
   }
   return [...out.values()];
 }

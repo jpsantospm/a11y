@@ -49,11 +49,11 @@ The computed track and whether EU consumers are involved are derived, never stor
 Start each with the kit's scripts, not shell job control (`set -m` fails in an agent's non-interactive shell):
 
 ```
-node <skill>/scripts/proc/start.mjs --log <file> [--cwd <dir>] [--env K=V ...] -- <command string>
+node <skill>/scripts/proc/start.mjs --log <file> [--cwd <dir>] [--env K=V ...] -- '<command>'
 node <skill>/scripts/proc/stop.mjs <id> [--timeout-ms 5000]
 ```
 
-`start.mjs` runs the command in its own process group (so `npm`, `npx` and `make` children are stopped with it), appends its output to the log, prints the group id and returns at once. `stop.mjs` sends SIGTERM to that group, waits, then SIGKILL; it exits 0 if the group is already gone. Stop only what you started, when done; never `pkill`. Keep the log: `walk` reads the mock's log to check the app really talks to it.
+`start.mjs` runs the command in its own process group (so `npm`, `npx` and `make` children are stopped with it), appends its output to the log, prints the group id and returns at once. `stop.mjs` sends SIGTERM to that group, waits, then SIGKILL; it exits 0 if the group is already gone, and refuses a group `start.mjs` did not start. macOS and Linux only. Pass the command as one quoted argument. Stop only what you started, when done; never `pkill`. Keep the log: `walk` reads the mock's log to check the app really talks to it.
 
 ## mockBackend.states
 

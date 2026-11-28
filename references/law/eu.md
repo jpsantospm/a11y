@@ -43,7 +43,7 @@ What the kit does meanwhile: it aims at **WCAG 2.2 AA (v4.1.1)**, and uses **WCA
 
 ## Public sector (Directive (EU) 2016/2102)
 
-Public bodies' websites and apps must meet the directive's accessibility requirements (Art. 4); content that meets EN 301 549 is presumed to conform (Art. 6). They must also publish an accessibility statement. **Intranets and extranets are covered** if published, or substantially revised, after **23 September 2019** (Art. 1(4)(g) excludes only those published before that date). Recital 34 lets Member States extend this to other workplace intranets. Public bodies are therefore never "internal tool, no rules". Checked on EUR-Lex 2026-11-25 (Art. 4, Art. 6).
+Public bodies' websites and apps must meet the directive's accessibility requirements (Art. 4); content that meets EN 301 549 is presumed to conform (Art. 6). They must also publish an accessibility statement (Art. 7(1)). **Intranets and extranets are covered** if published, or substantially revised, after **23 September 2019** (Art. 1(4)(g) excludes only those published before that date). Recital 34 lets Member States extend this to other workplace intranets. Public bodies are therefore never "internal tool, no rules". Checked on EUR-Lex 2026-11-25 (Art. 4, Art. 6).
 
 ## Staff tools (Directive 2000/78/EC Art. 5)
 
