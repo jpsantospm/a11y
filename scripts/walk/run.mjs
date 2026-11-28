@@ -5,7 +5,7 @@ import { join, resolve } from 'node:path';
 import { tmpdir } from 'node:os';
 import { parseArgs } from 'node:util';
 import { pathToFileURL } from 'node:url';
-import { runChecks, planChecks, GATE_CHECKS, CHECK_NAMES } from './checks.mjs';
+import { runChecks, checkTitles, planChecks, GATE_CHECKS, CHECK_NAMES } from './checks.mjs';
 import { SEVERITIES, DEFAULT_TARGET } from '../findings.mjs';
 import { afterChain } from '../flows.mjs';
 import { runStep, describeStep } from './steps.mjs';
@@ -57,9 +57,11 @@ export async function walkFlow(page, flow, { baseUrl = '', width, target, eviden
       else if (step.click !== undefined) state.requested = undefined;
       if (!hit || !scan) continue;
       const url = page.url();
+      const requestedAt = state.requested;
       scanned.push({ step: index, checkpoint: hit.scan, url, title: await page.title(), ...(state.requested && state.requested !== url ? { from: state.requested } : {}) });
       state.requested = undefined;
-      const ctx = { flow: flow.id, checkpoint: hit.scan, width: w, evidence, target };
+      const requestedUrl = requestedAt?.replace(/^https?:\/\/[^/]+/, '');
+      const ctx = { flow: flow.id, checkpoint: hit.scan, width: w, evidence, target, ...(requestedUrl ? { requestedUrl } : {}) };
       const r = await runChecks(page, ctx, { dialog: !!hit.dialog, opener: state.lastClick, plan, only });
       findings.push(...r.findings);
       checkpoints.push(hit.scan);
@@ -106,11 +108,15 @@ export async function probeReady(url, { timeoutMs = 5000 } = {}) {
   if (res.status < 200 || res.status >= 400) throw new Error(`Mock backend answered ${res.status} at ${url}: it is up but not healthy. Check it, then walk again.`);
 }
 
-/** One finding per id; the first seen wins (widths run narrowest first). */
+/** One finding per id; the first seen wins (widths run narrowest first) and `widths` lists every width it occurs at. */
 export function dedupe(findings) {
   const seen = new Map();
-  for (const f of findings) if (!seen.has(f.id)) seen.set(f.id, f);
-  return [...seen.values()];
+  for (const f of findings) {
+    const have = seen.get(f.id);
+    if (!have) seen.set(f.id, { ...f, widths: f.width == null ? [] : [f.width] });
+    else if (f.width != null && !have.widths.includes(f.width)) have.widths.push(f.width);
+  }
+  return [...seen.values()].map((f) => ({ ...f, widths: f.widths.sort((a, b) => a - b) }));
 }
 
 export function countBySeverity(findings) {
@@ -154,7 +160,7 @@ export function summarize(findings, { flow, date, widths, checkpoints = [], skip
     '',
     '## Top items',
     '',
-    ...(top.length ? top.map((f) => f.grouped ? f.line : `- **${f.severity}** ${f.rule} at "${f.checkpoint}" (${f.width}px): ${f.message} — \`${f.target}\`${f.wcag.length ? ` [WCAG ${f.wcag.join(', ')}]` : ''}`) : ['- Nothing found by the automated checks. That is not the same as accessible.']),
+    ...(top.length ? top.map((f) => f.grouped ? f.line : `- **${f.severity}** ${f.rule} at "${f.checkpoint}" (${(f.widths?.length ? f.widths : [f.width]).join(', ')}px): ${f.message} — \`${f.target}\`${f.wcag.length ? ` [WCAG ${f.wcag.join(', ')}]` : ''}`) : ['- Nothing found by the automated checks. That is not the same as accessible.']),
     '',
     '## What was NOT checked',
     '',
@@ -264,7 +270,9 @@ export async function walkFlows(config, flows, { widths, baseUrl, evidence = 'br
           log(`  failed: ${String(e.message).split('\n')[0]}`);
         } finally { await context?.close(); }
       }
-      results.push({ flow: flow.id, findings: dedupe(all), checkpoints: [...checkpoints], skipped: skippedEverywhere ?? [], widths: flowWidths, html, errors, ran: [...ran], scanned: [...scanned.values()] });
+      const scannedAll = [...scanned.values()];
+      all.push(...checkTitles(scannedAll, { flow: flow.id, evidence, target }));
+      results.push({ flow: flow.id, findings: dedupe(all), checkpoints: [...checkpoints], skipped: skippedEverywhere ?? [], widths: flowWidths, html, errors, ran: [...ran], scanned: scannedAll });
     }
     return results;
   } finally { await browser.close(); }

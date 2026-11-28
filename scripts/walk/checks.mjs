@@ -32,7 +32,8 @@ export const VIS_SRC = `window.__a11yVis = window.__a11yVis || ((e) => { const r
 export const ensureVis = (page) => page.evaluate(VIS_SRC);
 
 export async function runAxe(page) {
-  const r = await new AxeBuilder({ page }).withTags(AXE_TAGS).analyze();
+  // label-content-name-mismatch (2.5.3) is tagged `experimental`, so axe leaves it off unless it is enabled by name.
+  const r = await new AxeBuilder({ page }).withTags(AXE_TAGS).options({ rules: { 'label-content-name-mismatch': { enabled: true } } }).analyze();
   return { violations: r.violations, incomplete: r.incomplete };
 }
 
@@ -251,6 +252,34 @@ export async function checkAxe(page, ctx) {
   return out;
 }
 
+const pathOf = (u) => { try { return new URL(u).pathname; } catch { return u; } };
+
+/**
+ * Page titles across the scans of one walk (2.4.2). `scans` = [{ checkpoint, url, title }]. An empty title is required;
+ * the same title on pages with different paths is one recommended finding per title, listing the paths.
+ */
+export function checkTitles(scans, ctx) {
+  const out = [];
+  const groups = new Map();
+  for (const s of scans) {
+    const title = (s.title ?? '').trim();
+    const path = pathOf(s.url);
+    if (!title) {
+      out.push(makeFinding({ ...ctx, checkpoint: s.checkpoint, url: path }, { source: SOURCE.STRUCTURE, rule: 'page-title-empty', wcag: ['2.4.2'], severity: severityFor(['2.4.2'], ctx.target), target: 'title', message: 'Page has an empty title' }));
+      continue;
+    }
+    if (!groups.has(title)) groups.set(title, { paths: [], checkpoints: [] });
+    const g = groups.get(title);
+    if (!g.paths.includes(path)) g.paths.push(path);
+    g.checkpoints.push(s.checkpoint);
+  }
+  for (const [title, g] of groups) {
+    if (g.paths.length < 2) continue;
+    out.push(makeFinding({ ...ctx, checkpoint: g.checkpoints[0] }, { source: SOURCE.STRUCTURE, rule: 'page-title-duplicate', wcag: ['2.4.2'], severity: SEVERITY.RECOMMENDED, target: `title "${title}"`, message: `${g.paths.length} different pages share the title "${title}" (${g.paths.join(', ')}): a title should tell pages apart` }));
+  }
+  return out;
+}
+
 export async function checkStructure(page, ctx) {
   const s = await structure(page);
   const out = [];
@@ -434,12 +463,15 @@ export async function settle(page) {
 export async function runChecks(page, ctx, { dialog = false, opener, maxTabs = 70, plan, only } = {}) {
   const width = ctx.width ?? page.viewportSize()?.width;
   const { reflowAt, zoomAt } = plan ?? planChecks([width]);
-  const c = { ...ctx, width, url: ctx.url ?? page.url().replace(/^https?:\/\/[^/]+/, '') };
   const want = (name) => !only || only.includes(name);
   const ran = [], skipped = [], findings = [];
   let html;
   const run = async (name, fn) => { findings.push(...await fn()); ran.push(name); };
   await settle(page);
+  // Read the URL after settling: a redirect can land during the wait. The requested one is kept only when it differs.
+  const finalUrl = ctx.url ?? page.url().replace(/^https?:\/\/[^/]+/, '');
+  const { requestedUrl, ...rest } = ctx;
+  const c = { ...rest, width, url: finalUrl };
   const before = await saveFocus(page);
   try {
     await ensureVis(page);
@@ -459,7 +491,8 @@ export async function runChecks(page, ctx, { dialog = false, opener, maxTabs = 7
       else skipped.push('zoom 200% and text spacing (run at the widest width, from 1280px)');
     }
   } finally { await restoreFocus(page, before); }
-  return { findings, ran, skipped, html };
+  const requested = requestedUrl && requestedUrl !== finalUrl ? requestedUrl : undefined;
+  return { findings: requested ? findings.map((f) => ({ ...f, requestedUrl: requested })) : findings, ran, skipped, html };
 }
 
 async function saveFocus(page) {

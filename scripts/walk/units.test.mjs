@@ -157,3 +157,14 @@ test('exact: true is passed to Playwright for role name, label and text', () => 
   assert.deepEqual(locatorSpec({ label: 'Password', exact: false }), { method: 'getByLabel', args: ['Password'] });
   assert.throws(() => locatorSpec({ label: 'P', exact: 'yes' }), /exact must be true or false/);
 });
+
+test('dedupe keeps one entry per id but lists every width; the summary shows them', () => {
+  const base = { id: 'x', flow: 'f', checkpoint: 'c', width: 320, source: 'axe', rule: 'r', wcag: [], severity: 'required', target: 't', message: 'm' };
+  const out = dedupe([base, { ...base, width: 1280 }, { ...base, id: 'y', width: 1280 }]);
+  assert.equal(out.length, 2);
+  assert.deepEqual(out[0].widths, [320, 1280]);
+  assert.deepEqual(out[1].widths, [1280]);
+  const md = summarize(out, { flow: 'f', date: '2026-01-01', widths: [320, 1280], checkpoints: ['c'] });
+  assert.match(md, /at "c" \(320, 1280px\)/);
+  assert.match(md, /at "c" \(1280px\)/);
+});
