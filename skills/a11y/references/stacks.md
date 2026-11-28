@@ -127,7 +127,7 @@ export default tseslint.config(
 
 ### Plain HTML/CSS/JS (`vanilla`)
 
-- **Linter:** [html-validate](https://html-validate.org/) with its `html-validate:a11y` preset ([rule list](https://html-validate.org/rules/)), in a gate-only `.htmlvalidate.a11y.json` at the project root. No ESLint and no project `package.json`: the kit's CLI carries html-validate, so run `<a11y> html-validate -c .htmlvalidate.a11y.json -f json=.a11y/html-validate-report.json <folder>`. Config in `stack.lint`: `{ "tool": "html-validate", "config": ".htmlvalidate.a11y.json", "command": "…" }`. Node is needed only inside the kit folder; with no local Node, use the [Playwright Docker image](https://playwright.dev/docs/docker).
+- **Linter:** [html-validate](https://html-validate.org/) with its `html-validate:a11y` preset ([rule list](https://html-validate.org/rules/)), in a gate-only `.htmlvalidate.a11y.json` at the project root. No ESLint and no project `package.json`: the kit's CLI carries html-validate, so run `<a11y> html-validate -c .htmlvalidate.a11y.json -f json=.a11y/html-validate-report.json <folder>`. Config in `stack.lint`: `{ "tool": "html-validate", "config": ".htmlvalidate.a11y.json", "command": "…" }`. Node is needed to run `<a11y>` (npx); with no local Node, use the [Playwright Docker image](https://playwright.dev/docs/docker).
 
 ```json
 {

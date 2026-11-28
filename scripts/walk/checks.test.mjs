@@ -3,7 +3,6 @@ import assert from 'node:assert/strict';
 import { chromium } from '@playwright/test';
 import { checkAxe, checkLabels, checkKeyboard, checkReflow, checkDialog, checkContrastNonText, checkSpacing, checkStructure, runChecks, GATE_CHECKS } from './checks.mjs';
 import { RENDERED_CONFIG } from './rendered-html.mjs';
-import { a11yScan } from './e2e.mjs';
 
 let browser, skip = false;
 const ctx = { flow: 'f', checkpoint: 'c', width: 1280 };
@@ -102,16 +101,13 @@ test('dialog check: good dialog passes; bad ones are named', async (t) => {
   assert.equal(none[0].severity, 'needs-human');
 });
 
-test('runChecks picks checks by width; a11yScan returns findings', async (t) => {
+test('runChecks picks checks by width', async (t) => {
   if (skip) return t.skip(skip);
   const html = '<html lang="en"><head><title>t</title></head><body><main><h1>x</h1><p>hi</p></main></body></html>';
   const narrow = await withPage(html, (p) => runChecks(p, { flow: 'f', checkpoint: 'c' }), { width: 320, height: 640 });
   assert.ok(narrow.ran.includes('reflow') && !narrow.ran.includes('zoom'));
   const wide = await withPage(html, (p) => runChecks(p, { flow: 'f', checkpoint: 'c' }));
   assert.ok(wide.ran.includes('zoom') && wide.ran.includes('spacing') && wide.skipped.length === 1);
-  const fs = await withPage('<body><input></body>', (p) => a11yScan(p, { flow: 'f', checkpoint: 'c', evidence: 'mock-data' }));
-  assert.ok(fs.length > 0 && fs.every((f) => f.evidence === 'mock-data'));
-  await assert.rejects(a11yScan({}, {}), /needs/);
 });
 
 test('axe keeps every node, and ids do not depend on class hashes', async (t) => {
@@ -181,15 +177,8 @@ test('rendered-html: rules with no WCAG criterion are warnings, so recommended; 
   }
 });
 
-test('GATE_CHECKS lives in checks.mjs; a11yScan runs only those by default, `checks: "all"` runs all ten', async (t) => {
+test('GATE_CHECKS lives in checks.mjs', () => {
   assert.deepEqual(GATE_CHECKS, ['dialog', 'axe', 'rendered-html']);
-  if (skip) return t.skip(skip);
-  const sources = (fs) => new Set(fs.map((f) => f.source));
-  const dflt = await withPage('<body><input><nav>n</nav></body>', (p) => a11yScan(p, { flow: 'f', checkpoint: 'c' }));
-  assert.ok(dflt.length > 0 && [...sources(dflt)].every((s) => ['axe', 'dialog', 'rendered-html'].includes(s)));
-  const all = await withPage('<body><input><nav>n</nav></body>', (p) => a11yScan(p, { flow: 'f', checkpoint: 'c', checks: 'all' }));
-  assert.ok([...sources(all)].some((s) => !['axe', 'dialog', 'rendered-html'].includes(s)));
-  await assert.rejects(a11yScan({}, { flow: 'f', checkpoint: 'c', checks: 'some' }), /checks/);
 });
 
 test('axe label-content-name-mismatch (2.5.3, experimental in axe) is enabled and required', async (t) => {

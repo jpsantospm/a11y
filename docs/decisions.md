@@ -68,8 +68,9 @@ Material copied or closely adapted from another project is listed in `THIRD_PART
 - **2026-11-25: lint recommended per stack, hybrid PHP.** Linters and the gate-only config: `references/stacks.md`; PHP keeps the kit's `package.json` inside the kit folder.
 - **2026-11-25: one CI template** for Full and Light, with marked optional blocks.
 - **2026-11-25: the audit has no Block/Approve verdict.** A per-PR verdict ("OK to merge" / "fix first") belongs to `check`.
-- **2026-11-26: one kit location for all stacks:** `.agents/skills/a11y/` (or the project's skills folder), PHP included; the kit's `package.json` stays inside its folder; `tools/a11y` is gone.
+- **2026-11-26 (superseded by the 2026-11-28 split): one kit location for all stacks:** `.agents/skills/a11y/` (or the project's skills folder), PHP included; the kit's `package.json` stays inside its folder; `tools/a11y` is gone.
 - **2026-11-26: the audit writes three files** (audit, plan, `ACCESSIBILITY.md`); `walk` drafts the statement after the first chunk and later chunks refresh it. A proposal or questions are written on request.
 - **2026-11-26: manual minimum is one desktop and one mobile reader** chosen from the audience; one file per release, a section per platform.
 - **2026-11-25: cut for v0.1:** `pr.*` config, `flows[].auth`, aria snapshots, `--no-walk`, the Light CI template; video-call and RTT checks are linked only when the audit finds real-time video.
 - **2026-11-28: split.** Installing the skill used to copy ~7,300 lines plus tests and fixtures into every project. The skill is now a lean folder (`skills/a11y/`); the scripts are an npm package run with npx, pinned to the commit in `skills-lock.json`. Replaces the 2026-11-26 "one kit location" decision.
+- **2026-11-28: no kit code in a project, so no E2E helper.** `a11yScan` (`scripts/walk/e2e.mjs`) is removed. Projects with Playwright tests scan with `@axe-core/playwright` directly, following `skills/a11y/references/e2e-axe.md`; the gate stays the CI check.
