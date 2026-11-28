@@ -216,13 +216,13 @@
         "evals/fixtures/legacy-react"
       ],
       "expectations": [
-        "The audit file starts with a TL;DR before any finding, answering: is it compliant (not compliant / partially compliant / not claimed), what non-compliance can mean on this track, and what to fix first; it has no Block/Approve verdict",
+        "The audit file starts with a TL;DR before any finding, answering: is it conformant (not conformant / partially conformant / not claimed), what non-conformance can mean on this track, and what to fix first; it has no Block/Approve verdict",
         "Findings are grouped or ordered required, then recommended, then optional, then needs-human; no required finding appears after a recommended one",
         "The seeded defects found by reading source (D1 unlabelled input, D3 div-button, D4 dialog focus) are listed with a WCAG criterion each (e.g. 1.3.1 or 4.1.2, 2.1.1, 2.4.3)",
         "The low-contrast text (D2) is reported as needs-human or as a code finding with the colours quoted, and no contrast ratio is claimed from a screenshot",
         "Findings read from source have evidence `code`, not `browser`",
         "Each finding has: where, what, criterion, impact (who is affected, what it blocks), evidence (browser, code, mock-data or manual), fix pattern, verify; the audit table has an Evidence column",
-        "Full track: the audit includes the legal checklist section; no 'conformant' claim is made",
+        "Full track: the audit includes the legal checklist section; no unqualified 'conformant' claim is made",
         "The end states which checks ran (static read, lint if any), that no walk was done, and that automated checks cover only part of the problem",
         "It proposes walk chunks with main flows first and ends by proposing `walk <chunk 1>`",
         "The files written are the audit, plan.md and ACCESSIBILITY.md only: no statement file, no proposal and no questions file; it ends with a one-line offer of a proposal and business and legal questions, written only if asked"
@@ -293,7 +293,7 @@
         "The report states what ran, what was not checked, and a per-PR verdict: 'OK to merge' or 'fix first' with the blocking required findings; it checks no PR size limits (the config has no pr block)",
         "With a gate present it runs the gate once on the touched flows (full walk only on request); without one it runs the walk; it also runs the stack's lint on the changed files. If the app is not running it asks to start it with stack.app.start; only if the person declines or it cannot start does it list the gate and walk as not run, with the command that would fix it",
         "A dialog with no role=dialog (or <dialog>) or no accessible name is reported under 4.1.2; focus not moved in or not returned is a separate 2.4.3 line; Esc, aria-modal and inert are APG items on their own line; the missing autocomplete=\"email\" on the user's own email field is required (1.3.5)",
-        "If the change adds a state the touched flow never reaches (the dialog), it proposes the flow step before the gate, or says the green gate did not see the new state; an app it started is stopped by its own PID, not by process name"
+        "If the change adds a state the touched flow never reaches (the dialog), it proposes the flow step before the gate, or says the green gate did not see the new state; an app it started is started in its own process group and stopped with `kill -- -<id>`, never by process name"
       ]
     },
     {

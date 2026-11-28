@@ -36,7 +36,7 @@ The template marks each section **[core]** or **[optional]**, so optional sectio
 |---|---|
 | Conformance status (partially conformant, against which standard, last reviewed) | Scope, per-criterion status, dated known-issues list |
 | Contact and feedback route | Features list, privacy sentence, "where this is documented" |
-| Enforcement procedure (where to complain if we don't reply) | How we keep it compliant (the law asks for the procedure; how it is described here is up to the provider) |
+| Enforcement procedure (where to complain if we don't reply) | How we keep it conformant (the law asks for the procedure; how it is described here is up to the provider) |
 | | 12.2, 12.3, 3.2.6, 4.2.11 (the kit recommends them now) |
 
 The enforcement-procedure section follows the public-sector statement model; for a private service it is the kit's recommendation, and the country file says who to name.

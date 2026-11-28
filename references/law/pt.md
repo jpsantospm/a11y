@@ -4,6 +4,8 @@ This is guidance, not legal advice; check with a lawyer for your case.
 
 **In short.** Portugal transposed the EAA in Decreto-Lei 82/2022 (corrected by Declaração de Retificação n.º 5/2023, de 2 de fevereiro, DR 1.ª série, n.º 24; it fixes six slips and changes none of the fines). For e-commerce and electronic communications services the supervisor is **ANACOM** (art. 28.º n.º 1 a)); other service types have other supervisors (list below). A service that is not accessible, or a provider that doesn't fix it and tell the authority, faces administrative-offence fines (art. 29.º; amounts in the table below), and the law says a conviction is published (art. 29.º n.º 9). No public fine under this decree had been found as of 2026-11-24. Core EU rules: [eu.md](eu.md).
 
+*Terms:* where this text says "compliant" / "not compliant" (law: "conforme"), the kit's WCAG terms are *conformant* / *not conformant*.
+
 ## What must be done
 
 - E-commerce services are in scope (art. 2.º n.º 3 g)). The decree "não se aplica … às microempresas que prestam os serviços previstos no n.º 3" (art. 2.º n.º 5 b)): microenterprises providing these services are outside it; the provider confirms it is one. (Micro *product* makers are a different case: see the Supervisor paragraph.)
