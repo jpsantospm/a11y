@@ -24,7 +24,13 @@ Exit codes:
 - `1` a new `required` finding, or a stale entry.
 - `2` no valid result: a report is missing or invalid (a lint message with `fatal: true`, such as a parse error, makes it invalid and names the file; not a list, wrong format, plugin not loaded; an empty list `[]` is a valid, clean result), a flow failed (its error is printed and the other flows still run), the browser did not start, or the config says the project lints (`stack.lint.tool` is not `none`) but no `--lint` was given.
 
-The gate never passes silently. Every run writes `findings.json`, `result.txt` and the rendered HTML of each scan (`html/<flow>/`) to `<docs.rawOutput>/<date>/gate/` (the CI artifact). A partial run (`--flows`) only judges the entries of the flows it walked.
+The gate never passes silently. Every run writes `findings.json`, `result.txt` and the rendered HTML of each scan (`html/<flow>/`) to `<docs.rawOutput>/<date>/gate/` (the CI artifact). A partial run (`--flows`) only judges the entries of the flows it walked. A real run first deletes the old `result.txt`, `findings.json`, `new-entries.json` and `html/` of its folder, so a stale file is never read as this run's verdict. `--seed --dry-run` writes nothing there; its stack logs go to a temp folder.
+
+The output starts with one line per data state group (`State <state|base>: <flow> (<findings>), ...`, and an `error:` line when that state failed). If a state fails, the gate still writes the findings and HTML of the states that finished, and exits `2`.
+
+### Confirmed by a second walk
+
+A chat widget or a late-loading region can make a finding come and go (a real run seeded 23 failures where the dry run just before found 24). So before failing on a difference, the gate walks again, once, only the flows that have a new entry or a stale one (managed: through the same per-state stack; with `--no-stack`: against what is running). A new or stale entry fails only if the second walk agrees. An entry that differs between the two walks is **unstable**: it is listed (flow, rule, target) and does not fail. No difference means no second walk. Static (lint) entries are not re-walked. With `--seed` over an existing list (`--force` or `--dry-run`), differing flows are walked again and unstable new findings are left out of the seed; with no list, seeding is as before.
 
 ## The stack
 
@@ -38,6 +44,8 @@ Managed mode, in order:
 4. Logs: `<docs.rawOutput>/<date>/gate/logs/<state|base>-<mock|app>.log` (and `app-setup.log`), so the CI artifact has them.
 
 A command that fails to start, a mock or app that never answers, a failing setup command or an unknown state: exit `2`, naming the state and the log file. Whatever was started is stopped, also on errors and on SIGINT/SIGTERM. The commands are the project's own, run as given (`sh -c`), with the gate's environment (so a login's `valueEnv` secrets reach the app). macOS and Linux only.
+
+To stop a gate run, signal the gate process (SIGINT or SIGTERM): the CLI forwards the signal and the stack is stopped. CI cancellation signals the process group, which does the same.
 
 ## What it checks
 
@@ -66,7 +74,7 @@ The kit's browser is installed with `<A11Y> install-browser --with-deps`, and `~
 
 ## Seed (legacy projects)
 
-After the first audit, (the gate starts the stack; with `--no-stack`, start it yourself). Seed with the same flow selection CI runs (`--flows main`), so nothing is seeded that CI would call stale:
+After the first audit (the gate starts the stack; with `--no-stack`, start it yourself). Seed with the same flow selection CI runs (`--flows main`), so nothing is seeded that CI would call stale:
 
 ```sh
 a11y gate --config a11y.config.json --flows main --lint <report> --seed --dry-run

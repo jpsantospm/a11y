@@ -1,11 +1,12 @@
 #!/usr/bin/env node
 // Failure-baseline gate. Usage: see README.md in this folder.
-import { readFileSync, writeFileSync, existsSync, mkdirSync } from 'node:fs';
+import { readFileSync, writeFileSync, existsSync, mkdirSync, mkdtempSync, rmSync } from 'node:fs';
+import { tmpdir } from 'node:os';
 import { dirname, join, resolve } from 'node:path';
 import { execFileSync } from 'node:child_process';
 import { parseArgs } from 'node:util';
 import { pathToFileURL } from 'node:url';
-import { compare, seed, addedSince } from './ratchet.mjs';
+import { compare, seed, addedSince, confirm as confirmDiff, flowsToConfirm } from './ratchet.mjs';
 import { SOURCE } from '../findings.mjs';
 import { lintReportProblem, readLintReport } from './lint-readers.mjs';
 import { FULL_SHA, expandKit } from '../kit.mjs';
@@ -48,24 +49,48 @@ export function knownFailuresAt(ref, path, git = (args) => execFileSync('git', a
   }
 }
 
+/** A walk returns the results (unmanaged) or { results, groups } (managed, per data state). */
+const asWalk = (w) => (Array.isArray(w) ? { results: w, groups: [] } : { results: w?.results, groups: w?.groups ?? [] });
+const stateLabel = (g) => g.state ?? 'base';
+const gatedOf = (results) => results.flatMap((r) => (Array.isArray(r.findings) ? r.findings : [])).filter((f) => GATE_SOURCES.includes(f.source));
+
+/** One line per state group: its flows with their gated finding counts, and an error line when the group failed. */
+export function groupLines(groups, results) {
+  const byFlow = new Map(results.map((r) => [r.flow, gatedOf([r]).length]));
+  return groups.flatMap((g) => [
+    `State ${stateLabel(g)}: ${g.flows.map((id) => `${id} (${byFlow.has(id) ? byFlow.get(id) : 'not walked'})`).join(', ')}`,
+    ...(g.error ? [`  error: ${g.error}`] : []),
+  ]);
+}
+
+/** Problems of one walk: a failed group, a flow with errors, no findings list or no scan checkpoint. */
+function walkProblems({ results, groups }) {
+  const problems = groups.filter((g) => g.error).map((g) => (/data state/.test(g.error) ? g.error : `data state "${stateLabel(g)}": ${g.error}`));
+  if (!Array.isArray(results) || (!results.length && !problems.length)) throw new Error('the walk returned no flows');
+  for (const r of results) {
+    if (r.errors?.length) problems.push(...r.errors.map((e) => `${r.flow}: ${e}`));
+    else if (!Array.isArray(r.findings)) problems.push(`the walk of "${r.flow}" returned no findings list`);
+    else if (!r.checkpoints?.length) problems.push(`the walk of "${r.flow}" reached no scan checkpoint`);
+  }
+  return problems;
+}
+
 /**
  * Pure core. walk() -> [{ flow, findings, checkpoints }] (omit for a lint-only gate); lint() -> findings[] (omit when lint
  * was not asked for). Returns { code, output, findings }: 0 pass, 1 a new `required` finding or a stale entry, 2 a tool
- * produced no valid result (a flow failed, a report is missing or invalid).
+ * produced no valid result (a flow failed, a state's stack failed, a report is missing or invalid). walk() may also return
+ * { results, groups }. confirm(flowIds) walks just those flows again, to confirm differences before they fail (see README).
  */
-export async function runGate({ walk, lint, knownFailures = [], seed: seedOpts, baseRef, baseKnown, configFlows }) {
-  let flows = [], lintFindings = [];
+export async function runGate({ walk, confirm, lint, knownFailures = [], seed: seedOpts, baseRef, baseKnown, configFlows }) {
+  let flows = [], groups = [], lintFindings = [];
   const problems = [];
   if (!walk && !lint) problems.push('nothing to check: no walk and no lint report');
   if (walk) {
     try {
-      flows = await walk();
-      if (!Array.isArray(flows) || !flows.length) throw new Error('the walk returned no flows');
-      for (const r of flows) {
-        if (r.errors?.length) problems.push(...r.errors.map((e) => `${r.flow}: ${e}`));
-        else if (!Array.isArray(r.findings)) problems.push(`the walk of "${r.flow}" returned no findings list`);
-        else if (!r.checkpoints?.length) problems.push(`the walk of "${r.flow}" reached no scan checkpoint`);
-      }
+      const w = asWalk(await walk());
+      flows = Array.isArray(w.results) ? w.results : [];
+      groups = w.groups;
+      problems.push(...walkProblems(w));
     } catch (e) { flows = []; problems.push(e.message); }
   }
   if (lint) { // always runs: a failed walk must not hide a broken lint report
@@ -74,28 +99,54 @@ export async function runGate({ walk, lint, knownFailures = [], seed: seedOpts, 
       if (!Array.isArray(lintFindings)) throw new Error('the lint report has no findings list');
     } catch (e) { lintFindings = []; problems.push(...(e.problems ?? [e.message])); }
   }
+  const groupText = groups.length ? groupLines(groups, flows).join('\n') + '\n' : '';
   if (problems.length) {
     const partial = [...flows.flatMap((r) => (Array.isArray(r.findings) ? r.findings : [])), ...lintFindings].filter((f) => GATE_SOURCES.includes(f.source));
-    return { code: 2, findings: partial, output: `Gate could not finish: ${problems.length} problem(s).\n${problems.map((p) => `  - ${p}`).join('\n')}\nKnown failures were not compared, because of the problems above.\nNo valid result, so the gate fails. It never passes silently.\n` };
+    return { code: 2, findings: partial, output: `${groupText}Gate could not finish: ${problems.length} problem(s).\n${problems.map((p) => `  - ${p}`).join('\n')}\nKnown failures were not compared, because of the problems above.\nNo valid result, so the gate fails. It never passes silently.\n` };
   }
   const findings = [...flows.flatMap((r) => r.findings), ...lintFindings].filter((f) => GATE_SOURCES.includes(f.source));
+  const scope = new Set(flows.map((r) => r.flow));
+  if (lint) scope.add('static'); // a partial run can only judge the entries of the flows it walked (and static, when lint ran)
+  let { newFailures, stale, accepted, ignored } = compare(findings, knownFailures.filter((e) => scope.has(e.flow)));
+  let unstable = [], confirmed = [];
+  if (confirm && (!seedOpts || knownFailures.length) && (newFailures.length || stale.length)) {
+    const ids = flowsToConfirm({ newFailures, stale });
+    if (ids.length) {
+      let second;
+      try {
+        second = asWalk(await confirm(ids));
+        const again = walkProblems(second);
+        if (again.length) throw Object.assign(new Error(again.join('; ')), { problems: again });
+      } catch (e) {
+        return { code: 2, findings, output: `${groupText}Gate could not finish: the second walk (${ids.join(', ')}) failed.\n${(e.problems ?? [e.message]).map((p) => `  - ${p}`).join('\n')}\nNo valid result, so the gate fails. It never passes silently.\n` };
+      }
+      confirmed = ids;
+      const inIds = (e) => ids.includes(e.flow);
+      const c = confirmDiff(
+        { newFailures: newFailures.filter(inIds), stale: stale.filter(inIds) },
+        compare(gatedOf(second.results), knownFailures.filter(inIds)),
+      );
+      newFailures = [...newFailures.filter((e) => !inIds(e)), ...c.newFailures];
+      stale = [...stale.filter((e) => !inIds(e)), ...c.stale];
+      unstable = c.unstable;
+    }
+  }
   if (seedOpts) {
     if (knownFailures.length && !seedOpts.force && !seedOpts.dryRun) {
       return { code: 2, findings, output: `Not seeding: ${seedOpts.file} already has ${knownFailures.length} entr${knownFailures.length === 1 ? 'y' : 'ies'}. Use --force to overwrite them (their reasons and tickets are lost).\n` };
     }
-    const entries = seed(findings, seedOpts, seedOpts.force ? knownFailures : []);
-    if (seedOpts.dryRun) return { code: 0, findings, output: `${seedSummary(entries)}Dry run: nothing written. ${seedOpts.file} is unchanged.\n` };
+    const flaky = new Set(unstable.filter((u) => u.kind === 'new').map((u) => u.entry.id));
+    const entries = seed(findings.filter((f) => !flaky.has(f.id)), seedOpts, seedOpts.force ? knownFailures : []);
+    if (seedOpts.dryRun) return { code: 0, findings, output: `${groupText}${seedSummary(entries)}${unstableLines(unstable)}Dry run: nothing written. ${seedOpts.file} is unchanged.\n` };
     mkdirSync(dirname(resolve(seedOpts.file)), { recursive: true });
     writeFileSync(seedOpts.file, JSON.stringify(entries, null, 2) + '\n');
-    return { code: 0, findings, output: `${seedSummary(entries)}Seeded ${entries.length} known failure(s) into ${seedOpts.file}. Give each a reason and a ticket.\n` };
+    return { code: 0, findings, output: `${groupText}${seedSummary(entries)}${unstableLines(unstable)}Seeded ${entries.length} known failure(s) into ${seedOpts.file}. Give each a reason and a ticket.\n` };
   }
-  // A partial run can only judge the entries of the flows it walked (and static, when lint ran).
-  const scope = new Set(flows.map((r) => r.flow));
-  if (lint) scope.add('static');
-  const { newFailures, stale, accepted, ignored } = compare(findings, knownFailures.filter((e) => scope.has(e.flow)));
-  const out = [];
+  const out = groupText ? groupText.trimEnd().split('\n') : [];
+  if (confirmed.length) out.push(`Confirmed by a second walk of: ${confirmed.join(', ')}.`);
   if (newFailures.length) out.push(`New required failures (${newFailures.length}): fix them, or add to known-failures with a reason and ticket.`, ...newFailures.map(lineWithId));
   if (stale.length) out.push(`Stale entries (${stale.length}): no longer found. Remove them from known-failures.`, ...stale.map(line));
+  if (unstable.length) out.push(...unstableLines(unstable).trimEnd().split('\n'));
   const bad = newFailures.length + stale.length;
   const skipped = knownFailures.filter((e) => !scope.has(e.flow));
   if (skipped.length) {
@@ -112,6 +163,12 @@ export async function runGate({ walk, lint, knownFailures = [], seed: seedOpts, 
   if (!walk) out.push('Lint only: the browser walk was not run.');
   out.push('Automated checks cover only part of the problem; this gate is not proof of accessibility.');
   return { code: bad ? 1 : 0, findings, newEntries: newEntries(newFailures), output: out.join('\n') + '\n' };
+}
+
+/** Entries seen in only one of the two walks: listed, never failing. */
+export function unstableLines(unstable) {
+  if (!unstable.length) return '';
+  return `Unstable (${unstable.length}): seen in only one of two walks, so not failing. Look again if they keep coming back.\n${unstable.map((u) => `  - ${u.kind === 'new' ? 'new' : 'stale'}: ${u.entry.rule} at ${u.entry.flow} / ${u.entry.checkpoint}: ${u.entry.target}`).join('\n')}\n`;
 }
 
 /** Real walk through the shared walkFlows: only axe, the dialog check and rendered-html run. */
@@ -146,9 +203,17 @@ export async function main(argv = process.argv.slice(2)) {
   const managed = !lintOnly && managedStack(config, values['no-stack']);
   const dir = join(resolve(config.docs?.rawOutput ?? '.a11y/'), new Date().toISOString().slice(0, 10), 'gate');
   const walkFlows = (fl) => browserWalk(config, fl, { evidence: values.evidence });
+  // A dry run writes nothing under the gate folder, not even logs. A real run clears what an earlier run left, so a stale verdict can't be misread.
+  const logDir = values['dry-run'] ? mkdtempSync(join(tmpdir(), 'a11y-gate-')) : join(dir, 'logs');
+  if (!values['dry-run']) {
+    for (const name of ['result.txt', 'findings.json', 'new-entries.json']) rmSync(join(dir, name), { force: true });
+    rmSync(join(dir, 'html'), { recursive: true, force: true });
+  }
+  const walkIn = (fl, sub) => (managed ? walkPerState(config, fl, walkFlows, { logDir: sub ? join(logDir, sub) : logDir }) : walkFlows(fl));
   let walked = [];
   const res = await runGate({
-    walk: lintOnly ? undefined : async () => (walked = managed ? await walkPerState(config, flows, walkFlows, { logDir: join(dir, 'logs') }) : await walkFlows(flows)),
+    walk: lintOnly ? undefined : async () => { const w = await walkIn(flows); walked = asWalk(w).results ?? []; return w; },
+    confirm: lintOnly ? undefined : (ids) => walkIn(flows.filter((f) => ids.includes(f.id)), 'confirm'),
     lint: values.lint.length ? () => {
       const problems = [], findings = [];
       for (const path of values.lint) {

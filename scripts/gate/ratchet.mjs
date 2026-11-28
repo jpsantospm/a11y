@@ -40,3 +40,25 @@ export function addedSince(current, base) {
   const had = new Set((base ?? []).map((e) => e.id));
   return current.filter((e) => !had.has(e.id));
 }
+
+/** Flows (not `static`, which no walk covers) that have new or stale entries: the ones worth a second walk. */
+export function flowsToConfirm({ newFailures, stale }) {
+  return [...new Set([...newFailures, ...stale].map((e) => e.flow).filter((flow) => flow !== 'static'))];
+}
+
+/**
+ * Two compares of the same flows. A new or stale entry counts only when both walks agree; any entry on just one side is
+ * unstable ({ kind: 'new' | 'stale', entry }): reported, never failing.
+ */
+export function confirm(first, second) {
+  const both = (a, b) => { const ids = new Set(b.map((e) => e.id)); return a.filter((e) => ids.has(e.id)); };
+  const only = (kind, a, b) => { const ids = new Set(b.map((e) => e.id)); return a.filter((e) => !ids.has(e.id)).map((entry) => ({ kind, entry })); };
+  return {
+    newFailures: both(first.newFailures, second.newFailures),
+    stale: both(first.stale, second.stale),
+    unstable: [
+      ...only('new', first.newFailures, second.newFailures), ...only('new', second.newFailures, first.newFailures),
+      ...only('stale', first.stale, second.stale), ...only('stale', second.stale, first.stale),
+    ],
+  };
+}
