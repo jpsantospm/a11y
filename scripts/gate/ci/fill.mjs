@@ -1,12 +1,14 @@
 #!/usr/bin/env node
 // Fills scripts/gate/ci/github-actions.yml from a11y.config.json and deletes the blocks the project does not use.
 // It reads the project next to the config: Node version file, lockfile (npm, pnpm or yarn), where the kit folder sits.
-// Usage: node fill.mjs --config a11y.config.json [--skill-path <kit folder>] [--write [--force] [--out .github/workflows/a11y.yml]]
-// It prints the workflow to stdout. --write saves it; it refuses to replace an existing file unless --force.
+// Usage: node fill.mjs --config a11y.config.json [--skill-path <kit folder>] [--write [--force] [--out <file>]]
+// It prints the workflow to stdout. --write saves it (to .github/workflows/a11y.yml; in a subfolder of a git repository, to <git root>/.github/workflows/a11y-<folder>.yml, with the working directory set); it refuses to replace an existing file unless --force.
 import { readFileSync, writeFileSync, mkdirSync, existsSync } from 'node:fs';
 import { dirname, resolve, relative, join, sep } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import { parseArgs } from 'node:util';
+import { spawnSync } from 'node:child_process';
+import { realpathSync } from 'node:fs';
 
 const TEMPLATE = resolve(dirname(fileURLToPath(import.meta.url)), 'github-actions.yml');
 const MARK = /^\s*# a11y:(block (\S+)|else|end)\s*$/;
@@ -44,8 +46,15 @@ const unique = (xs) => [...new Set(xs)];
 
 /** Where the lint command writes its report: `-o file`, `--output-file file`, html-validate's `-f json=file` or `> file`; else a default name. */
 export function lintReportPath(command = '') {
-  const m = /(?:\s-o|\s--output-file)[ =]+(\S+)/.exec(command) ?? /\s(?:-f|--formatter)[ =]\w+=(\S+)/.exec(command) ?? /\s>\s*(\S+)/.exec(command);
-  return m ? m[1] : 'a11y-lint-report.json';
+  const val = '((?:[^\\s"\']|"[^"]*"|\'[^\']*\')+)';
+  const unquote = (v) => v.replace(/["']/g, '');
+  const out = new RegExp(`(?:\\s-o|\\s--output-file)[ =]+${val}`).exec(command) ?? new RegExp(`\\s>\\s*${val}`).exec(command);
+  if (out) return unquote(out[1]);
+  // `-f json=file`, `--formatter json=file`, `-f text,json=file`: the formatter list is comma separated; the one with `=` names a file.
+  const fm = new RegExp(`\\s(?:-f|--formatter)[ =]+${val}`).exec(command);
+  const files = fm ? unquote(fm[1]).split(',').filter((e) => e.includes('=')).map((e) => e.split('=')) : [];
+  const pick = files.find(([name]) => name === 'json') ?? files[0];
+  return pick ? pick.slice(1).join('=') : 'a11y-lint-report.json';
 }
 
 /** Environment variable names the flows need: the `valueEnv` of fill steps (also in setup flows). */
@@ -76,9 +85,10 @@ export function defaultSkillPath(configDir, kitRoot = resolve(dirname(fileURLToP
 
 /**
  * Fill the template. `options`: skillPath (kit folder relative to the repo root) and `project` ({ nodeVersionFile,
- * packageManager }, from detectProject). Throws when something the used blocks need is missing.
+ * packageManager }, from detectProject) and projectPath (the project folder relative to the git root; '' when it is the root).
+ * Throws when something the used blocks need is missing.
  */
-export function fillTemplate(template, config, { skillPath = '.agents/skills/a11y', project = { nodeVersionFile: null, packageManager: null } } = {}) {
+export function fillTemplate(template, config, { skillPath = '.agents/skills/a11y', project = { nodeVersionFile: null, packageManager: null }, projectPath = '' } = {}) {
   const lint = config.stack?.lint ?? {};
   const hasLint = !!lint.tool && lint.tool !== 'none' && !!lint.command;
   // Light is lint-only, unless the person chose the walk gate on a PHP project (gate.lightOnPhp: "walk").
@@ -103,11 +113,14 @@ export function fillTemplate(template, config, { skillPath = '.agents/skills/a11
   // The kit's packages are needed by the walk, and by a lint command that runs from the kit folder (`--prefix <skill>`).
   if (hasWalk || (hasLint && /--prefix[ =]/.test(lint.command))) used.add('kit-install');
   if (hasWalk) used.add('walk');
+  if (projectPath) used.add('subfolder');
   const body = template.slice(template.indexOf('\nname: a11y') + 1);
   const report = hasLint ? lintReportPath(lint.command) : '';
+  const lockfile = { npm: 'package-lock.json', pnpm: 'pnpm-lock.yaml', yarn: 'yarn.lock', 'yarn-classic': 'yarn.lock' }[pmName];
   const map = {
+    '<PROJECT_PATH>': projectPath, '<PROJECT_PREFIX>': projectPath ? `${projectPath}/` : '', '<LOCKFILE>': lockfile,
     '<PATH_TO_SKILL>': skillPath, '<LINT_COMMAND>': (lint.command ?? '').replace(/\n/g, '\n          '), '<APP_START>': app.start,
-    '<BASE_URL>': app.baseUrl, '<MOCK_BACKEND_START>': mock, '<LINT_ARGS>': report ? `--lint ${report}` : '', '<LINT_REPORT>': report,
+    '<BASE_URL>': app.baseUrl, '<MOCK_BACKEND_START>': mock, '<LINT_ARGS>': report ? `--lint ${/\s/.test(report) ? `"${report}"` : report}` : '', '<LINT_REPORT>': report,
     '<NODE_VERSION_FILE>': project.nodeVersionFile, '<PM_CACHE>': pmName === 'yarn-classic' ? 'yarn' : pmName, '<INSTALL_COMMAND>': INSTALL[pmName],
   };
   const lines = render(parseBlocks(body), used).flatMap((line) => {
@@ -122,19 +135,31 @@ export function fillTemplate(template, config, { skillPath = '.agents/skills/a11
   return out;
 }
 
+/** The project folder's path from the git root (posix, '' when it is the root or there is no git), and the root itself. */
+export function gitLocation(dir) {
+  const r = spawnSync('git', ['-C', dir, 'rev-parse', '--show-toplevel'], { encoding: 'utf8' });
+  if (r.status !== 0 || !r.stdout.trim()) return { root: resolve(dir), projectPath: '' };
+  const root = realpathSync(r.stdout.trim());
+  const rel = relative(root, realpathSync(dir));
+  return { root, projectPath: rel.split(sep).join('/') };
+}
+
 export function main(argv = process.argv.slice(2)) {
   const { values } = parseArgs({ args: argv, options: {
     config: { type: 'string', default: 'a11y.config.json' }, 'skill-path': { type: 'string' },
-    out: { type: 'string', default: '.github/workflows/a11y.yml' }, write: { type: 'boolean', default: false }, force: { type: 'boolean', default: false },
+    out: { type: 'string' }, write: { type: 'boolean', default: false }, force: { type: 'boolean', default: false },
   } });
   const config = JSON.parse(readFileSync(values.config, 'utf8'));
   const dir = dirname(resolve(values.config));
-  const text = fillTemplate(readFileSync(TEMPLATE, 'utf8'), config, { skillPath: values['skill-path'] ?? defaultSkillPath(dir), project: detectProject(dir) });
+  const { root, projectPath } = gitLocation(dir);
+  const text = fillTemplate(readFileSync(TEMPLATE, 'utf8'), config, { skillPath: values['skill-path'] ?? defaultSkillPath(dir), project: detectProject(dir), projectPath });
+  // A subfolder of a repository: GitHub only reads <git root>/.github/workflows, and two apps must not share a file name.
+  const out = values.out ?? (projectPath ? join(root, '.github', 'workflows', `a11y-${projectPath.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '')}.yml`) : '.github/workflows/a11y.yml');
   if (!values.write) { process.stdout.write(text.endsWith('\n') ? text : `${text}\n`); return; }
-  if (existsSync(values.out) && !values.force) throw new Error(`${values.out} exists: use --force to replace it`);
-  mkdirSync(dirname(resolve(values.out)), { recursive: true });
-  writeFileSync(values.out, text);
-  console.log(`Wrote ${values.out}`);
+  if (existsSync(out) && !values.force) throw new Error(`${out} exists: use --force to replace it`);
+  mkdirSync(dirname(resolve(out)), { recursive: true });
+  writeFileSync(out, text);
+  console.log(`Wrote ${out}`);
 }
 
 if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {

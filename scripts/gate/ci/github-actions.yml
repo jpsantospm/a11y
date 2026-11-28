@@ -1,14 +1,26 @@
 # a11y gate: GitHub Actions job template. `node <PATH_TO_SKILL>/scripts/gate/ci/fill.mjs --config a11y.config.json` fills the
 # <PLACEHOLDERS> and deletes the blocks the project does not use, then prints the workflow (`--write` saves .github/workflows/a11y.yml).
 # Blocks: `# a11y:block <name>` ... `# a11y:end` (they can nest). An optional `# a11y:else` splits a block: the part after it
-# stays when the block is deleted. Block names: node-from-nvmrc, pnpm, yarn, project-install, app-setup, mock-backend, env, kit-install, lint, walk.
+# stays when the block is deleted. Block names: node-from-nvmrc, pnpm, yarn, project-install, app-setup, mock-backend, env, kit-install, lint, walk, subfolder (only when the project is not the git root).
 # Pin the action versions to a full commit SHA once you have checked them (tags shown for readability).
 name: a11y
 on:
   pull_request:
+    # a11y:block subfolder
+    # The project is a subfolder of the repository: only run when it changes.
+    paths:
+      - <PROJECT_PATH>/**
+    # a11y:end
 
 permissions:
   contents: read
+
+# a11y:block subfolder
+# Every `run` step starts in the project folder. `uses:` inputs (node-version-file, cache-dependency-path, artifact path) do not follow it.
+defaults:
+  run:
+    working-directory: <PROJECT_PATH>
+# a11y:end
 
 jobs:
   gate:
@@ -24,6 +36,10 @@ jobs:
       # a11y:block pnpm
       # Reads the pnpm version from "packageManager" in package.json. If it is not set there, add `with: version: <pnpm version>`.
       - uses: pnpm/action-setup@v6
+        # a11y:block subfolder
+        with:
+          package_json_file: <PROJECT_PATH>/package.json
+        # a11y:end
       # a11y:end
       # a11y:block yarn
       - run: corepack enable
@@ -31,12 +47,15 @@ jobs:
       - uses: actions/setup-node@v7
         with:
           # a11y:block node-from-nvmrc
-          node-version-file: <NODE_VERSION_FILE>
+          node-version-file: <PROJECT_PREFIX><NODE_VERSION_FILE>
           # a11y:else
           node-version: 20
           # a11y:end
           # a11y:block project-install
           cache: <PM_CACHE>
+          # a11y:block subfolder
+          cache-dependency-path: <PROJECT_PREFIX><LOCKFILE>
+          # a11y:end
           # a11y:end
       # a11y:block project-install
       - run: <INSTALL_COMMAND>
@@ -102,10 +121,10 @@ jobs:
           name: a11y-raw-output
           include-hidden-files: true # `.a11y/` and the app logs start with a dot; skipped by default
           path: |
-            .a11y/
-            <LINT_REPORT>
-            .a11y-app.log
+            <PROJECT_PREFIX>.a11y/
+            <PROJECT_PREFIX><LINT_REPORT>
+            <PROJECT_PREFIX>.a11y-app.log
             # a11y:block mock-backend
-            .a11y-mock.log
+            <PROJECT_PREFIX>.a11y-mock.log
             # a11y:end
           if-no-files-found: ignore
