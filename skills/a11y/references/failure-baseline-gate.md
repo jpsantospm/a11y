@@ -23,7 +23,7 @@ A separately built login or identity-provider page gets the same checks only whe
 
 ## Where
 
-One blocking job on hosted Linux plus a local command; the kit folder is committed in the project so CI can run it. No new pre-commit hook. CI template: `scripts/gate/ci/github-actions.yml`.
+One blocking job on hosted Linux plus a local command; CI runs the kit with npx, pinned to a commit (nothing is copied into the project). No new pre-commit hook. CI template: `scripts/gate/ci/github-actions.yml`.
 
 ## Lint
 

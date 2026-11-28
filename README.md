@@ -10,6 +10,8 @@ An agent skill that helps you make a web project accessible and keep it that way
 npx skills add jpsantospm/a11y
 ```
 
+This installs only the skill (`skills/a11y/`: instructions, references, templates; a few thousand lines of Markdown) for you, not into your project's code. The tools it calls run through `npx`, never copied into a project.
+
 Then ask your agent: **"check this component (or this PR) for accessibility"**. No setup needed. It looks at the changed code, runs your lint if it already has accessibility rules, and can check a running page in a browser if you give it the address. It says what it checked and what it did not.
 
 ## For a team
@@ -35,31 +37,35 @@ Before writing anything into your project, the skill lists the files it will wri
 
 ## Install
 
-Copy this folder into your project and **commit it**, so CI can run it: `.agents/skills/a11y/`, `.claude/skills/a11y/` or your project's skills folder. Or:
+**The skill, per developer.** `npx skills add jpsantospm/a11y` (add `-g` for all your projects). Only `skills/a11y/` is installed: `SKILL.md`, `modes/`, `references/`, `templates/`. It is not committed into projects; `skills-lock.json` may be, and its `commit` is the version everything else pins to.
+
+**The CLI, with npx, never copied into a project.** This repo is an npm package with one bin, `a11y`. Run it as
 
 ```sh
-npx skills add jpsantospm/a11y
+npx -y github:jpsantospm/a11y#<commit> a11y <command>
 ```
 
-The CLI puts the kit in `.agents/skills/a11y/` and writes `skills-lock.json`: commit both. Install without `-a <agent>` and without `--copy`: `npx skills update a11y` writes to `.agents/skills/a11y/` and leaves a copy made for one agent (`.claude/skills/a11y/`) stale. Installing from a branch or tag (`jpsantospm/a11y#<ref>`) records the `ref`, and the update check compares with it.
+pinned to a commit (the skill calls this `<a11y>`; `a11y update-check --commit` prints the commit from `skills-lock.json`). Commands: `walk`, `gate`, `detect`, `validate`, `triage`, `ci`, `start`, `stop`, `update-check`, `example`, `html-validate` (passthrough), `install-browser`. Run `a11y --help`. Node 20 or later. The walk needs Playwright's Chromium: `a11y install-browser` (`--with-deps` in CI). The package ships only what the CLI needs at run time (`bin/`, `scripts/` without tests, `schema/`).
 
-Setup then installs the kit's packages (`npm ci --prefix <folder>`) and its browser (`npx --prefix <folder> playwright install chromium`), and adds the folder to your lint and test ignore lists. There is no partial copy in v0.1.
+**What a project commits:** `a11y.config.json`, the known-failures file, `eslint.a11y.config.mjs` (or `.htmlvalidate.a11y.json`) if any, the CI workflow (`.github/workflows/a11y.yml`, pinned to a commit), `ACCESSIBILITY.md` (with the "how to run" line, also pinned). To update the kit, update the skill (`npx skills update a11y`), then change the commit in the workflow and `ACCESSIBILITY.md`.
 
-**Every stack, PHP included:** the kit goes in the same place. It carries its own `package.json` (and lockfile) inside its folder, so a PHP project root stays free of npm files; Node is needed only for the kit folder (no local Node: the Playwright Docker image; CI has Node). Run everything from the project root with the kit folder as `<skill>`.
+**Every stack, PHP included:** a PHP project root gets no npm files; Node is needed only to run the CLI (no local Node: the Playwright Docker image; CI has Node).
 
 ## Layout
 
 | Path | Holds |
 |---|---|
-| `SKILL.md` | The entry point the agent reads |
-| `modes/` | One file per mode, loaded only when that mode runs |
+| `skills/a11y/` | The skill, the only folder `npx skills add` installs |
+| `skills/a11y/SKILL.md` | The entry point the agent reads |
+| `skills/a11y/modes/` | One file per mode, loaded only when that mode runs |
+| `bin/` | The `a11y` CLI: dispatches subcommands to `scripts/` |
 | `schema/` | The JSON Schema of `a11y.config.json`, a full example and a Light-track example |
 | `docs/decisions.md` | Why the kit is built this way, where each rule lives, dated decisions |
-| `references/` | Plain-language references: practical answer first, official sources and a "last checked" date underneath |
-| `references/stacks.md` | Recommended a11y linter and editor extension per stack (React, Vue, Angular, Svelte, plain HTML, PHP) |
-| `references/law/` | The EU core, plus one file per country (guidance, not legal advice) |
-| `references/manual/` | Setting up screen readers and voice control on each platform (four final guides, five drafts) |
-| `templates/` | Files the skill fills in for a project (`ACCESSIBILITY.md`, audit, plan, statement, proposal) |
+| `skills/a11y/references/` | Plain-language references: practical answer first, official sources and a "last checked" date underneath |
+| `skills/a11y/references/stacks.md` | Recommended a11y linter and editor extension per stack (React, Vue, Angular, Svelte, plain HTML, PHP) |
+| `skills/a11y/references/law/` | The EU core, plus one file per country (guidance, not legal advice) |
+| `skills/a11y/references/manual/` | Setting up screen readers and voice control on each platform (four final guides, five drafts) |
+| `skills/a11y/templates/` | Files the skill fills in for a project (`ACCESSIBILITY.md`, audit, plan, statement, proposal) |
 | `scripts/static/` | Stack detection, triage, config validation |
 | `scripts/walk/` | The browser walk |
 | `scripts/proc/` | Start and stop the app and mock in their own process group |
