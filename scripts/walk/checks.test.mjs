@@ -226,3 +226,25 @@ test('runChecks records the URL the page ended on, and the requested one when it
     await context.close();
   } finally { srv.close(); }
 });
+
+test('runAxe: runs only the WCAG tags, yet label-content-name-mismatch fires', async (t) => {
+  if (skip) return t.skip(skip);
+  const { runAxe } = await import('./checks.mjs');
+  const html = '<!doctype html><html lang="en"><head><title>t</title></head><body><div><button aria-label="Send now">Go</button><img src="x.png"></div></body></html>';
+  const ids = (await withPage(html, runAxe)).violations.map((v) => v.id);
+  assert.ok(ids.includes('label-content-name-mismatch'), ids.join());
+  assert.ok(ids.includes('image-alt'), ids.join());
+  assert.ok(!ids.includes('region'), 'best-practice rule must not run');
+  assert.ok(!ids.includes('landmark-one-main'), 'best-practice rule must not run');
+});
+
+test('checkTitles: hash routes are different pages', async () => {
+  const { checkTitles } = await import('./checks.mjs');
+  const scans = [
+    { checkpoint: 'a', url: 'http://x.test/#/a', title: 'App' },
+    { checkpoint: 'b', url: 'http://x.test/#/b', title: 'App' },
+  ];
+  assert.equal(checkTitles(scans, { flow: 'f', evidence: 'browser' }).filter((f) => f.rule === 'page-title-duplicate').length, 1);
+  const plain = [{ checkpoint: 'a', url: 'http://x.test/p#top', title: 'App' }, { checkpoint: 'b', url: 'http://x.test/p#end', title: 'App' }];
+  assert.equal(checkTitles(plain, { flow: 'f', evidence: 'browser' }).length, 0);
+});

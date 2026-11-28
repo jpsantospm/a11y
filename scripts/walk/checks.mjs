@@ -33,7 +33,8 @@ export const ensureVis = (page) => page.evaluate(VIS_SRC);
 
 export async function runAxe(page) {
   // label-content-name-mismatch (2.5.3) is tagged `experimental`, so axe leaves it off unless it is enabled by name.
-  const r = await new AxeBuilder({ page }).withTags(AXE_TAGS).options({ rules: { 'label-content-name-mismatch': { enabled: true } } }).analyze();
+  // One options() call: it replaces the whole option object, so withTags() before it would be lost.
+  const r = await new AxeBuilder({ page }).options({ runOnly: { type: 'tag', values: AXE_TAGS }, rules: { 'label-content-name-mismatch': { enabled: true } } }).analyze();
   return { violations: r.violations, incomplete: r.incomplete };
 }
 
@@ -252,7 +253,8 @@ export async function checkAxe(page, ctx) {
   return out;
 }
 
-const pathOf = (u) => { try { return new URL(u).pathname; } catch { return u; } };
+/** Path of a URL; a hash route (`#/x`) is part of it, a plain fragment is not. */
+const pathOf = (u) => { try { const x = new URL(u); return x.pathname + (x.hash.startsWith('#/') ? x.hash : ''); } catch { return u; } };
 
 /**
  * Page titles across the scans of one walk (2.4.2). `scans` = [{ checkpoint, url, title }]. An empty title is left to axe's

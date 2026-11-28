@@ -55,3 +55,15 @@ test('html-validate and install-browser resolve their bins', () => {
   assert.match(r.stdout, /\d+\.\d+/);
   assert.equal(a11y('install-browser', '--help').status, 0);
 });
+
+test('--help shows the canonical npx form', () => {
+  assert.match(a11y('--help').stdout, /npx -y -p github:jpsantospm\/a11y#<commit> a11y <cmd>/);
+});
+
+test('a leading "a11y" argument is tolerated', () => {
+  assert.ok(JSON.parse(a11y('a11y', 'example').stdout).triage);
+});
+
+test('every command has a script, a tool or a file', () => {
+  for (const [n, c] of Object.entries(COMMANDS)) assert.ok(c.script || c.tool || c.file, n);
+});
