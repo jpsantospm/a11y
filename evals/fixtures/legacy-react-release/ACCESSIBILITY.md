@@ -9,7 +9,7 @@ This file tells contributors and coding agents what accessibility means in this 
 | Standard | WCAG 2.2 level AA |
 | Markets | EU |
 | Track | full (decided 2026-11-25; asked again if audience or markets change, or after 12 months) |
-| Accessibility decider | not set yet; asked by release |
+| Accessibility decider | not set yet; to be asked by release |
 | Last reviewed | 2026-11-25 |
 
 ## 2. State today
@@ -61,7 +61,7 @@ The accepted list is the file named in `gate.knownFailures`: only what the gate 
 
 ## 8. How to report a barrier
 
-not set yet; asked by release. We do not ask anyone to say whether they have a disability. A reply is promised within no time promised yet; asked by release.
+Contact: not set yet; to be asked by release. We do not ask anyone to say whether they have a disability. Reply time: not promised yet; to be set at the next release.
 
 ## 9. Public statement
 
@@ -69,4 +69,4 @@ none yet; written by walk. A change that closes or opens a gap updates this file
 
 ## 10. Ownership
 
-Owner: not set yet; asked by release. Reviewed at least every not set yet; asked by release and on any change of scope.
+Owner: not set yet; to be asked by release. Review interval: not set yet; to be set at the next release. Also reviewed on any change of scope.
