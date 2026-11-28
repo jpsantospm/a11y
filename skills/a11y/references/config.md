@@ -4,6 +4,12 @@ One file at the project root. It never holds secrets, only the names of environm
 
 **The shape is owned elsewhere.** Fields, allowed values, defaults and what is optional by track: `schema/a11y.config.schema.json` and `schema/a11y.config.example.json`. Tracks and the setup questions: [triage.md](triage.md). This file says only, per field, how it gets filled: **detected** (setup reads it from the project and asks only if it can't), **asked** (in setup's one batch), **deferred** (a later mode asks), **derived** or **set by the kit**.
 
+## Kit
+
+| Field | How it gets filled |
+|---|---|
+| `kit.commit` | Set by setup (full 40-character sha): the commit the skill was installed at, else the public repo's current commit. The only place the pin lives: `<a11y>`, the CI workflow (`env: A11Y_COMMIT`, filled by `<a11y> ci`) and `ACCESSIBILITY.md` all use it. To bump: change it, then `<a11y> ci --write --force`. `<a11y> update-check` tells when it is behind. `stack.lint.command` may start with `<a11y>` (for example html-validate); `ci` expands it, so it needs no sha |
+
 ## Project
 
 | Field | How it gets filled |

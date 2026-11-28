@@ -44,7 +44,7 @@ Automated checks find only part of the problem (see `references/findings.md`). "
 
 - CI gate: {{what runs, where; known failures in `gate.knownFailures`, or "none yet; set up by gate"}}. It fails on a new required finding and on a stale entry in the known-failures file. Recommended findings never fail it.
 - Definition of done for any UI change: `{{docs.dir}}/dod.md` (written by `gate`).
-- How to run the checks locally: `npx -y github:jpsantospm/a11y#{{kit commit}} a11y gate --config a11y.config.json --flows main --lint <report>`. The kit is not installed in this project; the commit is the one the CI workflow uses. To update it, change it here and in the workflow.
+- How to run the checks locally: `npx -y github:jpsantospm/a11y#<kit.commit> a11y gate --config a11y.config.json --flows main --lint <report>`, with `<kit.commit>` replaced by the number in `a11y.config.json`. The kit is not installed in this project; the kit commit is `kit.commit` in `a11y.config.json`, and the CI workflow reads the same number. To bump it: change `kit.commit` and re-run `<a11y> ci --write --force`.
 
 ## 5. What contributors and coding agents check
 

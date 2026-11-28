@@ -7,7 +7,7 @@ description: "Web accessibility. Use to check a component, page, UI change or PR
 
 A kit that gets a web project accessible and keeps it so: triage, audit, browser walk, CI gate, per-change check, release pass. Why it is built this way, and where each rule lives: `docs/decisions.md`. Paths below are relative to this folder; project files live at the project root. `scripts/`, `schema/` and `docs/` named in the files are in the kit's repo (the CLI's package), not in this folder.
 
-**`<a11y>`** below means `npx -y github:jpsantospm/a11y#<commit> a11y`: the kit's CLI, run with npx from the project root, never copied into the project. `<commit>` is the commit the skill was installed at: `npx -y github:jpsantospm/a11y a11y update-check --commit` prints it from `skills-lock.json` (run it once and reuse the number). If it prints nothing (a global install, or no lock), ask which commit to pin; never write an unpinned command into a committed file.
+**`<a11y>`** below means `npx -y github:jpsantospm/a11y#<commit> a11y`: the kit's CLI, run with npx from the project root, never copied into the project. `<commit>` is `kit.commit` in the project's `a11y.config.json`: the one place the pin lives (the CI workflow and `ACCESSIBILITY.md` refer to it). Before the config exists (setup), `npx -y github:jpsantospm/a11y a11y update-check --commit` prints one: the skill's commit from `skills-lock.json` in a project install, else the public repo's current commit (a global install has no lock; say "pinned to the public repo's current commit (global install)"). Run it once and reuse the number; setup writes it to `kit.commit`. Never write an unpinned command into a committed file.
 
 ## Plain `a11y`
 
