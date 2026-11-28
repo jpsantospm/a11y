@@ -1,7 +1,7 @@
 #!/usr/bin/env node
 // Detects the `stack` part of a11y.config.json by reading files only. Never runs project code.
 import { existsSync, readFileSync, readdirSync } from 'node:fs';
-import { join } from 'node:path';
+import { dirname, join, resolve } from 'node:path';
 import { pathToFileURL } from 'node:url';
 
 const first = (dir, names) => names.find((n) => existsSync(join(dir, n)));
@@ -44,6 +44,42 @@ const A11Y_ON = {
   angular: (t) => /templateAccessibility|template-accessibility|@angular-eslint\/template\/accessibility/.test(t),
   svelte: (t) => ruleOn(t, 'svelte/valid-compile'), // not in the plugin's recommended preset
 };
+
+const reactPreset = (t) => {
+  const b = bindingOf(t, 'eslint-plugin-jsx-a11y');
+  const via = (name) => (b && new RegExp(`${b.replace(/\$/g, '\\$')}\\s*\\.\\s*(?:flatConfigs|configs)\\s*(?:\\.\\s*${name}\\b|\\[\\s*['"]${name}['"])`).test(t))
+    || new RegExp(`jsx-a11y/${name}['"]`).test(t) && !new RegExp(`jsx-a11y/${name}['"]\\s*:`).test(t);
+  if (via('strict')) return 'strict';
+  if (via('recommended')) return 'recommended';
+  return /jsx-a11y\//.test(t) ? 'rules' : undefined;
+};
+
+/** Directories to look for CI files in: the folder, then each parent up to the git root. No git → the folder only. */
+function ciDirs(dir) {
+  const dirs = [dir];
+  let cur = resolve(dir);
+  const chain = [cur];
+  while (!existsSync(join(cur, '.git'))) {
+    const up = dirname(cur);
+    if (up === cur) return dirs;
+    cur = up;
+    chain.push(cur);
+  }
+  return [dir, ...chain.slice(1)];
+}
+
+/** BASE_URL / APP_URL / PORT from .env.example, then .env.sample. Never .env. */
+function baseUrlHint(dir) {
+  for (const f of ['.env.example', '.env.sample']) {
+    let text;
+    try { text = readFileSync(join(dir, f), 'utf8'); } catch { continue; }
+    const get = (k) => text.match(new RegExp(`^\\s*(?:export\\s+)?${k}\\s*=\\s*(?:"([^"]*)"|'([^']*)'|([^\\s#]*))`, 'm'))?.slice(1).find((v) => v);
+    const url = ['BASE_URL', 'APP_URL', 'VITE_BASE_URL'].map(get).find(Boolean);
+    if (url) return { value: url, from: f };
+    const port = get('PORT');
+    if (port && /^\d+$/.test(port)) return { value: `http://localhost:${port}`, from: f };
+  }
+}
 
 export function detectStack(dir) {
   const unknown = [];
@@ -108,7 +144,11 @@ export function detectStack(dir) {
   const installed = (...names) => has(...names) || names.some((n) => eslintText.includes(n));
   const hints = {};
   const hint = (id, isInstalled, isOn) => { hints[id] = { state: isOn ? 'present' : 'recommend', installed: !!isInstalled }; };
-  if (framework === 'react') hint('react', installed('eslint-plugin-jsx-a11y'), A11Y_ON.react(eslintText));
+  if (framework === 'react') {
+    hint('react', installed('eslint-plugin-jsx-a11y'), A11Y_ON.react(eslintText));
+    const preset = reactPreset(eslintText);
+    if (hints.react.state === 'present' && preset) hints.react.preset = preset;
+  }
   if (framework === 'vue') hint('vue', installed('eslint-plugin-vuejs-accessibility'), A11Y_ON.vue(eslintText));
   if (framework === 'angular') hint('angular', installed('angular-eslint', '@angular-eslint/eslint-plugin-template', 'html-validate-angular'), A11Y_ON.angular(eslintText));
   if (framework === 'svelte') hint('svelte', installed('eslint-plugin-svelte'), A11Y_ON.svelte(eslintText));
@@ -118,9 +158,12 @@ export function detectStack(dir) {
   const present = Object.keys(hints).filter((id) => hints[id].state === 'present');
 
   let ci = 'none';
-  if (existsSync(join(dir, '.github/workflows'))) ci = 'github-actions';
-  else if (existsSync(join(dir, '.gitlab-ci.yml'))) ci = 'gitlab';
-  else if (first(dir, ['.circleci', 'Jenkinsfile', 'azure-pipelines.yml', 'bitbucket-pipelines.yml'])) ci = 'other';
+  for (const d of ciDirs(dir)) {
+    if (existsSync(join(d, '.github/workflows'))) ci = 'github-actions';
+    else if (existsSync(join(d, '.gitlab-ci.yml'))) ci = 'gitlab';
+    else if (first(d, ['.circleci', 'Jenkinsfile', 'azure-pipelines.yml', 'bitbucket-pipelines.yml'])) ci = 'other';
+    if (ci !== 'none') break;
+  }
 
   const scripts = pkg?.scripts ?? {};
   const name = ['dev', 'start', 'serve'].find((s) => s in scripts);
@@ -128,8 +171,10 @@ export function detectStack(dir) {
   if (name && !php) stack.app = { start: name === 'start' ? 'npm start' : `npm run ${name}` };
   else unknown.push('app.start'); // with PHP the package.json scripts only build assets, so the start is always asked
   unknown.push('app.baseUrl'); // a port in a script is a guess; setup always asks
+  const urlHint = baseUrlHint(dir);
   return {
-    stack, unknown, recommend, present, hints,
+    stack, unknown,
+    ...(urlHint && { app: { baseUrlHint: urlHint } }), recommend, present, hints,
     lint: { ...(mainConfig && { mainConfig }) }, // detection output, not config
     ...(htmlDir && { htmlDir }),
     ...(php && { php }),
