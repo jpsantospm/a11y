@@ -1,10 +1,11 @@
 // ARIA snapshot steps: pin the accessibility tree of a region in a committed file, compare on every walk.
-import { readFileSync, writeFileSync, mkdirSync, existsSync } from 'node:fs';
+import { readFileSync, writeFileSync, mkdirSync, existsSync, readdirSync } from 'node:fs';
 import { dirname, join, relative } from 'node:path';
-import { createHash } from 'node:crypto';
 import { SEVERITY, SOURCE, makeFinding } from '../findings.mjs';
 
 export const SNAPSHOT_RULES = Object.freeze({ CHANGED: 'aria-snapshot-changed', MISSING: 'aria-snapshot-missing' });
+/** What a comparison or a walk did with one file. `pruned` is an orphan deleted with --prune-snapshots. */
+export const SNAPSHOT_STATUS = Object.freeze({ SAME: 'same', CREATED: 'created', UPDATED: 'updated', CHANGED: 'changed', MISSING: 'missing', PRUNED: 'pruned' });
 export const DEFAULT_SNAPSHOTS_DIR = 'docs/accessibility/snapshots';
 export const SNAPSHOT_WCAG = Object.freeze(['1.3.1', '4.1.2']);
 
@@ -12,6 +13,28 @@ export const isSnapshotFinding = (f) => Object.values(SNAPSHOT_RULES).includes(f
 
 /** `<dir>/<flow>/<name>.yml`; with `width` (step has `widths`): `<name>-<width>.yml`. */
 export const snapshotPath = (dir, flow, name, width) => join(dir, flow, `${name}${width == null ? '' : `-${width}`}.yml`);
+
+/** Exit-2 reason when --update-snapshots is asked for in CI (it would rewrite the baseline of the run it should judge), else null. */
+export const ciRefusal = (env = process.env) => (env.CI ? '--update-snapshots is refused when CI is set: update snapshots locally and commit the files' : null);
+
+/** Absolute paths of the files the flow's `ariaSnapshot` steps write (one per width when the step has `widths`). */
+export function expectedSnapshotFiles(dir, flow) {
+  return flow.steps.filter((s) => s.ariaSnapshot !== undefined).flatMap((s) => (s.widths ? s.widths.map((w) => snapshotPath(dir, flow.id, s.name, w)) : [snapshotPath(dir, flow.id, s.name)]));
+}
+
+/** `*.yml` files in the flow's snapshot folder that no step produces: left behind by a rename or a removed step. */
+export function orphanSnapshots(dir, flow) {
+  const folder = join(dir, flow.id);
+  if (!existsSync(folder)) return [];
+  const expected = new Set(expectedSnapshotFiles(dir, flow));
+  return readdirSync(folder).filter((f) => f.endsWith('.yml')).map((f) => join(folder, f)).filter((f) => !expected.has(f)).sort();
+}
+
+/** `1 created, 2 updated, 5 unchanged` for the snapshot results of an update run. */
+export function snapshotSummary(snapshots) {
+  const n = (status) => snapshots.filter((s) => s.status === status).length;
+  return `Snapshots: ${n(SNAPSHOT_STATUS.CREATED)} created, ${n(SNAPSHOT_STATUS.UPDATED)} updated, ${n(SNAPSHOT_STATUS.PRUNED)} pruned, ${n(SNAPSHOT_STATUS.SAME)} unchanged.`;
+}
 
 const normalise = (s) => String(s).replace(/\r\n/g, '\n').replace(/\s+$/, '');
 
@@ -34,28 +57,30 @@ export function diffLines(expected, actual, max = 20) {
 }
 
 /**
- * Compare `actual` with the file. `update` writes it instead. status: same | created | updated | changed | missing.
+ * Compare `actual` with the file. `update` writes it instead. status: see SNAPSHOT_STATUS.
  * `diff` only on changed.
  */
 export function compareSnapshot(file, actual, { update = false } = {}) {
   const have = existsSync(file) ? readFileSync(file, 'utf8') : null;
   const same = have !== null && normalise(have) === normalise(actual);
-  if (same) return { status: 'same' };
+  if (same) return { status: SNAPSHOT_STATUS.SAME };
   if (update) {
     mkdirSync(dirname(file), { recursive: true });
     writeFileSync(file, normalise(actual) + '\n');
-    return { status: have === null ? 'created' : 'updated' };
+    return { status: have === null ? SNAPSHOT_STATUS.CREATED : SNAPSHOT_STATUS.UPDATED };
   }
-  return have === null ? { status: 'missing' } : { status: 'changed', diff: diffLines(have, actual).join('\n') };
+  return have === null ? { status: SNAPSHOT_STATUS.MISSING } : { status: SNAPSHOT_STATUS.CHANGED, diff: diffLines(have, actual).join('\n') };
 }
 
-/** The finding for a changed or missing snapshot. The id includes a hash of what was seen, so a second walk must see the same change. */
-export function snapshotFinding(ctx, { name, target, file: abs, actual, status, diff }) {
+/**
+ * The finding for a changed or missing snapshot. The id is flow + checkpoint (the file's name, width included) + rule: what was
+ * seen is not in it, so a page that differs from the file in both walks of the gate is one finding, whatever it showed.
+ */
+export function snapshotFinding(ctx, { name, target, file: abs, status, diff }) {
   const file = relative(process.cwd(), abs) || abs;
-  const changed = status === 'changed';
+  const changed = status === SNAPSHOT_STATUS.CHANGED;
   return makeFinding(ctx, {
-    source: SOURCE.STRUCTURE, rule: changed ? SNAPSHOT_RULES.CHANGED : SNAPSHOT_RULES.MISSING, wcag: [...SNAPSHOT_WCAG], severity: SEVERITY.REQUIRED,
-    target, idTarget: `${target}#${createHash('sha1').update(normalise(actual)).digest('hex').slice(0, 12)}`,
+    source: SOURCE.STRUCTURE, rule: changed ? SNAPSHOT_RULES.CHANGED : SNAPSHOT_RULES.MISSING, wcag: [...SNAPSHOT_WCAG], severity: SEVERITY.REQUIRED, target,
     message: changed
       ? `ARIA snapshot "${name}" differs from ${file}. If the change is intended, run with --update-snapshots and review the file in the PR.\n${diff}`
       : `No snapshot yet for "${name}" (${file}): run with --update-snapshots to write it.`,

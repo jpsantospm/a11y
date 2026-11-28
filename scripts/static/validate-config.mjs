@@ -52,6 +52,7 @@ export function validateConfig(config) {
     flow.steps.forEach((s, k) => {
       if (s.name === undefined) return;
       if (names.has(s.name)) errors.push(`/flows/${i}/steps/${k}/name: duplicate ariaSnapshot name "${s.name}" in flow "${flow.id}"`);
+      if (/-\d+$/.test(s.name)) errors.push(`/flows/${i}/steps/${k}/name: ariaSnapshot name "${s.name}" ends in -<digits>, which collides with the per-width files (<name>-<width>.yml); rename it`);
       names.add(s.name);
     });
   });

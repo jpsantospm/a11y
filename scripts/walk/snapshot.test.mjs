@@ -1,9 +1,9 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { mkdtempSync, readFileSync } from 'node:fs';
+import { mkdtempSync, readFileSync, mkdirSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { diffLines, compareSnapshot, snapshotPath, snapshotFinding } from './snapshot.mjs';
+import { diffLines, compareSnapshot, snapshotPath, snapshotFinding, orphanSnapshots, ciRefusal, SNAPSHOT_STATUS } from './snapshot.mjs';
 
 test('diffLines shows removed and added lines with one line of context', () => {
   const d = diffLines('- navigation:\n  - link "Home"\n  - link "Docs"\n  - link "Help"\n', '- navigation:\n  - link "Home"\n  - link "Guides"\n  - link "Help"\n');
@@ -35,11 +35,35 @@ test('compareSnapshot: missing, created, same, changed, updated', () => {
   assert.equal(compareSnapshot(file, '- b', { update: true }).status, 'same');
 });
 
-test('snapshotFinding: required, structure, WCAG 1.3.1 and 4.1.2; id depends on what was seen', () => {
+test('snapshotFinding: required, structure, WCAG 1.3.1 and 4.1.2; the id does not depend on what was seen', () => {
   const ctx = { flow: 'home', checkpoint: 'nav', width: 1280 };
   const base = { name: 'nav', target: 'getByRole("navigation")', file: 'x.yml', status: 'changed', diff: '- a\n+ b' };
-  const a = snapshotFinding(ctx, { ...base, actual: '- b' }), b = snapshotFinding(ctx, { ...base, actual: '- c' });
+  const a = snapshotFinding(ctx, { ...base, diff: '- a\n+ b' }), b = snapshotFinding(ctx, { ...base, diff: '- a\n+ c' });
   assert.deepEqual([a.rule, a.source, a.severity, a.wcag], ['aria-snapshot-changed', 'structure', 'required', ['1.3.1', '4.1.2']]);
-  assert.notEqual(a.id, b.id);
-  assert.match(snapshotFinding(ctx, { ...base, status: 'missing', actual: '- b' }).message, /--update-snapshots/);
+  assert.equal(a.id, b.id);
+  assert.notEqual(a.id, snapshotFinding({ ...ctx, checkpoint: 'nav-320' }, base).id, 'the width is in the checkpoint');
+  const m = snapshotFinding(ctx, { ...base, status: 'missing' });
+  assert.equal(m.rule, 'aria-snapshot-missing');
+  assert.notEqual(m.id, a.id);
+  assert.match(m.message, /--update-snapshots/);
+});
+
+test('SNAPSHOT_STATUS is frozen', () => {
+  assert.ok(Object.isFrozen(SNAPSHOT_STATUS));
+  assert.equal(SNAPSHOT_STATUS.CHANGED, 'changed');
+});
+
+test('orphanSnapshots: yml files no step of the flow produces', () => {
+  const dir = mkdtempSync(join(tmpdir(), 'snap-'));
+  mkdirSync(join(dir, 'home'));
+  for (const f of ['nav.yml', 'region-320.yml', 'region-1280.yml', 'old.yml', 'region-768.yml', 'notes.txt']) writeFileSync(join(dir, 'home', f), '- a\n');
+  const flow = { id: 'home', steps: [{ goto: '/' }, { ariaSnapshot: { css: 'nav' }, name: 'nav' }, { ariaSnapshot: { css: 'main' }, name: 'region', widths: [320, 1280] }, { scan: 'p' }] };
+  assert.deepEqual(orphanSnapshots(dir, flow).map((f) => f.replace(dir, '')).sort(), ['/home/old.yml', '/home/region-768.yml']);
+  assert.deepEqual(orphanSnapshots(dir, { id: 'none', steps: [] }), [], 'no folder, no orphans');
+});
+
+test('ciRefusal: --update-snapshots is refused when CI is set', () => {
+  assert.match(ciRefusal({ CI: 'true' }), /CI/);
+  assert.equal(ciRefusal({}), null);
+  assert.equal(ciRefusal({ CI: '' }), null);
 });

@@ -30,9 +30,9 @@ The output starts with one line per data state group (`State <state|base>: <flow
 
 ### ARIA snapshots
 
-`ariaSnapshot` steps (rules: `references/config.md` § Flows) are compared on every walk. A difference or a missing file is a `required` finding that fails the gate (exit 1) and is printed with a short diff, in its own section ("ARIA snapshot differences"). It is never a known failure: a known-failures entry does not accept it, `--seed` does not seed it, and it never appears in `new-entries.json`. The second walk applies: the same difference must be seen twice, else it is listed as unstable.
+`ariaSnapshot` steps (rules: `references/config.md` § Flows) are compared on every walk. A difference or a missing file is a `required` finding that fails the gate (exit 1) and is printed with a short diff, in its own section ("ARIA snapshot differences"). It is never a known failure: a known-failures entry does not accept it, `--seed` does not seed it, and it never appears in `new-entries.json`. The second walk applies to a difference: it must differ from the file in both walks (what it shows may differ between them), else it is listed as unstable. A missing file fails at once, with no second walk.
 
-`--update-snapshots` (also on `a11y walk`) writes the files instead of comparing, prints `Snapshot created|updated: <file>` for each that changed, and reports no snapshot findings. Run it locally after an intended change; the CI workflow never passes it.
+`--update-snapshots` (also on `a11y walk`) writes the files instead of comparing, prints `Snapshot created|updated: <file>` for each that changed, and reports no snapshot findings, then `Snapshots: N created, N updated, N pruned, N unchanged.`. Run it locally after an intended change; it is refused (exit 2) when `CI` is set. `*.yml` files in a walked flow's folder that no step produces are listed as orphans (not failing); add `--prune-snapshots` (only with `--update-snapshots`) to delete them.
 
 ### Confirmed by a second walk
 
