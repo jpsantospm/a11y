@@ -57,7 +57,7 @@ Show this whenever Light is chosen, and put it at the top of the audit:
 
 - The audience, the operator or the markets change.
 - A tool built for staff is opened to customers, or sold or white-labelled.
-- `triage.decidedOn` is over 12 months old (`isTriageStale` in `scripts/static/triage.mjs`). Say so and ask for a one-line confirm of the answers ("still true?"); don't silently reuse them.
+- `triage.decidedOn` is over 12 months old (`isTriageStale` in [`scripts/static/triage.mjs`](https://github.com/jpsantospm/a11y/blob/main/scripts/static/triage.mjs)). Say so and ask for a one-line confirm of the answers ("still true?"); don't silently reuse them.
 
 ## Changing the track
 

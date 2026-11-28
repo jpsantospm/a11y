@@ -4,7 +4,7 @@
 
 **If you don't:** fixes regress silently, or you must fix everything before any protection starts.
 
-Commands, flags and exit codes: `scripts/gate/README.md`. This file says why and what.
+Commands, flags and exit codes: [`scripts/gate/README.md`](https://github.com/jpsantospm/a11y/blob/main/scripts/gate/README.md). This file says why and what.
 
 ## Rules
 
@@ -23,7 +23,7 @@ A separately built login or identity-provider page gets the same checks only whe
 
 ## Where
 
-One blocking job on hosted Linux plus a local command; CI runs the kit with npx, pinned to a commit (nothing is copied into the project). No new pre-commit hook. CI template: `scripts/gate/ci/github-actions.yml`.
+One blocking job on hosted Linux plus a local command; CI runs the kit with npx, pinned to a commit (nothing is copied into the project). No new pre-commit hook. CI template: [`scripts/gate/ci/github-actions.yml`](https://github.com/jpsantospm/a11y/blob/main/scripts/gate/ci/github-actions.yml).
 
 ## Lint
 

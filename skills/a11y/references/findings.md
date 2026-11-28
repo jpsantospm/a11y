@@ -6,7 +6,7 @@
 
 ## Severity (the order every report uses)
 
-The rule lives in one place, `severityFor` in `scripts/findings.mjs`. The walk checks go through it. Lint and rendered-HTML findings take their severity from the lint config (error → `required`, warning → `recommended`); the kit's configs set rules that cite no WCAG criterion to warn (list in `stacks.md`). This table explains the levels.
+The rule lives in one place, `severityFor` in [`scripts/findings.mjs`](https://github.com/jpsantospm/a11y/blob/main/scripts/findings.mjs). The walk checks go through it. Lint and rendered-HTML findings take their severity from the lint config (error → `required`, warning → `recommended`); the kit's configs set rules that cite no WCAG criterion to warn (list in `stacks.md`). This table explains the levels.
 
 | Level | Meaning |
 |---|---|

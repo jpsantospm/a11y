@@ -1,6 +1,6 @@
 # gate
 
-Proposes the CI gate, the known-failures baseline and the definition of done; writes after approval. Rules, flags and exit codes: `scripts/gate/README.md`; why: `references/failure-baseline-gate.md`. Done when the gate runs green locally on the baseline and each item is approved or dropped.
+Proposes the CI gate, the known-failures baseline and the definition of done; writes after approval. Rules, flags and exit codes: [`scripts/gate/README.md`](https://github.com/jpsantospm/a11y/blob/main/scripts/gate/README.md); why: `references/failure-baseline-gate.md`. Done when the gate runs green locally on the baseline and each item is approved or dropped.
 
 The gate fails (exit 1) only on a **new `required`** finding or a **stale** entry; `recommended`, `optional` and `needs-human` never fail it. The list should only shrink: with `--base-ref <ref>` (CI passes it on pull requests) the gate lists known failures added since that ref, with their reasons, so a reviewer sees them; it never changes the exit code. Exit 2 means a tool produced nothing (a report missing or invalid, a flow failed, the browser didn't start, or `stack.lint.tool` is set but no `--lint` was given): fix it, never bypass.
 
