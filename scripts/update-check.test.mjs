@@ -4,7 +4,7 @@ import { mkdtempSync, mkdirSync, writeFileSync, readFileSync, readdirSync } from
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { execFileSync } from 'node:child_process';
-import { updateCheck, localVersion, repoFromSource, DEFAULT_SOURCE } from './update-check.mjs';
+import { updateCheck, localVersion, installedCommit, repoFromSource, DEFAULT_SOURCE } from './update-check.mjs';
 
 const A = 'a'.repeat(40), B = 'b'.repeat(40);
 const dir = () => mkdtempSync(join(tmpdir(), 'a11y-uc-'));
@@ -43,7 +43,7 @@ test('up to date, newer available (with compare URL), unknown local', async () =
   assert.match(out, /npx skills update a11y/);
   assert.match(out, new RegExp(`github.com/jpsantospm/a11y/compare/${A}...${B}`));
   assert.equal(out.split('\n').length, 1);
-  assert.match(await updateCheck(base()), /installed by copy.*npx skills add jpsantospm\/a11y/);
+  assert.match(await updateCheck(base()), /Can.t tell.*npx skills add jpsantospm\/a11y/);
 });
 
 test('any remote failure prints one line and never throws', async () => {
@@ -159,4 +159,15 @@ test('the cache is written under the working folder, not the kit\'s project', as
   await updateCheck(base({ projectDir: cwd, skillDir: kit }));
   assert.equal(readdirSync(join(cwd, '.a11y')).includes('update-check.json'), true);
   assert.equal(readdirSync(join(kit, '.a11y')).length, 0);
+});
+
+test('installedCommit: the lock commit, found walking up from a subfolder; null without one', () => {
+  const project = dir();
+  const sub = join(project, 'apps', 'web');
+  mkdirSync(sub, { recursive: true });
+  assert.equal(installedCommit(sub), null);
+  writeFileSync(join(project, 'skills-lock.json'), lock({ source: 'jpsantospm/a11y', commit: A }));
+  assert.equal(installedCommit(sub), A);
+  writeFileSync(join(project, 'skills-lock.json'), lock({ source: 'jpsantospm/a11y' }));
+  assert.equal(installedCommit(sub), null);
 });
