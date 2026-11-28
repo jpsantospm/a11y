@@ -4,16 +4,19 @@ A few short questions at setup pick how much of the kit applies. The strongest t
 
 ## Setup questions (the one batch)
 
-`setup` asks at most about eight, in one batch, in the project's `audit` language, in plain words. This section owns them; `modes/setup.md` links here. Skip any the person already answered.
+`setup` asks six questions, seven when the flows need a login, in one batch, in the project's `audit` language, in plain words. This section owns them; `modes/setup.md` links here. Skip any the person already answered.
 
 1. **Who uses it?** (pick all that apply) a) the general public or consumers · b) business customers (other companies) · c) our own staff only.
 2. **Who runs it?** a) a private company · b) a public body (government, a municipality, a state school or hospital, or a body they fund or control).
 3. **Only when 1 is "business customers" and nothing else:** do those customers resell it or put their own brand on it for consumers? (yes / no). That is `resold`.
 4. **Which countries or regions is it offered in?** → `markets`. Optional on Middle and Light.
 5. **What address does the app run on, and how do you start it?** (the start command is detected when there is a `dev` or `start` script).
-6. **"These are the main flows. Right?"** One confirmation of the drafted list (three to five things people most need to do, from routes and E2E test titles).
+6. **"These are the main flows. Right?"** One confirmation of the drafted list (three to five things people most need to do, from routes and E2E test titles, or from the router file when there are no E2E tests: see `modes/setup.md` step 5).
+7. **Only when the main flows are behind sign-in:** "Do the main flows need a login? Which environment variable names hold the test user's login? (names only, never values)". Setup drafts `valueEnv` from the names.
 
-Deferred, not asked in setup: data state and env var names per flow → `walk`; testers and readers → `release`; the statement page and, on Middle, "Does any contract or tender ask for a statement?" → `audit`; CI now → `gate`.
+For each question the agent may show its detected or guessed answer next to it, marked as a guess, for the person to confirm or correct.
+
+Deferred, not asked in setup: account state and other data per flow → `walk`; testers and readers → `release`; the statement page and, on Middle, "Does any contract or tender ask for a statement?" → `audit`; CI now → `gate`.
 
 Consumers in the EU are **not asked**: `triage.euConsumers` is derived (true when `markets` has `EU` or an EU member-state code and the audience includes `public`).
 

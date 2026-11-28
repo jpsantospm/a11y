@@ -9,7 +9,7 @@ One file at the project root. It never holds secrets, only the names of environm
 | Field | How it gets filled |
 |---|---|
 | `project.name` | Detected: `name` in `package.json`, else the repo folder name |
-| `project.glossaryFile` | Detected: `CONTEXT.md`, `GLOSSARY.md` or `docs/glossary.md`; else the UI's screen names are used |
+| `project.glossaryFile` | Detected: `CONTEXT.md`, `GLOSSARY.md` or `docs/glossary.md`; a path outside the project root (for example `../CONTEXT.md` in a monorepo) is fine; else the UI's screen names are used |
 | `project.languages.*` | Detected: `<html lang>` and locale folders; shown in the draft config for the person to correct |
 
 ## Triage and markets
@@ -48,8 +48,8 @@ The computed track and whether EU consumers are involved are derived, never stor
 | `flows[].steps` | Drafted from E2E tests and routes, with at least one `scan`; refined at `walk` |
 | `flows[].after` | A setup flow (for example sign-in) run once per width, its login reused. Set when a flow needs a signed-in account |
 | `flows[].widths`, `steps[].widths` | Limit where a flow or step runs (a mobile-only menu); set during drafting |
-| `flows[].data.state` / `setup` | Deferred to `walk`: asked per flow |
-| env var names (`valueEnv`) | Deferred to `walk`: asked per flow. Names only, never values |
+| `flows[].data.state` / `setup` | Left out of the setup draft; set by `walk`, asked per flow. Route params the agent cannot know stay a placeholder for `walk` to fill |
+| env var names (`valueEnv`) | Asked in setup when the flows need a login; otherwise deferred to `walk`. Names only, never values |
 | `flows[].walkedOn` | Set by the kit after a walk |
 
 ## People, documents, gate
