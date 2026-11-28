@@ -66,7 +66,7 @@ async function lsRemoteHead(url, ref) {
   return (lines.find(([, name]) => name?.endsWith('^{}')) ?? lines[0])?.[0];
 }
 
-/** `<project>/.a11y/update-check.json` when `.a11y/` exists, else a per-project file in the temp folder (never shared across projects). */
+/** `update-check.json` in the working folder's `.a11y/` (`<projectDir>/.a11y/`) when that folder exists, else a per-project file in the temp folder (never shared across projects). */
 const cachePath = (projectDir, tmp) => {
   if (existsSync(join(projectDir, '.a11y'))) return join(projectDir, '.a11y', 'update-check.json');
   return join(tmp, `a11y-update-check-${createHash('sha256').update(resolve(projectDir)).digest('hex').slice(0, 12)}.json`);

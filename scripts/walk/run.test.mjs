@@ -14,6 +14,9 @@ const PAGES = {
   '/slow200': '<html lang="en"><head><title>Slow page</title></head><body><main><h1>Hello, Ana</h1></main></body></html>',
   '/start': '<html lang="en"><head><title>Start</title></head><body><main><h1>Start</h1><a href="/slow200">Go</a><a href="/slow500">Break</a></main></body></html>',
   '/slow500': '<html lang="en"><head><title>x</title></head><body><main><h1>Oops</h1></main></body></html>',
+  '/mid': '<html lang="en"><head><title>m</title></head><body><main><h1>Mid</h1><script>if(document.cookie.includes("s=1"))document.cookie="t=1; path=/"</script></main></body></html>',
+  '/top': '<html lang="en"><head><title>t</title></head><body><main><h1>Top</h1><script>if(!document.cookie.includes("t=1"))document.body.insertAdjacentHTML("beforeend","<img src=x.png>")</script></main></body></html>',
+  '/spa': '<html lang="en"><head><title>s</title></head><body><main><h1>Spa</h1><button onclick="history.pushState({},\'\',\'/spa2\')">Go</button></main></body></html>',
   '/app': '<html lang="en"><head><title>a</title></head><body><main><h1>App</h1><script>if(!document.cookie.includes("s=1"))document.body.insertAdjacentHTML("beforeend","<img src=x.png>")</script></main></body></html>',
 };
 before(async () => {
@@ -164,4 +167,34 @@ test('withSetups follows after chains once each and rejects unknown setups and c
 test('a flow with a todo step is refused before the browser starts, naming the flow and step', async () => {
   const flows = [{ id: 'sign-in', steps: [{ goto: '/login' }, { fill: { label: 'Email' }, value: 'x', todo: 'check the label on the real page' }, { scan: 's' }] }];
   await assert.rejects(walkFlows({ flows, stack: { app: { baseUrl: 'http://x.test' } } }, flows), /sign-in.*todo.*check the label on the real page/s);
+});
+
+test('a chain of three flows carries each login into the next', async (t) => {
+  if (skip) return t.skip(skip);
+  const flows = [
+    login,
+    { id: 'mid', after: 'login', steps: [{ goto: '/mid' }] },
+    { id: 'top', after: 'mid', widths: [1280], steps: [{ goto: '/top' }, { scan: 'top' }] },
+  ];
+  const [r] = await walkFlows({ flows, stack: { app: { baseUrl: base } } }, [flows[2]], { only: ['axe'] });
+  assert.deepEqual(r.errors, []);
+  assert.ok(!r.findings.some((f) => f.rule === 'image-alt'), 'the cookie set in the middle flow reached the last one');
+});
+
+test('expectStatus on a step that makes no document request is a flow error', async (t) => {
+  if (skip) return t.skip(skip);
+  const flows = [{ id: 'spa', widths: [1280], steps: [{ goto: '/spa' }, { click: { role: 'button', name: 'Go' }, expectStatus: 404 }, { scan: 'x' }] }];
+  const [r] = await walkFlows({ flows, stack: { app: { baseUrl: base } } }, flows, { only: ['axe'] });
+  assert.match(r.errors[0], /expectStatus set but the step made no document request/);
+});
+
+import { noteScanned } from './run.mjs';
+
+test('noteScanned merges a scan whose URL differs only in the query and notes it', () => {
+  const m = new Map();
+  noteScanned(m, { step: 1, checkpoint: 'sign-in', url: 'https://k.test/auth?code_challenge=a&state=1' });
+  noteScanned(m, { step: 1, checkpoint: 'sign-in', url: 'https://k.test/auth?code_challenge=b&state=2' });
+  noteScanned(m, { step: 2, checkpoint: 'home', url: 'https://k.test/home' });
+  noteScanned(m, { step: 2, checkpoint: 'home', url: 'https://k.test/home' });
+  assert.deepEqual([...m.values()].map((p) => [p.url, p.queryVaries ?? false]), [['https://k.test/auth', true], ['https://k.test/home', false]]);
 });
