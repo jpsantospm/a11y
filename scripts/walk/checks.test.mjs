@@ -201,7 +201,7 @@ test('axe label-content-name-mismatch (2.5.3, experimental in axe) is enabled an
   assert.equal(f.severity, 'required');
 });
 
-test('checkTitles: empty title is required; same title on different paths is one recommended finding listing the paths', async () => {
+test('checkTitles: empty titles are left to axe document-title; same title on different paths is one recommended finding listing the paths', async () => {
   const { checkTitles } = await import('./checks.mjs');
   const scans = [
     { checkpoint: 'a', url: 'http://x.test/a?q=1', title: 'App' },
@@ -217,10 +217,7 @@ test('checkTitles: empty title is required; same title on different paths is one
   assert.deepEqual(dup[0].wcag, ['2.4.2']);
   assert.match(dup[0].message, /\/a, \/b/);
   assert.doesNotMatch(dup[0].message, /\/c/);
-  const empty = fs.filter((f) => f.rule === 'page-title-empty');
-  assert.equal(empty.length, 1);
-  assert.equal(empty[0].severity, 'required');
-  assert.equal(empty[0].checkpoint, 'd');
+  assert.equal(fs.filter((f) => f.checkpoint === 'd').length, 0);
 });
 
 test('runChecks records the URL the page ended on, and the requested one when it differs', async (t) => {
