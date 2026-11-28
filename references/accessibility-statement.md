@@ -10,7 +10,7 @@ There is **no official private-sector statement template** in the EU. The public
 
 ## What the EAA requires (services)
 
-Directive (EU) 2019/882:
+Directive (EU) 2019/882 (the law says "compliant" / "not compliant"; in the kit's WCAG terms, *conformant* / *not conformant*):
 - Information on how the service meets the accessibility requirements, in the terms and conditions or an equivalent document (Art. 13(2), Annex V(1)).
 - Public, in written and oral format, including in an accessible form, kept for as long as the service runs (Art. 13(2)).
 - Procedures that keep the service compliant as it changes (Art. 13(3)); information showing how delivery and its monitoring ensure compliance (Annex V(3)).
