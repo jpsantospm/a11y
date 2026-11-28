@@ -28,6 +28,12 @@ The gate never passes silently. Every run writes `findings.json`, `result.txt` a
 
 The output starts with one line per data state group (`State <state|base>: <flow> (<findings>), ...`, and an `error:` line when that state failed). If a state fails, the gate still writes the findings and HTML of the states that finished, and exits `2`.
 
+### ARIA snapshots
+
+`ariaSnapshot` steps (rules: `references/config.md` § Flows) are compared on every walk. A difference or a missing file is a `required` finding that fails the gate (exit 1) and is printed with a short diff, in its own section ("ARIA snapshot differences"). It is never a known failure: a known-failures entry does not accept it, `--seed` does not seed it, and it never appears in `new-entries.json`. The second walk applies: the same difference must be seen twice, else it is listed as unstable.
+
+`--update-snapshots` (also on `a11y walk`) writes the files instead of comparing, prints `Snapshot created|updated: <file>` for each that changed, and reports no snapshot findings. Run it locally after an intended change; the CI workflow never passes it.
+
 ### Confirmed by a second walk
 
 A chat widget or a late-loading region can make a finding come and go (a real run seeded 23 failures where the dry run just before found 24). So before failing on a difference, the gate walks again, once, only the flows that have a new entry or a stale one (managed: through the same per-state stack; with `--no-stack`: against what is running). A new or stale entry fails only if the second walk agrees. An entry that differs between the two walks is **unstable**: it is listed (flow, rule, target) and does not fail. No difference means no second walk. Static (lint) entries are not re-walked. With `--seed` over an existing list (`--force` or `--dry-run`), differing flows are walked again and unstable new findings are left out of the seed; with no list, seeding is as before.

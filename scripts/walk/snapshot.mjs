@@ -1,0 +1,63 @@
+// ARIA snapshot steps: pin the accessibility tree of a region in a committed file, compare on every walk.
+import { readFileSync, writeFileSync, mkdirSync, existsSync } from 'node:fs';
+import { dirname, join, relative } from 'node:path';
+import { createHash } from 'node:crypto';
+import { SEVERITY, SOURCE, makeFinding } from '../findings.mjs';
+
+export const SNAPSHOT_RULES = Object.freeze({ CHANGED: 'aria-snapshot-changed', MISSING: 'aria-snapshot-missing' });
+export const DEFAULT_SNAPSHOTS_DIR = 'docs/accessibility/snapshots';
+export const SNAPSHOT_WCAG = Object.freeze(['1.3.1', '4.1.2']);
+
+export const isSnapshotFinding = (f) => Object.values(SNAPSHOT_RULES).includes(f?.rule);
+
+/** `<dir>/<flow>/<name>.yml`; with `width` (step has `widths`): `<name>-<width>.yml`. */
+export const snapshotPath = (dir, flow, name, width) => join(dir, flow, `${name}${width == null ? '' : `-${width}`}.yml`);
+
+const normalise = (s) => String(s).replace(/\r\n/g, '\n').replace(/\s+$/, '');
+
+/** Short unified-style diff: `-` expected only, `+` actual only, context 1 line, at most `max` lines. */
+export function diffLines(expected, actual, max = 20) {
+  const a = normalise(expected).split('\n'), b = normalise(actual).split('\n');
+  const dp = Array.from({ length: a.length + 1 }, () => new Array(b.length + 1).fill(0));
+  for (let i = a.length - 1; i >= 0; i--) for (let j = b.length - 1; j >= 0; j--) dp[i][j] = a[i] === b[j] ? dp[i + 1][j + 1] + 1 : Math.max(dp[i + 1][j], dp[i][j + 1]);
+  const ops = [];
+  let i = 0, j = 0;
+  while (i < a.length || j < b.length) {
+    if (i < a.length && j < b.length && a[i] === b[j]) { ops.push([' ', a[i]]); i++; j++; }
+    else if (i < a.length && (j === b.length || dp[i + 1][j] >= dp[i][j + 1])) { ops.push(['-', a[i]]); i++; }
+    else { ops.push(['+', b[j]]); j++; }
+  }
+  const keep = ops.map(([k], n) => k !== ' ' || ops[n - 1]?.[0] === '+' || ops[n - 1]?.[0] === '-' || ops[n + 1]?.[0] === '+' || ops[n + 1]?.[0] === '-');
+  const out = [];
+  ops.forEach(([k, text], n) => { if (keep[n]) out.push(`${k} ${text}`); else if (out.at(-1) !== '  …') out.push('  …'); });
+  return out.length > max ? [...out.slice(0, max), `  … (${out.length - max} more lines)`] : out;
+}
+
+/**
+ * Compare `actual` with the file. `update` writes it instead. status: same | created | updated | changed | missing.
+ * `diff` only on changed.
+ */
+export function compareSnapshot(file, actual, { update = false } = {}) {
+  const have = existsSync(file) ? readFileSync(file, 'utf8') : null;
+  const same = have !== null && normalise(have) === normalise(actual);
+  if (same) return { status: 'same' };
+  if (update) {
+    mkdirSync(dirname(file), { recursive: true });
+    writeFileSync(file, normalise(actual) + '\n');
+    return { status: have === null ? 'created' : 'updated' };
+  }
+  return have === null ? { status: 'missing' } : { status: 'changed', diff: diffLines(have, actual).join('\n') };
+}
+
+/** The finding for a changed or missing snapshot. The id includes a hash of what was seen, so a second walk must see the same change. */
+export function snapshotFinding(ctx, { name, target, file: abs, actual, status, diff }) {
+  const file = relative(process.cwd(), abs) || abs;
+  const changed = status === 'changed';
+  return makeFinding(ctx, {
+    source: SOURCE.STRUCTURE, rule: changed ? SNAPSHOT_RULES.CHANGED : SNAPSHOT_RULES.MISSING, wcag: [...SNAPSHOT_WCAG], severity: SEVERITY.REQUIRED,
+    target, idTarget: `${target}#${createHash('sha1').update(normalise(actual)).digest('hex').slice(0, 12)}`,
+    message: changed
+      ? `ARIA snapshot "${name}" differs from ${file}. If the change is intended, run with --update-snapshots and review the file in the PR.\n${diff}`
+      : `No snapshot yet for "${name}" (${file}): run with --update-snapshots to write it.`,
+  });
+}

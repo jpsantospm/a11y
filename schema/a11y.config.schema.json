@@ -421,6 +421,11 @@
         "rawOutput": {
           "type": "string",
           "default": ".a11y/"
+        },
+        "snapshots": {
+          "type": "string",
+          "default": "docs/accessibility/snapshots",
+          "description": "Where ARIA snapshot files are stored, one folder per flow. Committed."
         }
       }
     },
@@ -666,6 +671,30 @@
           "properties": {
             "waitFor": {
               "$ref": "#/$defs/locator"
+            },
+            "widths": {
+              "$ref": "#/$defs/stepWidths"
+            },
+            "todo": {
+              "$ref": "#/$defs/todo"
+            }
+          }
+        },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "ariaSnapshot",
+            "name"
+          ],
+          "properties": {
+            "ariaSnapshot": {
+              "$ref": "#/$defs/locator"
+            },
+            "name": {
+              "type": "string",
+              "pattern": "^[a-z0-9][a-z0-9._-]*$",
+              "description": "File-safe name of the snapshot, unique in the flow: stored as <docs.snapshots>/<flow>/<name>.yml."
             },
             "widths": {
               "$ref": "#/$defs/stepWidths"

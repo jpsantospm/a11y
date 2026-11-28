@@ -8,7 +8,8 @@ import { pathToFileURL } from 'node:url';
 import { runChecks, checkTitles, planChecks, GATE_CHECKS, CHECK_NAMES } from './checks.mjs';
 import { SEVERITIES, DEFAULT_TARGET } from '../findings.mjs';
 import { afterChain } from '../flows.mjs';
-import { runStep, describeStep } from './steps.mjs';
+import { runStep, describeStep, describeLocator, resolveLocator } from './steps.mjs';
+import { compareSnapshot, snapshotFinding, snapshotPath, DEFAULT_SNAPSHOTS_DIR } from './snapshot.mjs';
 
 export const DEFAULT_WIDTHS = [320, 1280];
 export const viewportFor = (width) => ({ width, height: width <= 390 ? 800 : 900 });
@@ -27,10 +28,11 @@ const runsAt = (item, width) => !item.widths || item.widths.includes(width);
 
 /**
  * Walk one flow at one width. Steps whose `widths` exclude this width are skipped. `only` limits the checks (see
- * runChecks). Returns { findings, checkpoints, ran, skipped, html: [{ name, content }] }. A failing step throws an
+ * runChecks). `ariaSnapshot` steps without `widths` run at `widest` only (all widths when it is not given); they compare with
+ * the files in `snapshotsDir`, or write them with `updateSnapshots`. Returns { findings, checkpoints, ran, skipped, html: [{ name, content }], snapshots: [{ file, status }] }. A failing step throws an
  * error that carries what was found so far in `partial`.
  */
-export async function walkFlow(page, flow, { baseUrl = '', width, target, evidence = 'browser', env = process.env, plan, only, scan = true, errorText = [], log = () => {} } = {}) {
+export async function walkFlow(page, flow, { baseUrl = '', width, target, evidence = 'browser', env = process.env, plan, only, scan = true, errorText = [], snapshotsDir = DEFAULT_SNAPSHOTS_DIR, updateSnapshots = false, widest, log = () => {} } = {}) {
   if (width) await page.setViewportSize(viewportFor(width));
   const w = page.viewportSize().width;
   const state = {};
@@ -39,10 +41,24 @@ export async function walkFlow(page, flow, { baseUrl = '', width, target, eviden
   page.on('response', (res) => {
     if (res.request().isNavigationRequest() && res.frame() === page.mainFrame()) state.response = { status: res.status(), url: res.url() };
   });
-  const findings = [], checkpoints = [], html = [], scanned = [], ran = new Set(), skipped = new Set();
+  const findings = [], checkpoints = [], html = [], scanned = [], snapshots = [], ran = new Set(), skipped = new Set();
   try {
     for (const [index, step] of flow.steps.entries()) {
       if (!runsAt(step, w)) continue;
+      if (step.ariaSnapshot !== undefined) {
+        if (!scan || (!step.widths && widest !== undefined && w !== widest)) continue;
+        log(`  ${describeStep(step).text} as ${step.name}`);
+        await settle(page);
+        const actual = await resolveLocator(page, step.ariaSnapshot).ariaSnapshot();
+        const file = snapshotPath(snapshotsDir, flow.id, step.name, step.widths ? w : null);
+        const r = compareSnapshot(file, actual, { update: updateSnapshots });
+        if (r.status === 'created' || r.status === 'updated') snapshots.push({ file, status: r.status });
+        else if (r.status !== 'same') {
+          const target = describeLocator(step.ariaSnapshot);
+          findings.push(snapshotFinding({ flow: flow.id, checkpoint: step.name, width: w, evidence, target, url: page.url().replace(/^https?:\/\/[^/]+/, '') }, { name: step.name, target, file, actual, ...r }));
+        }
+        continue;
+      }
       log(`  ${describeStep(step).text}`);
       if (step.goto !== undefined || step.click !== undefined) { state.response = undefined; state.expectStatus = step.expectStatus; }
       const hit = await runStep(page, step, { baseUrl, env, state });
@@ -70,10 +86,10 @@ export async function walkFlow(page, flow, { baseUrl = '', width, target, eviden
       r.skipped.forEach((x) => skipped.add(x));
     }
   } catch (e) {
-    e.partial = { findings, checkpoints, scanned, ran: [...ran], skipped: [...skipped], html };
+    e.partial = { findings, checkpoints, scanned, snapshots, ran: [...ran], skipped: [...skipped], html };
     throw e;
   }
-  return { findings, checkpoints, scanned, ran: [...ran], skipped: [...skipped], html };
+  return { findings, checkpoints, scanned, snapshots, ran: [...ran], skipped: [...skipped], html };
 }
 
 /** Wait for the page to load and its requests to go quiet (best effort: a page that never idles is scanned after 2 s). */
@@ -211,7 +227,7 @@ export function withSetups(flows, known) {
  * A flow that fails records its error and keeps its findings; the run goes on.
  * Returns [{ flow, findings (one per id), checkpoints, skipped, widths, html, errors }]. `skipped` = skipped at every width.
  */
-export async function walkFlows(config, flows, { widths, baseUrl, evidence = 'browser', env = process.env, log = () => {}, only } = {}) {
+export async function walkFlows(config, flows, { widths, baseUrl, evidence = 'browser', env = process.env, log = () => {}, only, updateSnapshots = false } = {}) {
   const defaults = [...(widths ?? config.widths ?? DEFAULT_WIDTHS)].sort((a, b) => a - b);
   baseUrl ??= config.stack?.app?.baseUrl ?? '';
   const known = config.flows ?? flows;
@@ -225,6 +241,7 @@ export async function walkFlows(config, flows, { widths, baseUrl, evidence = 'br
   if (missing.length) throw new Error(`Environment variables not set: ${missing.join(', ')}`);
   const target = config.target ?? DEFAULT_TARGET;
   const errorText = config.stack?.app?.errorText ?? [];
+  const snapshotsDir = resolve(config.docs?.snapshots ?? DEFAULT_SNAPSHOTS_DIR);
   if (config.stack?.mockBackend?.ready) await probeReady(config.stack.mockBackend.ready);
   const { chromium } = await import('@playwright/test');
   const browser = await chromium.launch();
@@ -251,7 +268,7 @@ export async function walkFlows(config, flows, { widths, baseUrl, evidence = 'br
       log(`Flow ${flow.id}`);
       const flowWidths = (flow.widths ?? defaults).slice().sort((a, b) => a - b);
       const plan = planChecks(flowWidths);
-      const all = [], html = [], errors = [], checkpoints = new Set(), ran = new Set(), scanned = new Map();
+      const all = [], html = [], snapshots = [], errors = [], checkpoints = new Set(), ran = new Set(), scanned = new Map();
       let skippedEverywhere = null;
       const noteRun = (r) => { r.ran.forEach((x) => ran.add(x)); r.scanned.forEach((p) => noteScanned(scanned, p)); };
       for (const width of flowWidths) {
@@ -261,18 +278,18 @@ export async function walkFlows(config, flows, { widths, baseUrl, evidence = 'br
           const storageState = flow.after ? await storageFor(flow.after, width) : undefined;
           context = await browser.newContext({ viewport: viewportFor(width), ...(storageState ? { storageState } : {}) });
           const page = await context.newPage();
-          const r = await walkFlow(page, flow, { baseUrl, width, target, evidence, env, plan, only, errorText, log });
-          all.push(...r.findings); html.push(...r.html); r.checkpoints.forEach((c) => checkpoints.add(c)); noteRun(r);
+          const r = await walkFlow(page, flow, { baseUrl, width, target, evidence, env, plan, only, errorText, snapshotsDir, updateSnapshots, widest: flowWidths.at(-1), log });
+          all.push(...r.findings); snapshots.push(...r.snapshots); html.push(...r.html); r.checkpoints.forEach((c) => checkpoints.add(c)); noteRun(r);
           skippedEverywhere = skippedEverywhere ? skippedEverywhere.filter((x) => r.skipped.includes(x)) : r.skipped;
         } catch (e) {
           errors.push(`${width}px: ${String(e.message).split('\n')[0]}`);
-          if (e.partial) { all.push(...e.partial.findings); html.push(...e.partial.html); e.partial.checkpoints.forEach((c) => checkpoints.add(c)); noteRun(e.partial); }
+          if (e.partial) { all.push(...e.partial.findings); snapshots.push(...e.partial.snapshots); html.push(...e.partial.html); e.partial.checkpoints.forEach((c) => checkpoints.add(c)); noteRun(e.partial); }
           log(`  failed: ${String(e.message).split('\n')[0]}`);
         } finally { await context?.close(); }
       }
       const scannedAll = [...scanned.values()];
       all.push(...checkTitles(scannedAll, { flow: flow.id, evidence, target }));
-      results.push({ flow: flow.id, findings: dedupe(all), checkpoints: [...checkpoints], skipped: skippedEverywhere ?? [], widths: flowWidths, html, errors, ran: [...ran], scanned: scannedAll });
+      results.push({ flow: flow.id, findings: dedupe(all), checkpoints: [...checkpoints], skipped: skippedEverywhere ?? [], widths: flowWidths, html, errors, ran: [...ran], scanned: scannedAll, snapshots });
     }
     return results;
   } finally { await browser.close(); }
@@ -308,17 +325,18 @@ export function resolveRun(values) {
 }
 
 export async function main(argv = process.argv.slice(2)) {
-  const { values } = parseArgs({ args: argv, options: { config: { type: 'string' }, url: { type: 'string' }, out: { type: 'string' }, flow: { type: 'string' }, widths: { type: 'string' }, evidence: { type: 'string', default: 'browser' } } });
+  const { values } = parseArgs({ args: argv, options: { config: { type: 'string' }, url: { type: 'string' }, out: { type: 'string' }, flow: { type: 'string' }, widths: { type: 'string' }, evidence: { type: 'string', default: 'browser' }, 'update-snapshots': { type: 'boolean', default: false } } });
   const { config, flows, only, raw, widths, note } = resolveRun({ ...values, config: values.config ?? 'a11y.config.json', configGiven: values.config !== undefined });
   if (note) console.log(note);
   const date = new Date().toISOString().slice(0, 10);
-  const results = await walkFlows(config, flows, { widths, evidence: values.evidence, log: console.log, only });
+  const results = await walkFlows(config, flows, { widths, evidence: values.evidence, log: console.log, only, updateSnapshots: values['update-snapshots'] });
   for (const r of results) {
     const dir = join(raw, date, r.flow);
     mkdirSync(dir, { recursive: true });
     writeFileSync(join(dir, 'findings.json'), JSON.stringify(r.findings, null, 2) + '\n');
     writeFileSync(join(dir, 'summary.md'), summarize(r.findings, { flow: r.flow, date, widths: r.widths, checkpoints: r.checkpoints, skipped: r.skipped, evidence: values.evidence, errors: r.errors, ran: r.ran, scanned: r.scanned }));
     writeRenderedHtml(dir, r.html);
+    for (const x of r.snapshots) console.log(` snapshot ${x.status}: ${x.file}`);
     console.log(` wrote ${dir} (${r.findings.length} findings${r.errors.length ? `, ${r.errors.length} error(s)` : ''})`);
   }
   return results.some((r) => r.errors.length) ? 1 : 0;

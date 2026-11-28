@@ -353,3 +353,42 @@ test('seed --force keeps an entry that one walk missed and the other found', asy
   assert.equal(r.code, 0);
   assert.deepEqual(JSON.parse(readFileSync(file, 'utf8')).map((e) => e.id), ['a']);
 });
+
+const snap = (id, flow = 'sign-in') => ({ id, flow, checkpoint: 'nav', rule: 'aria-snapshot-changed', target: 'getByRole("navigation")', severity: 'required', source: 'structure', message: 'ARIA snapshot "nav" differs\n- a\n+ b' });
+
+test('a snapshot difference fails the gate, is not a known failure, and shows the diff', async () => {
+  const r = await runGate({ walk: walkOf([snap('s1')]), knownFailures: [entry('s1')] });
+  assert.equal(r.code, 1);
+  assert.match(r.output, /ARIA snapshot differences \(1\)/);
+  assert.match(r.output, /\+ b/);
+  assert.match(r.output, /--update-snapshots/);
+  assert.equal(r.newEntries.length, 0, 'never offered as a known-failures entry');
+  assert.match(r.output, /Stale entries/, 'an entry for it does not accept it');
+});
+
+test('a snapshot difference must be seen in a second walk; seen once it is unstable and does not fail', async () => {
+  const seen = [];
+  const confirm = (second) => async (ids) => { seen.push(ids); return [{ flow: 'sign-in', findings: second, checkpoints: ['cp'] }]; };
+  const once = await runGate({ walk: walkOf([snap('s1')]), confirm: confirm([]), knownFailures: [] });
+  assert.equal(once.code, 0);
+  assert.deepEqual(seen[0], ['sign-in']);
+  assert.match(once.output, /Unstable/);
+  const twice = await runGate({ walk: walkOf([snap('s1')]), confirm: confirm([snap('s1')]), knownFailures: [] });
+  assert.equal(twice.code, 1);
+  const other = await runGate({ walk: walkOf([snap('s1')]), confirm: confirm([snap('s2')]), knownFailures: [] });
+  assert.equal(other.code, 0, 'a different change the second time is a flake');
+});
+
+test('--seed does not seed snapshot differences and says so', async () => {
+  const file = join(mkdtempSync(join(tmpdir(), 'gate-')), 'kf.json');
+  const r = await runGate({ walk: walkOf([f('a'), snap('s1')]), knownFailures: [], seed: { file, reason: 'x', ticket: '', today: '2026-11-28' } });
+  assert.equal(r.code, 0);
+  assert.deepEqual(JSON.parse(readFileSync(file, 'utf8')).map((e) => e.id), ['a']);
+  assert.match(r.output, /1 ARIA snapshot difference\(s\) were not seeded/);
+});
+
+test('written snapshots are listed', async () => {
+  const r = await runGate({ walk: async () => [{ flow: 'sign-in', findings: [], checkpoints: ['cp'], snapshots: [{ file: 'docs/a.yml', status: 'updated' }] }], knownFailures: [] });
+  assert.equal(r.code, 0);
+  assert.match(r.output, /Snapshot updated: docs\/a\.yml/);
+});

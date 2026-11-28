@@ -79,6 +79,7 @@ How a flow's `data.state` is turned into a running mock. Defined here once; the 
 | `flows[].id`, `story`, `priority` | Drafted from routes and E2E test titles; the person confirms the list in one question |
 | `flows[].steps` | Drafted from E2E tests and routes, with at least one `scan`; refined at `walk`. A `goto` may carry `expectStatus` (a number, for example `404`) to scan an error page on purpose: the navigation must answer with exactly that status, and the `errorText` check is skipped for that page |
 | `steps[]` locators | Names (`name`, `label`, `text`) come from the page itself, never guessed; otherwise the step gets `todo: "<what to check>"` and `walk` asks before running. `exact: true` on role/label/text for short names that a longer one contains (the whole text of an element, case-sensitive) |
+| `steps[]` `ariaSnapshot` | `{ "ariaSnapshot": { <locator> }, "name": "main-nav" }` pins the accessibility tree of a region, so a valid-but-wrong change (a button renamed, a heading level changed, `aria-current` or `aria-expanded` lost, a landmark removed, a list reordered) fails the gate. `name` is file-safe and unique in the flow. Stored as `<docs.snapshots>/<flow>/<name>.yml` (committed). Without `widths` on the step it runs at the flow's widest width and stores one file; with `widths` it runs at each of them and stores `<name>-<width>.yml`. A difference, or no file yet, is a `required` finding (`aria-snapshot-changed` / `aria-snapshot-missing`, WCAG 1.3.1 and 4.1.2) that is **never** a known failure: accept a change with `--update-snapshots` (`walk` or `gate`) and review the file in the PR diff. Text is compared exactly: pick a stable region (a nav, a page header, a widget, an open dialog) with the narrowest locator that holds it; a region with live data (dates, counts, user names) needs mock data or a narrower locator, or it will fail |
 | `flows[].after` | A setup flow (for example sign-in) run once per width, its login reused. Set when a flow needs a signed-in account. A setup flow run `after` by others must `waitFor` something present in every data state (for example the nav), not a state-specific heading |
 | `flows[].widths`, `steps[].widths` | Limit where a flow or step runs (a mobile-only menu); set during drafting |
 | `flows[].data.state` / `setup` | Left out of the setup draft; set by `walk`, asked per flow. Route params the agent cannot know stay a placeholder for `walk` to fill |
@@ -94,6 +95,7 @@ How a flow's `data.state` is turned into a running mock. Defined here once; the 
 | `docs.accessibilityMd`, `docs.dir` | Detected: an existing `ACCESSIBILITY.md`, `docs/` |
 | `docs.statement` | Deferred to `walk` (Full, or Middle when a contract or tender asks): where the page is, if one exists |
 | `docs.rawOutput` | Not asked |
+| `docs.snapshots` | Not asked. Default `docs/accessibility/snapshots`; see `ariaSnapshot` under Flows |
 | `gate.knownFailures` | Not asked |
 | `gate.ci` | Deferred to `gate`: "Add CI now?" |
 | `gate.lightOnPhp` | Optional. Asked on Light + PHP, where there is no lint gate: `walk` (gate on the main flows), `pest` (`assertNoAccessibilityIssues()`) or `none` |

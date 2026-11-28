@@ -198,3 +198,39 @@ test('noteScanned merges a scan whose URL differs only in the query and notes it
   noteScanned(m, { step: 2, checkpoint: 'home', url: 'https://k.test/home' });
   assert.deepEqual([...m.values()].map((p) => [p.url, p.queryVaries ?? false]), [['https://k.test/auth', true], ['https://k.test/home', false]]);
 });
+
+import { mkdtempSync, readFileSync, existsSync, writeFileSync } from 'node:fs';
+import { join } from 'node:path';
+
+const snapPage = (label, level = 2) => `<html lang="en"><head><title>s</title></head><body><main><h1>Home</h1><nav aria-label="Main"><button>${label}</button></nav><h${level}>Section</h${level}></main></body></html>`;
+
+test('ariaSnapshot step: --update writes the file, unchanged passes, a rename or level change is a finding with a diff, a missing file is a finding', async (t) => {
+  if (skip) return t.skip(skip);
+  PAGES['/snap'] = snapPage('Save');
+  const dir = mkdtempSync(join(tmpdir(), 'snaps-'));
+  const flows = [{ id: 'snap', widths: [320, 1280], steps: [
+    { goto: '/snap' }, { ariaSnapshot: { role: 'navigation', name: 'Main' }, name: 'main-nav' },
+    { ariaSnapshot: { css: 'main' }, name: 'region', widths: [320, 1280] }, { scan: 'page' },
+  ] }];
+  const config = { flows, stack: { app: { baseUrl: base } }, docs: { snapshots: dir } };
+  const run = (opts) => walkFlows(config, flows, { only: ['axe'], ...opts }).then((r) => r[0]);
+  const none = await run();
+  assert.deepEqual(none.findings.filter((f) => f.rule.startsWith('aria-snapshot')).map((f) => f.rule), ['aria-snapshot-missing', 'aria-snapshot-missing']);
+  assert.match(none.findings.find((f) => f.rule === 'aria-snapshot-missing').message, /--update-snapshots/);
+  const first = await run({ updateSnapshots: true });
+  assert.deepEqual(first.snapshots.map((s) => s.status), ['created', 'created', 'created']);
+  assert.ok(existsSync(join(dir, 'snap', 'main-nav.yml')), 'no widths: one file, from the widest width');
+  assert.ok(existsSync(join(dir, 'snap', 'region-320.yml')) && existsSync(join(dir, 'snap', 'region-1280.yml')));
+  assert.match(readFileSync(join(dir, 'snap', 'main-nav.yml'), 'utf8'), /navigation "Main"[\s\S]*button "Save"/);
+  assert.deepEqual((await run()).findings.filter((f) => f.rule.startsWith('aria-snapshot')), []);
+  PAGES['/snap'] = snapPage('Submit', 3);
+  const changed = (await run()).findings.filter((f) => f.rule === 'aria-snapshot-changed');
+  assert.equal(changed.length, 2, 'nav and region (region once, deduped over widths)');
+  const nav = changed.find((f) => f.checkpoint === 'main-nav');
+  assert.deepEqual([nav.source, nav.severity, nav.wcag], ['structure', 'required', ['1.3.1', '4.1.2']]);
+  assert.match(nav.message, /- .*button "Save"\n\+ .*button "Submit"/);
+  assert.match(changed.find((f) => f.checkpoint === 'region').message, /heading "Section" \[level=2\]|\[level=3\]/);
+  const upd = await run({ updateSnapshots: true });
+  assert.deepEqual(upd.findings.filter((f) => f.rule.startsWith('aria-snapshot')), []);
+  assert.ok(upd.snapshots.every((s) => s.status === 'updated'));
+});

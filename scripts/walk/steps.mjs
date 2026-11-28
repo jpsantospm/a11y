@@ -1,7 +1,7 @@
 // Turns config steps (see schema/a11y.config.schema.json) into Playwright actions.
 
 const LOCATOR_KEYS = ['role', 'label', 'text', 'testId', 'css'];
-const ACTIONS = ['goto', 'click', 'fill', 'press', 'waitFor', 'scan'];
+const ACTIONS = ['goto', 'click', 'fill', 'press', 'waitFor', 'scan', 'ariaSnapshot'];
 
 /** Pure: a locator spec from the config → { method, args, nth? }. Throws on an unusable spec. */
 export function locatorSpec(spec) {
@@ -39,6 +39,12 @@ export function resolveLocator(page, spec) {
   return nth === undefined ? l : l.nth(nth);
 }
 
+/** Pure: a short description of a locator spec, for a finding's target. */
+export function describeLocator(spec) {
+  const { method, args, nth } = locatorSpec(spec);
+  return `${method}(${args.map((a) => JSON.stringify(a)).join(', ')})${nth === undefined ? '' : `.nth(${nth})`}`;
+}
+
 /** Pure: which action a step is, and its argument. Never includes a secret value. */
 export function describeStep(step) {
   const action = ACTIONS.find((a) => step[a] !== undefined);
@@ -50,11 +56,11 @@ export function describeStep(step) {
 
 /**
  * Run one non-scan step. `state.lastClick` keeps the last clicked locator (the dialog check's opener).
- * Returns the `scan` step untouched for the caller to handle.
+ * Returns the `scan` and `ariaSnapshot` steps untouched for the caller to handle.
  */
 export async function runStep(page, step, { baseUrl = '', env = process.env, state = {} } = {}) {
   const { action } = describeStep(step);
-  if (action === 'scan') return step;
+  if (action === 'scan' || action === 'ariaSnapshot') return step;
   const arg = step[action];
   if (action === 'goto') await page.goto(new URL(arg, baseUrl || undefined).toString());
   else if (action === 'press') await page.keyboard.press(arg);

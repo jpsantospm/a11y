@@ -2,7 +2,7 @@
 Filled by: `setup` (first version), refreshed by `audit`, `gate`, `release`.
 Defaults: every placeholder with a `, or "…"` part keeps that text when the value is not known yet; it names the mode that fills it.
 Config fields: kit.commit, project.name, project.languages.default, triage.track, markets, target, flows, widths,
-  stack.ci, people.*, docs.statement, docs.dir, gate.*.
+  stack.ci, people.*, docs.statement, docs.dir, docs.snapshots, gate.*.
 Track: Full = all sections. Middle = drop § 9 (no statement on this track).
   Light = drop § 9; § 8 may point to an internal channel and adds the staff-accommodation note.
 Section layout adapted from mgifford/ACCESSIBILITY.md (MIT, 1dec2d3); wording is ours.
@@ -43,6 +43,7 @@ Automated checks find only part of the problem (see `references/findings.md`). "
 ## 4. Gates and definition of done
 
 - CI gate: {{what runs, where; known failures in `gate.knownFailures`, or "none yet; set up by gate"}}. It fails on a new required finding and on a stale entry in the known-failures file. Recommended findings never fail it.
+- ARIA snapshots (`{{docs.snapshots}}`, default `docs/accessibility/snapshots`) pin the accessibility tree of key regions. After an intended change run the gate with `--update-snapshots` locally (never in CI) and commit the changed files; they are reviewed in the PR diff.
 - Definition of done for any UI change: `{{docs.dir}}/dod.md` (written by `gate`).
 - How to run the checks locally: `npx -y github:jpsantospm/a11y#{{kit.commit}} a11y gate --config a11y.config.json --flows main --lint <report>` (`setup` fills in the real commit). The kit is not installed in this project; the pin is `kit.commit` in `a11y.config.json`, and the CI workflow reads the same number. To bump it: change `kit.commit` and re-run `npx -y github:jpsantospm/a11y#<new commit> a11y ci --write --force`.
 

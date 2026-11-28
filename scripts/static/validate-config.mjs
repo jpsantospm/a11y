@@ -48,6 +48,12 @@ export function validateConfig(config) {
     if (!flow.steps.some((s) => 'scan' in s)) {
       errors.push(`/flows/${i}/steps: flow "${flow.id}" has no scan step; every flow needs at least one`);
     }
+    const names = new Set();
+    flow.steps.forEach((s, k) => {
+      if (s.name === undefined) return;
+      if (names.has(s.name)) errors.push(`/flows/${i}/steps/${k}/name: duplicate ariaSnapshot name "${s.name}" in flow "${flow.id}"`);
+      names.add(s.name);
+    });
   });
 
   // The computed track is never stored: recompute it from the answers.
