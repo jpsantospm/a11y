@@ -50,7 +50,7 @@ test('a missing rule from another plugin is ignored; a missing accessibility rul
   const other = [{ filePath: 'a.tsx', messages: [msg('react-hooks/exhaustive-deps'), msg('@typescript-eslint/ban-ts-comment'), msg('import/no-unresolved')] }];
   assert.equal(lintReportProblem(other), null);
   assert.deepEqual(readLintReport(other), []);
-  for (const id of ['jsx-a11y/alt-text', 'vuejs-accessibility/alt-text', 'svelte/a11y-missing-attribute', '@angular-eslint/template/alt-text']) {
+  for (const id of ['jsx-a11y/alt-text', 'vuejs-accessibility/alt-text', 'svelte/valid-compile', '@angular-eslint/template/alt-text', '@angular-eslint/template/some-new-rule']) {
     assert.match(lintReportProblem([{ filePath: 'a', messages: [msg(id)] }]), /plugin/);
   }
 });
