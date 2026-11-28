@@ -19,7 +19,7 @@ This file tells contributors and coding agents what accessibility means in this 
 | Standard | WCAG {{target.wcag}} level {{target.level}} |
 | Markets | {{markets, or "not set yet; asked by setup"}} |
 | Track | {{triage.track}} (decided {{triage.decidedOn}}; asked again if audience or markets change, or after 12 months) |
-| Accessibility decider | {{people.a11yDecider, or "not set yet; asked by release"}} |
+| Accessibility decider | {{people.a11yDecider, or "not set yet; to be asked by release"}} |
 | Last reviewed | {{YYYY-MM-DD}} |
 
 ## 2. State today
@@ -65,7 +65,7 @@ Not planned yet; set by `release`. When `release` has chosen the readers (one de
 
 | Platform | Browser | Assistive technology | Who tests |
 |---|---|---|---|
-| {{platform}} | {{browser}} | {{reader}} | {{people.atTesters name, or "not set yet; asked by release"}} |
+| {{platform}} | {{browser}} | {{reader}} | {{people.atTesters name, or "not set yet; to be asked by release"}} |
 
 Pass details: `{{docs.dir}}/manual-pass-<release>.md` (one file per release, a section per platform; written by `release`).
 
