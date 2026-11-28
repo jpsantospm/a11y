@@ -14,7 +14,7 @@ Then ask your agent: **"check this component (or this PR) for accessibility"**. 
 
 ## For a team
 
-`setup` (about eight questions, a config, the stack's lint) → `audit` → `walk` the main flows → `gate` in CI → `release` pass. Each step is its own mode; run `a11y` with no argument and it says where you are and what is next. At the start of each call it also checks, once a day, whether a newer kit is available.
+`setup` (six or seven questions, a config, the stack's lint) → `audit` → `walk` the main flows → `gate` in CI → `release` pass. Each step is its own mode; run `a11y` with no argument and it says where you are and what is next. At the start of each call it also checks, once a day, whether a newer kit is available.
 
 Running the tests: `npm install && npm test`
 
@@ -24,7 +24,7 @@ One skill, `a11y`. Run it with no argument and it reports where the project stan
 
 | Mode | What it does |
 |---|---|
-| `setup` | Run once: about eight questions to pick the right track, detect the stack, write `a11y.config.json`, recommend and set up the stack's lint |
+| `setup` | Run once: six or seven questions to pick the right track, detect the stack, write `a11y.config.json`, recommend and set up the stack's lint |
 | `audit` | Full audit: static checks, a plan for walking the main flows, a short summary up top; writes three files: audit, plan, `ACCESSIBILITY.md` |
 | `walk <chunk>` | Walks one or more user flows in a real browser (Playwright + axe and more); after the first chunk drafts the accessibility statement (Full track) |
 | `gate` | Proposes the CI job, the baseline of known failures and the definition of done |
