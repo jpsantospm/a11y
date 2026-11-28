@@ -9,7 +9,7 @@ import { parse } from 'yaml';
 import { fillTemplate as fillWith, parseBlocks, render, lintReportPath, envNames, detectProject } from './fill.mjs';
 
 const COMMIT = 'c'.repeat(40);
-const A11Y = `npx -y github:jpsantospm/a11y#${COMMIT} a11y`;
+const A11Y = 'npx -y github:jpsantospm/a11y#$A11Y_COMMIT a11y';
 const fillTemplate = (t, c, o = {}) => fillWith(t, c, { commit: COMMIT, ...o });
 
 const template = readFileSync(join(dirname(fileURLToPath(import.meta.url)), 'github-actions.yml'), 'utf8');
@@ -33,7 +33,7 @@ test('React + Playwright fixture: valid YAML, no placeholder left, everything ke
   const doc = parse(text);
   assert.doesNotMatch(text, /<[A-Z0-9_]+>/);
   assert.doesNotMatch(text, /a11y:(block|end|else)/);
-  assert.deepEqual(doc.jobs.gate.env, { A11Y_PASSWORD: '${{ secrets.A11Y_PASSWORD }}', A11Y_USER: '${{ secrets.A11Y_USER }}' });
+  assert.deepEqual(doc.jobs.gate.env, { A11Y_COMMIT: COMMIT, A11Y_PASSWORD: '${{ secrets.A11Y_PASSWORD }}', A11Y_USER: '${{ secrets.A11Y_USER }}' });
   const setup = stepsOf(text)[1];
   assert.equal(setup.with['node-version-file'], '.nvmrc');
   assert.equal(setup.with.cache, 'npm');
@@ -45,7 +45,7 @@ test('React + Playwright fixture: valid YAML, no placeholder left, everything ke
   assert.ok(r.includes(`${A11Y} gate --config a11y.config.json --flows main --lint .a11y/eslint-report.json`));
   assert.doesNotMatch(text, /--prefix|skills\/a11y|node .*gate\.mjs/);
   const cache = stepsOf(text).find((s) => s.uses?.startsWith('actions/cache'));
-  assert.deepEqual(cache.with, { path: '~/.npm', key: `a11y-npx-${COMMIT}` });
+  assert.deepEqual(cache.with, { path: '~/.npm/_npx', key: 'a11y-npx-${{ env.A11Y_COMMIT }}' });
   assert.doesNotMatch(r, /\|\| true/);
   assert.match(r, /-ge 2/);
 });
@@ -54,7 +54,7 @@ test('plain HTML fixture: no node file, no project install, no mock, no lint; st
   const text = fillTemplate(template, plainHtml, { project: { nodeVersionFile: null, packageManager: null } });
   const doc = parse(text);
   assert.doesNotMatch(text, /<[A-Z0-9_]+>/);
-  assert.equal(doc.jobs.gate.env, undefined);
+  assert.deepEqual(doc.jobs.gate.env, { A11Y_COMMIT: COMMIT });
   const setup = stepsOf(text)[1];
   assert.deepEqual(setup.with, { 'node-version': 20 });
   const r = runs(text);
@@ -198,7 +198,7 @@ test('Light with flows: lint-only gate, no walk block; lightOnPhp "walk" brings 
 });
 
 test('html-validate lint goes through the pinned CLI; no kit install, no playwright without a walk', () => {
-  const cfg = { stack: { framework: 'html', lint: { tool: 'html-validate', command: `${A11Y} html-validate -c .htmlvalidate.a11y.json -f json . > hv.json` } }, flows: [] };
+  const cfg = { stack: { framework: 'html', lint: { tool: 'html-validate', command: '<a11y> html-validate -c .htmlvalidate.a11y.json -f json . > hv.json' } }, flows: [] };
   const text = fillTemplate(template, cfg, { project: { nodeVersionFile: null, packageManager: null } });
   assert.doesNotMatch(text, /npm ci --prefix|<[A-Z0-9_]+>/);
   assert.ok(runs(text).includes(`${A11Y} html-validate -c .htmlvalidate.a11y.json`));
@@ -207,12 +207,12 @@ test('html-validate lint goes through the pinned CLI; no kit install, no playwri
 });
 
 test('the commit is required, and must be a full sha', () => {
-  assert.throws(() => fillWith(template, reactPw, { project: proj }), /commit/);
+  assert.throws(() => fillWith(template, reactPw, { project: proj }), /kit\.commit/);
   assert.throws(() => fillWith(template, reactPw, { project: proj, commit: 'abc123' }), /commit/);
 });
 
 test('plain HTML fill: html-validate lint, then walk and gate through the CLI', () => {
-  const cfg = { ...plainHtml, stack: { ...plainHtml.stack, lint: { tool: 'html-validate', command: `${A11Y} html-validate -c .htmlvalidate.a11y.json -f json=.a11y/html-validate-report.json public` } } };
+  const cfg = { ...plainHtml, stack: { ...plainHtml.stack, lint: { tool: 'html-validate', command: '<a11y> html-validate -c .htmlvalidate.a11y.json -f json=.a11y/html-validate-report.json public' } } };
   const text = fillTemplate(template, cfg, { project: { nodeVersionFile: null, packageManager: null } });
   parse(text);
   assert.doesNotMatch(text, /<[A-Z0-9_]+>/);
@@ -299,4 +299,25 @@ test('CLI in a monorepo: writes <git root>/.github/workflows/a11y-<folder>.yml; 
   writeFileSync(join(root, 'a11y.config.json'), JSON.stringify(plainHtml));
   assert.equal(run(root).status, 0);
   assert.equal(existsSync(join(root, '.github', 'workflows', 'a11y.yml')), true);
+});
+
+test('the commit is written once: the job env; cache key, <a11y> and the lint command use it', () => {
+  const cfg = { stack: { framework: 'html', lint: { tool: 'html-validate', command: '<a11y> html-validate -f json=r.json .' } }, flows: [] };
+  const text = fillTemplate(template, cfg, { project: { nodeVersionFile: null, packageManager: null } });
+  assert.equal(text.split(COMMIT).length - 1, 1);
+});
+
+test('main reads kit.commit from the config; --commit overrides; a short sha is refused', () => {
+  const d = mkdtempSync(join(tmpdir(), 'a11y-fill-'));
+  const cfg = join(d, 'a11y.config.json');
+  const write = (kit) => writeFileSync(cfg, JSON.stringify({ ...(kit ? { kit } : {}), stack: { lint: { tool: 'eslint', command: 'npx eslint -f json -o r.json .' } }, flows: [] }));
+  const fill = (...a) => spawnSync(process.execPath, [join(dirname(fileURLToPath(import.meta.url)), 'fill.mjs'), '--config', cfg, ...a], { encoding: 'utf8' });
+  write({ commit: COMMIT });
+  assert.match(fill().stdout, new RegExp(`A11Y_COMMIT: ${COMMIT}`));
+  assert.match(fill('--commit', 'd'.repeat(40)).stdout, new RegExp(`A11Y_COMMIT: ${'d'.repeat(40)}`));
+  assert.notEqual(fill('--commit', 'abc123').status, 0);
+  write({ commit: 'abc' });
+  assert.notEqual(fill().status, 0);
+  write(null);
+  assert.notEqual(fill().status, 0);
 });

@@ -7,6 +7,7 @@
   "additionalProperties": false,
   "required": [
     "version",
+    "kit",
     "project",
     "triage",
     "target",
@@ -18,6 +19,18 @@
     },
     "version": {
       "const": 1
+    },
+    "kit": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["commit"],
+      "properties": {
+        "commit": {
+          "type": "string",
+          "pattern": "^[0-9a-f]{40}$",
+          "description": "The kit commit this project is pinned to (full 40-character sha). The one place to edit: the CI workflow (a11y ci --write --force) and ACCESSIBILITY.md refer to it."
+        }
+      }
     },
     "project": {
       "type": "object",

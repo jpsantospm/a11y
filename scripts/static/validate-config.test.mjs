@@ -21,6 +21,13 @@ test('missing required field is reported', () => {
   has(validateConfig(c), 'markets');
 });
 
+test('kit.commit must be a full sha, and is required', () => {
+  const c = example(); c.kit.commit = 'abc123';
+  has(validateConfig(c), '/kit/commit');
+  const d = example(); delete d.kit;
+  has(validateConfig(d), 'kit');
+});
+
 test('unknown field is rejected', () => {
   const c = example(); c.password = 'x';
   has(validateConfig(c), 'password');

@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 // Says whether a newer kit exists. Run at the start of any `a11y` call; never updates anything, always exits 0.
-// Not for the gate or CI scripts. Usage: a11y update-check [--force] [--project <dir>] | --commit (prints the commit the skill was installed at; exit 1 and nothing when unknown)
+// Not for the gate or CI scripts. Usage: a11y update-check [--force] [--project <dir>] | --commit (prints the commit to pin: kit.commit of ./a11y.config.json, else the skill's lock commit, else the public repo's current commit)
 import { readFileSync, writeFileSync, existsSync, realpathSync } from 'node:fs';
 import { execFile, execFileSync } from 'node:child_process';
 import { promisify } from 'node:util';
@@ -42,7 +42,7 @@ const gitHeadOf = (dir) => {
   } catch { return null; }
 };
 
-/** The project root: the first folder, walking up from `start`, that has a skills-lock.json with an entry for this kit. */
+/** The project root: the first folder, walking up from `start` (the working folder, never the kit's own folder: under npx that is a cache), that has a skills-lock.json with an entry for this kit. */
 export function findProjectDir(start) {
   for (let d = resolve(start); ; d = dirname(d)) {
     if (lockEntry(d)) return d;
@@ -54,6 +54,21 @@ export function findProjectDir(start) {
 export function installedCommit(start = process.cwd()) {
   const dir = findProjectDir(start);
   return dir ? lockEntry(dir)?.commit ?? null : null;
+}
+
+/** `kit.commit` of the project's a11y.config.json (only in `dir` itself), or null. */
+export function configuredCommit(dir = process.cwd()) {
+  const c = readJson(join(dir, 'a11y.config.json'))?.kit?.commit;
+  return /^[0-9a-f]{40}$/i.test(c ?? '') ? c : null;
+}
+
+/** The commit to pin: the project's `kit.commit`, else the skill's lock commit, else the public repo's current commit (a global install has no lock). */
+export async function commitToPin({ cwd = process.cwd(), lsRemote = lsRemoteHead } = {}) {
+  const known = configuredCommit(cwd) ?? installedCommit(cwd);
+  if (known) return { commit: known, note: null };
+  let head; try { head = await lsRemote(DEFAULT_SOURCE); } catch { head = null; }
+  if (!/^[0-9a-f]{40}$/i.test(head ?? '')) return { commit: null, note: null };
+  return { commit: head, note: "Pinned to the public repo's current commit (global install: no commit in a lock)." };
 }
 
 /** { local, source, ref? }: the lock's commit, else the kit folder's own git HEAD, else null. */
@@ -78,31 +93,34 @@ const cachePath = (projectDir, tmp) => {
   return join(tmp, `a11y-update-check-${createHash('sha256').update(resolve(projectDir)).digest('hex').slice(0, 12)}.json`);
 };
 
-function message(local, remote, slug) {
-  if (local === remote) return 'Kit is up to date.';
-  const compare = slug ? ` See what changed: https://github.com/${slug}/compare/${local}...${remote}` : '';
-  return `A newer kit is available: run \`npx skills update a11y\`.${compare}`;
+function message(local, pin, remote, slug) {
+  const behind = [['the installed skill', local], ['the pin (`kit.commit`)', pin]].filter(([, c]) => c && c !== remote);
+  if (!behind.length) return 'Kit is up to date.';
+  const from = local ?? pin;
+  const compare = slug && from ? ` See what changed: https://github.com/${slug}/compare/${from}...${remote}` : '';
+  return `A newer kit is available (${behind.map(([n]) => n).join(' and ')} behind): update the skill with \`npx skills update a11y\` and re-pin: change \`kit.commit\` in a11y.config.json, then run \`<a11y> ci --write --force\`.${compare}`;
 }
 
 /** Returns the one line to print, or null for no output (CI). Never throws. */
 export async function updateCheck({ projectDir = process.cwd(), skillDir = resolve(dirname(fileURLToPath(import.meta.url)), '..'), env = process.env, now = Date.now(), force = false, tmp = tmpdir(), gitHead = gitHeadOf, lsRemote = lsRemoteHead } = {}) {
   try {
     if (env.CI) return null;
-    // The running kit's own lock wins (found from its folder), then the working folder's. The cache always follows the working folder.
-    const lockDir = findProjectDir(skillDir) ?? findProjectDir(projectDir) ?? projectDir;
+    // Only the working folder's lock counts: under npx the kit's own folder is a cache, and walking up from it can find an unrelated lock.
+    const lockDir = findProjectDir(projectDir) ?? projectDir;
     const { local, source, ref } = localVersion({ projectDir: lockDir, skillDir, gitHead });
-    if (!local) return 'Can\'t tell which kit version is installed (no commit in skills-lock.json). Reinstall the skill with `npx skills add jpsantospm/a11y` to get update checks.';
+    const pin = configuredCommit(projectDir);
+    if (!local && !pin) return 'Can\'t tell which kit version is installed (no commit in skills-lock.json). Reinstall the skill with `npx skills add jpsantospm/a11y` to get update checks.';
     const { url, slug } = repoFromSource(source);
     const file = cachePath(projectDir, tmp);
     const cached = readJson(file);
-    if (!force && cached && cached.local === local && now - cached.checkedAt < DAY && cached.remote) return message(local, cached.remote, slug);
-    if (!force && cached?.failed && cached.local === local && now - cached.checkedAt < DAY) return null; // already said so today
+    if (!force && cached && cached.local === local && (cached.pin ?? null) === pin && now - cached.checkedAt < DAY && cached.remote) return message(local, pin, cached.remote, slug);
+    if (!force && cached?.failed && cached.local === local && (cached.pin ?? null) === pin && (cached.pin ?? null) === pin && now - cached.checkedAt < DAY) return null; // already said so today
     const save = (entry) => { try { writeFileSync(file, JSON.stringify(entry) + '\n'); } catch { /* cache is optional */ } };
     let remote;
     try { remote = await lsRemote(url, ref); } catch { remote = null; }
-    if (!/^[0-9a-f]{40}$/i.test(remote ?? '')) { save({ checkedAt: now, local, remote: null, failed: true }); return FAILED; }
-    save({ checkedAt: now, local, remote });
-    return message(local, remote, slug);
+    if (!/^[0-9a-f]{40}$/i.test(remote ?? '')) { save({ checkedAt: now, local, ...(pin ? { pin } : {}), remote: null, failed: true }); return FAILED; }
+    save({ checkedAt: now, local, ...(pin ? { pin } : {}), remote });
+    return message(local, pin, remote, slug);
   } catch {
     return FAILED;
   }
@@ -111,7 +129,8 @@ export async function updateCheck({ projectDir = process.cwd(), skillDir = resol
 if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {
   const args = process.argv.slice(2);
   if (args.includes('--commit')) {
-    const commit = installedCommit();
+    const { commit, note } = await commitToPin();
+    if (note) console.error(note);
     if (commit) console.log(commit);
     process.exit(commit ? 0 : 1);
   }
