@@ -144,3 +144,19 @@ test('same answer from the kit folder and the project root', async () => {
   assert.equal(fromSkill, fromRoot);
   assert.equal(findProjectDir(dir()), null);
 });
+
+test('the running kit\'s own lock wins over the working folder\'s', async () => {
+  const cwd = dir(), kit = dir();
+  writeFileSync(join(cwd, 'skills-lock.json'), lock({ source: 'jpsantospm/a11y', commit: A }));
+  writeFileSync(join(kit, 'skills-lock.json'), lock({ source: 'jpsantospm/a11y', commit: B }));
+  assert.match(await updateCheck(base({ projectDir: cwd, skillDir: kit, lsRemote: async () => B })), /up to date/i);
+});
+
+test('the cache is written under the working folder, not the kit\'s project', async () => {
+  const cwd = dir(), kit = dir();
+  mkdirSync(join(cwd, '.a11y')); mkdirSync(join(kit, '.a11y'));
+  writeFileSync(join(kit, 'skills-lock.json'), lock({ source: 'jpsantospm/a11y', commit: A }));
+  await updateCheck(base({ projectDir: cwd, skillDir: kit }));
+  assert.equal(readdirSync(join(cwd, '.a11y')).includes('update-check.json'), true);
+  assert.equal(readdirSync(join(kit, '.a11y')).length, 0);
+});

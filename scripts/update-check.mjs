@@ -82,10 +82,9 @@ function message(local, remote, slug) {
 export async function updateCheck({ projectDir = process.cwd(), skillDir = resolve(dirname(fileURLToPath(import.meta.url)), '..'), env = process.env, now = Date.now(), force = false, tmp = tmpdir(), gitHead = gitHeadOf, lsRemote = lsRemoteHead } = {}) {
   try {
     if (env.CI) return null;
-    // Same answer from any cwd: the lock is found from the given/cwd folder first, then from the kit's own location.
-    const root = findProjectDir(projectDir) ?? findProjectDir(skillDir);
-    if (root) projectDir = root;
-    const { local, source, ref } = localVersion({ projectDir, skillDir, gitHead });
+    // The running kit's own lock wins (found from its folder), then the working folder's. The cache always follows the working folder.
+    const lockDir = findProjectDir(skillDir) ?? findProjectDir(projectDir) ?? projectDir;
+    const { local, source, ref } = localVersion({ projectDir: lockDir, skillDir, gitHead });
     if (!local) return 'Kit installed by copy; can\'t tell its version. Reinstall with `npx skills add jpsantospm/a11y` to get update checks.';
     const { url, slug } = repoFromSource(source);
     const file = cachePath(projectDir, tmp);
