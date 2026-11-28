@@ -9,7 +9,7 @@ Findings table adapted from jakubkrehel/skills better-accessibility reporting.md
 
 ## TL;DR
 
-- **Compliant?** {{Not compliant / Partially compliant / Not claimed. One sentence on why, against WCAG {{target.wcag}} {{target.level}}. A source-only audit (no walk yet): "Not claimed: only the source was read."}}
+- **Compliant?** {{Compliant / Partially compliant / Not compliant / Not claimed (rules: `modes/audit.md` § Verdict). One sentence on why, against WCAG {{target.wcag}} {{target.level}}. A source-only audit (no walk yet): "Not claimed: only the source was read."}}
 - **What non-compliance can entail:** {{Full: fines and a published decision, complaints to the regulator, lost customers, in the markets named. Middle: contracts and tenders may require EN 301 549. Light: employers must take appropriate measures for a disabled employee where needed in a particular case, unless it is a disproportionate burden (Directive 2000/78/EC Art. 5); the kit recommends keeping this tool fixable.}}
 - **What first:** {{the 1 to 3 fixes or steps that matter most, in plain words}}.
 - Counts: required {{n}} · recommended {{n}} · optional {{n}} · needs-human {{n}}. Walked {{n of n}} flows.
