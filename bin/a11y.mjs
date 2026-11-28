@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 // The a11y CLI: one bin, subcommands dispatch to the scripts. Run with `npx -y github:jpsantospm/a11y#<commit> a11y <command>`.
-import { spawnSync } from 'node:child_process';
+import { spawn } from 'node:child_process';
 import { createRequire } from 'node:module';
 import { readFileSync, realpathSync } from 'node:fs';
 import { dirname, join } from 'node:path';
@@ -34,9 +34,20 @@ const binOf = (pkg) => {
   return join(dirname(file), typeof bin === 'string' ? bin : Object.values(bin)[0]);
 };
 
-const spawnNode = (file, args) => spawnSync(process.execPath, [file, ...args], { stdio: 'inherit' }).status ?? 1;
+/** Runs a node script as a child and waits for it. SIGINT/SIGTERM sent to us are forwarded, so the child (the gate) can stop what it started; we exit with the child's code. */
+const spawnNode = (file, args) => new Promise((resolve) => {
+  const child = spawn(process.execPath, [file, ...args], { stdio: 'inherit' });
+  const forward = (sig) => () => { if (child.exitCode === null && child.signalCode === null) child.kill(sig); };
+  const handlers = { SIGINT: forward('SIGINT'), SIGTERM: forward('SIGTERM') };
+  for (const [sig, h] of Object.entries(handlers)) process.on(sig, h);
+  child.once('error', () => resolve(1));
+  child.once('close', (code, sig) => {
+    for (const [s, h] of Object.entries(handlers)) process.off(s, h);
+    resolve(code ?? (sig ? 128 + (sig === 'SIGINT' ? 2 : 15) : 1));
+  });
+});
 
-export function main(argv = process.argv.slice(2)) {
+export async function main(argv = process.argv.slice(2)) {
   // `npx <pkg> a11y detect` passes the package name through as the first argument: accept it.
   const [name, ...rest] = argv[0] === 'a11y' ? argv.slice(1) : argv;
   if (!name || name === '--help' || name === '-h' || name === 'help') { process.stdout.write(HELP); return 0; }
@@ -48,4 +59,4 @@ export function main(argv = process.argv.slice(2)) {
 }
 
 // npx runs the bin through a symlink: compare real paths.
-if (process.argv[1] && realpathSync(process.argv[1]) === realpathSync(fileURLToPath(import.meta.url))) process.exit(main());
+if (process.argv[1] && realpathSync(process.argv[1]) === realpathSync(fileURLToPath(import.meta.url))) process.exit(await main());
