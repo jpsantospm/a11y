@@ -145,20 +145,55 @@ test('same answer from the kit folder and the project root', async () => {
   assert.equal(findProjectDir(dir()), null);
 });
 
-test('the running kit\'s own lock wins over the working folder\'s', async () => {
+test('the kit folder\'s own (or a parent\'s) lock is ignored: only the working folder counts', async () => {
   const cwd = dir(), kit = dir();
   writeFileSync(join(cwd, 'skills-lock.json'), lock({ source: 'jpsantospm/a11y', commit: A }));
   writeFileSync(join(kit, 'skills-lock.json'), lock({ source: 'jpsantospm/a11y', commit: B }));
-  assert.match(await updateCheck(base({ projectDir: cwd, skillDir: kit, lsRemote: async () => B })), /up to date/i);
+  assert.match(await updateCheck(base({ projectDir: cwd, skillDir: kit, lsRemote: async () => A })), /up to date/i);
+  // no lock in the working folder: the kit folder's lock is not read
+  assert.match(await updateCheck(base({ projectDir: dir(), skillDir: kit })), /Can.t tell/);
 });
 
-test('the cache is written under the working folder, not the kit\'s project', async () => {
+test('the cache is written under the working folder', async () => {
   const cwd = dir(), kit = dir();
   mkdirSync(join(cwd, '.a11y')); mkdirSync(join(kit, '.a11y'));
-  writeFileSync(join(kit, 'skills-lock.json'), lock({ source: 'jpsantospm/a11y', commit: A }));
+  writeFileSync(join(cwd, 'skills-lock.json'), lock({ source: 'jpsantospm/a11y', commit: A }));
   await updateCheck(base({ projectDir: cwd, skillDir: kit }));
   assert.equal(readdirSync(join(cwd, '.a11y')).includes('update-check.json'), true);
   assert.equal(readdirSync(join(kit, '.a11y')).length, 0);
+});
+
+test('compares the project\'s kit.commit too: behind says to update the skill and re-pin', async () => {
+  const projectDir = dir();
+  writeFileSync(join(projectDir, 'skills-lock.json'), lock({ source: 'jpsantospm/a11y', commit: B }));
+  writeFileSync(join(projectDir, 'a11y.config.json'), JSON.stringify({ kit: { commit: A } }));
+  const out = await updateCheck(base({ projectDir, lsRemote: async () => B }));
+  assert.match(out, /the pin \(`kit.commit`\) behind/);
+  assert.match(out, /npx skills update a11y/);
+  assert.match(out, /ci --write --force/);
+  writeFileSync(join(projectDir, 'a11y.config.json'), JSON.stringify({ kit: { commit: B } }));
+  assert.match(await updateCheck(base({ projectDir, lsRemote: async () => B })), /up to date/i);
+  // global install: no lock, the pin alone is compared
+  const g = dir();
+  writeFileSync(join(g, 'a11y.config.json'), JSON.stringify({ kit: { commit: A } }));
+  assert.match(await updateCheck(base({ projectDir: g })), /the pin \(`kit.commit`\) behind/);
+});
+
+test('commitToPin: kit.commit, then the lock, then the public repo\'s head (global install)', async () => {
+  const { commitToPin, configuredCommit } = await import('./update-check.mjs');
+  const d = dir();
+  const never = async () => { throw new Error('no network expected'); };
+  writeFileSync(join(d, 'a11y.config.json'), JSON.stringify({ kit: { commit: A } }));
+  writeFileSync(join(d, 'skills-lock.json'), lock({ source: 'jpsantospm/a11y', commit: B }));
+  assert.deepEqual(await commitToPin({ cwd: d, lsRemote: never }), { commit: A, note: null });
+  writeFileSync(join(d, 'a11y.config.json'), JSON.stringify({ kit: { commit: 'short' } }));
+  assert.equal(configuredCommit(d), null);
+  assert.deepEqual(await commitToPin({ cwd: d, lsRemote: never }), { commit: B, note: null });
+  const g = dir();
+  const r = await commitToPin({ cwd: g, lsRemote: async (url) => { assert.equal(url, DEFAULT_SOURCE); return A; } });
+  assert.equal(r.commit, A);
+  assert.match(r.note, /public repo's current commit \(global install/);
+  assert.deepEqual(await commitToPin({ cwd: g, lsRemote: never }), { commit: null, note: null });
 });
 
 test('installedCommit: the lock commit, found walking up from a subfolder; null without one', () => {

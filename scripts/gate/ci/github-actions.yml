@@ -26,11 +26,13 @@ jobs:
   gate:
     runs-on: ubuntu-latest
     timeout-minutes: 20
-    # a11y:block env
     env:
+      # The kit commit, set once: it is `kit.commit` in a11y.config.json. To bump it, change that and re-run `<a11y> ci --write --force`.
+      A11Y_COMMIT: <COMMIT>
+      # a11y:block env
       # One line per name: the `valueEnv` of the flows' fill steps. Never hard-code values.
       <ENV_NAMES>
-    # a11y:end
+      # a11y:end
     steps:
       - uses: actions/checkout@v7
       # a11y:block pnpm
@@ -61,11 +63,11 @@ jobs:
       - run: <INSTALL_COMMAND>
       # a11y:end
 
-      # The a11y CLI runs with npx, pinned to a commit of the kit. This caches its download (npm's cache holds the npx installs).
+      # The a11y CLI runs with npx, pinned to a commit of the kit. This caches its download. (setup-node's `cache` already covers the rest of ~/.npm.)
       - uses: actions/cache@v5
         with:
-          path: ~/.npm
-          key: a11y-npx-<COMMIT>
+          path: ~/.npm/_npx
+          key: a11y-npx-${{ env.A11Y_COMMIT }}
 
       # a11y:block lint
       # The command below writes the lint report (ESLint or html-validate JSON). Exit 1 (problems found) is fine: the gate compares
