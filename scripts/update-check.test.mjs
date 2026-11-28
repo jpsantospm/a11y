@@ -130,3 +130,17 @@ test('without .a11y/, the tmp cache is per project: one project\'s failure does 
   assert.equal(await updateCheck(base({ tmp, gitHead: () => A, lsRemote: fail })), msg, 'second project still reports');
   assert.equal(readdirSync(tmp).length, 2);
 });
+
+test('same answer from the kit folder and the project root', async () => {
+  const { findProjectDir } = await import('./update-check.mjs');
+  const project = dir();
+  writeFileSync(join(project, 'skills-lock.json'), lock({ source: 'jpsantospm/a11y', commit: A }));
+  const skillDir = join(project, '.agents', 'skills', 'a11y');
+  mkdirSync(skillDir, { recursive: true });
+  assert.equal(findProjectDir(skillDir), project);
+  const fromRoot = await updateCheck(base({ projectDir: project, skillDir, lsRemote: async () => A }));
+  const fromSkill = await updateCheck(base({ projectDir: skillDir, skillDir, lsRemote: async () => A }));
+  assert.match(fromRoot, /up to date/i);
+  assert.equal(fromSkill, fromRoot);
+  assert.equal(findProjectDir(dir()), null);
+});

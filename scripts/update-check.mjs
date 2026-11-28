@@ -42,6 +42,14 @@ const gitHeadOf = (dir) => {
   } catch { return null; }
 };
 
+/** The project root: the first folder, walking up from `start`, that has a skills-lock.json with an entry for this kit. */
+export function findProjectDir(start) {
+  for (let d = resolve(start); ; d = dirname(d)) {
+    if (lockEntry(d)) return d;
+    if (dirname(d) === d) return null;
+  }
+}
+
 /** { local, source, ref? }: the lock's commit, else the kit folder's own git HEAD, else null. */
 export function localVersion({ projectDir, skillDir, gitHead = gitHeadOf }) {
   const entry = lockEntry(projectDir);
@@ -74,6 +82,9 @@ function message(local, remote, slug) {
 export async function updateCheck({ projectDir = process.cwd(), skillDir = resolve(dirname(fileURLToPath(import.meta.url)), '..'), env = process.env, now = Date.now(), force = false, tmp = tmpdir(), gitHead = gitHeadOf, lsRemote = lsRemoteHead } = {}) {
   try {
     if (env.CI) return null;
+    // Same answer from any cwd: the lock is found from the given/cwd folder first, then from the kit's own location.
+    const root = findProjectDir(projectDir) ?? findProjectDir(skillDir);
+    if (root) projectDir = root;
     const { local, source, ref } = localVersion({ projectDir, skillDir, gitHead });
     if (!local) return 'Kit installed by copy; can\'t tell its version. Reinstall with `npx skills add jpsantospm/a11y` to get update checks.';
     const { url, slug } = repoFromSource(source);
