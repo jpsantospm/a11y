@@ -141,7 +141,7 @@ test('react: jsx-a11y preset named -> present', () => {
     'package.json': pkgJson({ react: '^18', 'eslint-plugin-jsx-a11y': '^6' }),
     'eslint.config.js': flat("import jsxA11y from 'eslint-plugin-jsx-a11y';", 'jsxA11y.flatConfigs.recommended'),
   });
-  assert.deepEqual(state(d, 'react'), { state: 'present', installed: true });
+  assert.deepEqual(state(d, 'react'), { state: 'present', installed: true, preset: 'recommended' });
   assert.deepEqual(detectStack(d).present, ['react']);
 });
 test('react: legacy plugin:jsx-a11y/recommended -> present', () => {
@@ -236,4 +236,69 @@ test('angular: angular-eslint only (recommended, no accessibility) -> recommend'
 });
 test('angular: neither -> recommend, not installed', () => {
   assert.deepEqual(state(fx('angular'), 'angular'), { state: 'recommend', installed: false });
+});
+
+const tmp = () => mkdtempSync(join(tmpdir(), 'detect-'));
+const put = (root, rel, text = '') => { mkdirSync(join(root, rel, '..'), { recursive: true }); writeFileSync(join(root, rel), text); };
+
+test('monorepo: CI workflows at the git root are found from a subfolder', () => {
+  const root = tmp();
+  mkdirSync(join(root, '.git'));
+  put(root, '.github/workflows/ci.yml', 'on: push');
+  put(root, 'apps/web/package.json', '{"dependencies":{"react":"1"}}');
+  assert.equal(detectStack(join(root, 'apps/web')).stack.ci, 'github-actions');
+});
+
+test('monorepo: nearest CI wins, and the walk stops at the git root', () => {
+  const outer = tmp();
+  put(outer, '.gitlab-ci.yml', '');
+  const root = join(outer, 'repo');
+  mkdirSync(join(root, '.git'), { recursive: true });
+  put(root, 'web/package.json', '{}');
+  assert.equal(detectStack(join(root, 'web')).stack.ci, 'none');
+});
+
+test('no git: CI is only looked for in the folder itself', () => {
+  const outer = tmp();
+  put(outer, '.github/workflows/ci.yml', '');
+  put(outer, 'web/package.json', '{}');
+  // tmpdir has no .git above it in practice; the folder alone is searched when none is found
+  assert.equal(detectStack(join(outer, 'web')).stack.ci, 'none');
+});
+
+test('baseUrlHint from .env.example: BASE_URL wins, PORT alone gives localhost, .env is never read', () => {
+  const a = tmp();
+  put(a, 'package.json', '{}');
+  put(a, '.env.example', 'PORT=3000\nBASE_URL="http://localhost:3002"\n');
+  const d = detectStack(a);
+  assert.deepEqual(d.app.baseUrlHint, { value: 'http://localhost:3002', from: '.env.example' });
+  assert.ok(d.unknown.includes('app.baseUrl'));
+
+  const b = tmp();
+  put(b, 'package.json', '{}');
+  put(b, '.env.sample', '# c\nPORT=4000 # dev\n');
+  assert.deepEqual(detectStack(b).app.baseUrlHint, { value: 'http://localhost:4000', from: '.env.sample' });
+
+  const c = tmp();
+  put(c, 'package.json', '{}');
+  put(c, '.env', 'PORT=9999\n');
+  assert.equal(detectStack(c).app, undefined);
+});
+
+const reactWith = (cfg) => {
+  const d = tmp();
+  put(d, 'package.json', '{"dependencies":{"react":"1"},"devDependencies":{"eslint":"9","eslint-plugin-jsx-a11y":"6"}}');
+  put(d, 'eslint.config.js', cfg);
+  return detectStack(d).hints.react;
+};
+
+test('react preset: strict, recommended, rules', () => {
+  const imp = "import jsxA11y from 'eslint-plugin-jsx-a11y';\n";
+  assert.equal(reactWith(imp + 'export default [jsxA11y.flatConfigs.strict];').preset, 'strict');
+  assert.equal(reactWith(imp + 'export default [jsxA11y.flatConfigs.recommended];').preset, 'recommended');
+  assert.equal(reactWith("export default [{extends:['plugin:jsx-a11y/strict']}];").preset, 'strict');
+  const rules = reactWith("export default [{rules:{'jsx-a11y/alt-text':'error'}}];");
+  assert.equal(rules.preset, 'rules');
+  assert.equal(rules.state, 'present');
+  assert.equal(reactWith('export default [];').preset, undefined);
 });
