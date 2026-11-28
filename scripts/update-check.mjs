@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 // Says whether a newer kit exists. Run at the start of any `a11y` call; never updates anything, always exits 0.
-// Not for the gate or CI scripts. Usage: node update-check.mjs [--force] [--project <dir>]
+// Not for the gate or CI scripts. Usage: a11y update-check [--force] [--project <dir>] | --commit (prints the commit the skill was installed at; exit 1 and nothing when unknown)
 import { readFileSync, writeFileSync, existsSync, realpathSync } from 'node:fs';
 import { execFile, execFileSync } from 'node:child_process';
 import { promisify } from 'node:util';
@@ -50,6 +50,12 @@ export function findProjectDir(start) {
   }
 }
 
+/** The commit the kit's skill was installed at (skills-lock.json of the project, found walking up from `start`), or null. The CLI is pinned to it. */
+export function installedCommit(start = process.cwd()) {
+  const dir = findProjectDir(start);
+  return dir ? lockEntry(dir)?.commit ?? null : null;
+}
+
 /** { local, source, ref? }: the lock's commit, else the kit folder's own git HEAD, else null. */
 export function localVersion({ projectDir, skillDir, gitHead = gitHeadOf }) {
   const entry = lockEntry(projectDir);
@@ -85,7 +91,7 @@ export async function updateCheck({ projectDir = process.cwd(), skillDir = resol
     // The running kit's own lock wins (found from its folder), then the working folder's. The cache always follows the working folder.
     const lockDir = findProjectDir(skillDir) ?? findProjectDir(projectDir) ?? projectDir;
     const { local, source, ref } = localVersion({ projectDir: lockDir, skillDir, gitHead });
-    if (!local) return 'Kit installed by copy; can\'t tell its version. Reinstall with `npx skills add jpsantospm/a11y` to get update checks.';
+    if (!local) return 'Can\'t tell which kit version is installed (no commit in skills-lock.json). Reinstall the skill with `npx skills add jpsantospm/a11y` to get update checks.';
     const { url, slug } = repoFromSource(source);
     const file = cachePath(projectDir, tmp);
     const cached = readJson(file);
@@ -104,6 +110,11 @@ export async function updateCheck({ projectDir = process.cwd(), skillDir = resol
 
 if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {
   const args = process.argv.slice(2);
+  if (args.includes('--commit')) {
+    const commit = installedCommit();
+    if (commit) console.log(commit);
+    process.exit(commit ? 0 : 1);
+  }
   const i = args.indexOf('--project');
   const line = await updateCheck({ force: args.includes('--force'), ...(i >= 0 ? { projectDir: resolve(args[i + 1]) } : {}) });
   if (line) console.log(line);

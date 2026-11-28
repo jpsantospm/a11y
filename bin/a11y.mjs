@@ -1,0 +1,52 @@
+#!/usr/bin/env node
+// The a11y CLI: one bin, subcommands dispatch to the scripts. Run with `npx -y github:jpsantospm/a11y#<commit> a11y <command>`.
+import { spawnSync } from 'node:child_process';
+import { createRequire } from 'node:module';
+import { readFileSync } from 'node:fs';
+import { dirname, join } from 'node:path';
+import { realpathSync } from 'node:fs';
+import { fileURLToPath } from 'node:url';
+
+const root = join(dirname(fileURLToPath(import.meta.url)), '..');
+const require = createRequire(import.meta.url);
+
+/** `script` runs with node; `tool` is a package bin resolved from this package's own dependencies. */
+export const COMMANDS = {
+  walk: { script: 'scripts/walk/run.mjs', help: 'Walk the config flows in a real browser (--config, --flow, --widths, --url)' },
+  gate: { script: 'scripts/gate/gate.mjs', help: 'The CI gate: walk + lint against the known failures' },
+  detect: { script: 'scripts/static/detect-stack.mjs', help: 'Detect the project stack: detect [project-dir]' },
+  validate: { script: 'scripts/static/validate-config.mjs', help: 'Validate a11y.config.json: validate [path]' },
+  triage: { script: 'scripts/static/triage.mjs', help: 'Work out the track from the triage answers' },
+  ci: { script: 'scripts/gate/ci/fill.mjs', help: 'Fill the GitHub Actions workflow from the config (--write to save)' },
+  start: { script: 'scripts/proc/start.mjs', help: 'Start the app or mock in its own process group' },
+  stop: { script: 'scripts/proc/stop.mjs', help: 'Stop what `start` started' },
+  'update-check': { script: 'scripts/update-check.mjs', help: 'Say whether a newer kit exists; --commit prints the installed commit' },
+  example: { help: 'Print the example config (--light for the Light track)' },
+  'html-validate': { tool: 'html-validate', help: 'The kit\'s html-validate, passed through' },
+  'install-browser': { tool: '@playwright/test', args: ['install', 'chromium'], help: 'Install the Playwright Chromium the walk needs (--with-deps in CI)' },
+};
+
+const HELP = `a11y <command> [args]\n\n${Object.entries(COMMANDS).map(([n, c]) => `  ${n.padEnd(16)}${c.help}`).join('\n')}\n`;
+
+/** The bin file of a dependency, read from its package.json (`exports` hides the bin path). */
+const binOf = (pkg) => {
+  const file = require.resolve(`${pkg}/package.json`);
+  const { bin } = JSON.parse(readFileSync(file, 'utf8'));
+  return join(dirname(file), typeof bin === 'string' ? bin : Object.values(bin)[0]);
+};
+
+const spawnNode = (file, args) => spawnSync(process.execPath, [file, ...args], { stdio: 'inherit' }).status ?? 1;
+
+export function main(argv = process.argv.slice(2)) {
+  // `npx <pkg> a11y detect` passes the package name through as the first argument: accept it.
+  const [name, ...rest] = argv[0] === 'a11y' ? argv.slice(1) : argv;
+  if (!name || name === '--help' || name === '-h' || name === 'help') { process.stdout.write(HELP); return 0; }
+  const cmd = COMMANDS[name];
+  if (!cmd) { process.stderr.write(`Unknown command "${name}".\n\n${HELP}`); return 2; }
+  if (name === 'example') return spawnNode('-e', [`process.stdout.write(require('fs').readFileSync(${JSON.stringify(join(root, 'schema', rest.includes('--light') ? 'a11y.config.light.example.json' : 'a11y.config.example.json'))}))`]);
+  if (cmd.tool) return spawnNode(binOf(cmd.tool), [...(cmd.args ?? []), ...rest]);
+  return spawnNode(join(root, cmd.script), rest);
+}
+
+// npx runs the bin through a symlink: compare real paths.
+if (process.argv[1] && realpathSync(process.argv[1]) === realpathSync(fileURLToPath(import.meta.url))) process.exit(main());

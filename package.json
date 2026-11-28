@@ -2,9 +2,19 @@
   "name": "a11y",
   "version": "0.1.0",
   "private": true,
-  "description": "Agent skill for project-level web accessibility",
+  "description": "Web accessibility kit: the a11y CLI (walk, gate, detect, CI workflow). The agent skill lives in skills/a11y.",
   "license": "MIT",
   "type": "module",
+  "bin": {
+    "a11y": "bin/a11y.mjs"
+  },
+  "files": [
+    "bin",
+    "scripts",
+    "schema",
+    "!**/*.test.mjs",
+    "!**/__fixtures__"
+  ],
   "engines": {
     "node": ">=20"
   },
