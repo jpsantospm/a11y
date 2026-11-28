@@ -4,7 +4,7 @@ This is guidance, not legal advice; check with a lawyer for your case.
 
 **In short.** Portugal transposed the EAA in Decreto-Lei 82/2022 (corrected by Declaração de Retificação n.º 5/2023, de 2 de fevereiro, DR 1.ª série, n.º 24; it fixes six slips and changes none of the fines). For e-commerce and electronic communications services the supervisor is **ANACOM** (art. 28.º n.º 1 a)); other service types have other supervisors (list below). A service that is not accessible, or a provider that doesn't fix it and tell the authority, faces administrative-offence fines (art. 29.º; amounts in the table below), and the law says a conviction is published (art. 29.º n.º 9). No public fine under this decree had been found as of 2026-11-24. Core EU rules: [eu.md](eu.md).
 
-*Terms:* where this text says "compliant" / "not compliant" (law: "conforme"), the kit's WCAG terms are *conformant* / *not conformant*.
+*Terms:* where this text says "compliant" / "not compliant" (law: "conforme"), the kit's WCAG terms are *conformant* / *not conformant*. The public-sector model statement (Commission Implementing Decision (EU) 2018/1523, Annex, "Compliance status") uses fully / partially / not compliant, in Portuguese "plenamente conforme" / "parcialmente conforme" / "não conforme"; the kit's *partially conformant* matches the middle one. See [eu.md](eu.md).
 
 ## What must be done
 
