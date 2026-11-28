@@ -253,8 +253,8 @@ export async function checkAxe(page, ctx) {
   return out;
 }
 
-/** Path of a URL; a hash route (`#/x`) is part of it, a plain fragment is not. */
-const pathOf = (u) => { try { const x = new URL(u); return x.pathname + (x.hash.startsWith('#/') ? x.hash : ''); } catch { return u; } };
+/** Path of a URL; a hash route (`#/x`, or `#!/x`) is part of it, a plain fragment is not. */
+const pathOf = (u) => { try { const x = new URL(u); return x.pathname + (/^#!?\//.test(x.hash) ? x.hash : ''); } catch { return u; } };
 
 /**
  * Page titles across the scans of one walk (2.4.2). `scans` = [{ checkpoint, url, title }]. An empty title is left to axe's

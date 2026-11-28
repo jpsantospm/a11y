@@ -206,3 +206,11 @@ test('installedCommit: the lock commit, found walking up from a subfolder; null 
   writeFileSync(join(project, 'skills-lock.json'), lock({ source: 'jpsantospm/a11y' }));
   assert.equal(installedCommit(sub), null);
 });
+
+test('a local-path lock without a commit: says it cannot compare, does not ask to reinstall', async () => {
+  const { projectDir } = (() => ({ projectDir: dir() }))();
+  writeFileSync(join(projectDir, 'skills-lock.json'), lock({ sourceType: 'local', source: '/Users/x/a11y' }));
+  const out = await updateCheck({ projectDir, skillDir: dir(), env: {}, tmp: dir(), gitHead: () => null, lsRemote: async () => { throw new Error('no network'); } });
+  assert.match(out, /local folder/);
+  assert.doesNotMatch(out, /[Rr]einstall/);
+});
