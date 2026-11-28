@@ -38,7 +38,7 @@ test('React + Playwright fixture: valid YAML, no placeholder left, everything ke
   assert.match(r, /npx --prefix \.agents\/skills\/a11y playwright install --with-deps chromium/);
   assert.match(r, /npm run mock/);
   assert.match(r, /wait-on@8 --timeout 120000 http:\/\/localhost:5173/);
-  assert.match(r, /gate\.mjs --config a11y\.config\.json --flows main --lint \.a11y/eslint-report\.json/);
+  assert.match(r, /gate\.mjs --config a11y\.config\.json --flows main --lint \.a11y\/eslint-report\.json/);
   assert.doesNotMatch(r, /\|\| true/);
   assert.match(r, /-ge 2/);
 });
@@ -217,7 +217,7 @@ test('plain HTML fill: html-validate lint with the kit install first, then walk 
   const text = fillTemplate(template, cfg, { skillPath: '.agents/skills/a11y', project: { nodeVersionFile: null, packageManager: null } });
   parse(text);
   assert.doesNotMatch(text, /<[A-Z_]+>/);
-  assert.match(runs(text), /--lint \.a11y/html-validate-report\.json/);
+  assert.match(runs(text), /--lint \.a11y\/html-validate-report\.json/);
   assert.ok(text.indexOf('npm ci --prefix') < text.indexOf('html-validate -c'));
 });
 
