@@ -44,6 +44,17 @@ The computed track and whether EU consumers are involved are derived, never stor
 | `stack.mockBackend.states` | Optional. Data state name → `{ start?, env?, notes? }`. See [mockBackend.states](#mockbackendstates) |
 | `widths` | Not asked |
 
+## Starting and stopping the app and mock
+
+Start each with the kit's scripts, not shell job control (`set -m` fails in an agent's non-interactive shell):
+
+```
+node <skill>/scripts/proc/start.mjs --log <file> [--cwd <dir>] [--env K=V ...] -- <command string>
+node <skill>/scripts/proc/stop.mjs <id> [--timeout-ms 5000]
+```
+
+`start.mjs` runs the command in its own process group (so `npm`, `npx` and `make` children are stopped with it), appends its output to the log, prints the group id and returns at once. `stop.mjs` sends SIGTERM to that group, waits, then SIGKILL; it exits 0 if the group is already gone. Stop only what you started, when done; never `pkill`. Keep the log: `walk` reads the mock's log to check the app really talks to it.
+
 ## mockBackend.states
 
 How a flow's `data.state` is turned into a running mock. Defined here once; the schema and `modes/walk.md` link to this section.
