@@ -10,7 +10,7 @@ Status: draft. For: {{who decides}}. Scope: {{what is in; what is out}}.
 
 ## TL;DR
 
-- **Where we stand:** {{compliant or not, one line}}.
+- **Where we stand:** {{conformant, partially conformant, not conformant or not claimed: one line}}.
 - **Risk:** {{one line}}.
 - **Required:** {{one line}}. **Optional:** {{one line}}.
 - **Can start now:** {{what needs nobody}}.

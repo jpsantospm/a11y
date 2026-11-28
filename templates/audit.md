@@ -9,8 +9,8 @@ Findings table adapted from jakubkrehel/skills better-accessibility reporting.md
 
 ## TL;DR
 
-- **Compliant?** {{Compliant / Partially compliant / Not compliant / Not claimed (rules: `modes/audit.md` § Verdict). One sentence on why, against WCAG {{target.wcag}} {{target.level}}. A source-only audit (no walk yet): "Not claimed: only the source was read."}}
-- **What non-compliance can entail:** {{Full: fines and a published decision, complaints to the regulator, lost customers, in the markets named. Middle: contracts and tenders may require EN 301 549. Light: employers must take appropriate measures for a disabled employee where needed in a particular case, unless it is a disproportionate burden (Directive 2000/78/EC Art. 5); the kit recommends keeping this tool fixable.}}
+- **Conformant?** {{Conformant / Partially conformant / Partially conformant, provisional / Not conformant / Not claimed (rules: `modes/audit.md` § Verdict). One sentence on why, against WCAG {{target.wcag}} {{target.level}}. A source-only audit (no walk yet): "Not claimed: only the source was read."}}
+- **What non-conformance can entail:** {{Full: fines and a published decision, complaints to the regulator, lost customers, in the markets named. Middle: contracts and tenders may require EN 301 549. Light: employers must take appropriate measures for a disabled employee where needed in a particular case, unless it is a disproportionate burden (Directive 2000/78/EC Art. 5); the kit recommends keeping this tool fixable.}}
 - **What first:** {{the 1 to 3 fixes or steps that matter most, in plain words}}.
 - Counts: required {{n}} · recommended {{n}} · optional {{n}} · needs-human {{n}}. Walked {{n of n}} flows.
 
@@ -56,7 +56,7 @@ Group by severity, one row per root cause, listing every place it appears. `Wher
 - [ ] Are we in scope, or exempt (for example a microenterprise)? {{answer and who confirmed}}
 - [ ] Accessibility statement published, with a feedback channel: {{yes / no; if no, the draft is in `docs/accessibility/statement.md`}}
 - [ ] The information duty (terms or an equivalent document, in writing and orally): {{status}}
-- [ ] Procedures to keep the service compliant, and how we tell the authority of non-conformity: {{status}}
+- [ ] Procedures to keep the service conformant, and how we tell the authority of non-conformity: {{status}}
 - [ ] Support channel that gives accessibility information: {{status}}
 - [ ] Who handles complaints, and the regulator's route if we fail: {{named}}
 - [ ] Legal files last checked: {{date}} (warn if older than 6 months)

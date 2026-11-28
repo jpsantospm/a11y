@@ -7,7 +7,7 @@ Needs `a11y.config.json`. Done when the audit, the plan and `ACCESSIBILITY.md` a
 3. **Static pass.** Run `stack.lint.command` to get the lint report and read it as findings (`evidence: "code"`; error → `required`, warning → `recommended`, per `references/findings.md`). Also read the references for what to look for in source (`references/static-checks.md`, `references/html-css.md`, `references/common-spa-failures.md`). Sort the output per `references/static-checks.md` ("Definition for rule … not found" from non-a11y `eslint-disable` comments is noise; a hit on a mapped component is checked against the rendered element; the rest is a finding with its WCAG SC). No lint set up: say so.
 4. **Propose walk chunks:** one or more flows each, main flows first, sized for one sitting. Ask: "Walk chunk 1 now?" The person picks; the walk itself is `walk` mode (`references/audit-flows.md` says what a walk covers). **Only if the audit finds real-time video** (calls, live video chat), link `references/audit-video-calls.md` and `references/rtt-vs-captions.md`; otherwise leave them out.
 5. **Fill the files** (audit in `project.languages.audit`, proposal in `project.languages.proposal`):
-   - `templates/audit.md` → `<docs.dir>/audit-<YYYY-MM-DD>.md`. TL;DR on top: **Compliant?** one of *compliant* / *partially compliant* / *not compliant* / *not claimed* (§ Verdict) (a source-only audit, no walk yet, is "not claimed"); what non-compliance can entail on this track; what first. No Block/Approve verdict: that belongs to `check`. Findings by severity with the Evidence column (`browser` / `code` / `mock-data` / `manual`; `references/findings.md`); a finding entered by a person is `manual` and stays here and in the plan. Full: § 4 legal checklist from `references/law/` (EN 301 549 status: `references/en-301-549.md`). Middle: the single contracts-and-tenders line, and ask "Does any contract or tender ask for an accessibility statement?"; record the answer so `walk` drafts one only if yes. Light: no § 4, keep the staff-accommodation line.
+   - `templates/audit.md` → `<docs.dir>/audit-<YYYY-MM-DD>.md`. TL;DR on top: **Conformant?** one of *conformant* / *partially conformant* / *not conformant* / *not claimed* (§ Verdict) (a source-only audit, no walk yet, is "not claimed"); what non-conformance can entail on this track; what first. No Block/Approve verdict: that belongs to `check`. Findings by severity with the Evidence column (`browser` / `code` / `mock-data` / `manual`; `references/findings.md`); a finding entered by a person is `manual` and stays here and in the plan. Full: § 4 legal checklist from `references/law/` (EN 301 549 status: `references/en-301-549.md`). Middle: the single contracts-and-tenders line, and ask "Does any contract or tender ask for an accessibility statement?"; record the answer so `walk` drafts one only if yes. Light: no § 4, keep the staff-accommodation line.
    - `templates/plan.md` → `<docs.dir>/plan.md`: chunks; backlog with dates (not on Light).
    - **No statement here.** `walk` drafts it after the first walked chunk (Full; Middle when a contract asks), because a statement needs walked flows.
 6. **Update `ACCESSIBILITY.md`:** state today, known gaps, last reviewed.
@@ -15,12 +15,12 @@ Needs `a11y.config.json`. Done when the audit, the plan and `ACCESSIBILITY.md` a
 
 ## Verdict
 
-The **Compliant?** line uses the audit template's terms and changes as walks are done (`walk` points here):
+The **Conformant?** line uses the WCAG terms (*conformant*, *partially conformant*, *not conformant*) and changes as walks are done (`walk` points here):
 
 - **Not claimed:** source only, no flow walked.
-- **Partially compliant, provisional:** some main flows walked, and required findings are open or main flows are still unwalked. Say which.
-- **Partially compliant:** all main flows walked, required findings still open.
-- **Compliant:** all main flows walked, no open required findings, manual checks done.
-- **Not compliant:** walked flows fail the target outright. Say which.
+- **Partially conformant, provisional:** some main flows walked, and required findings are open or main flows are still unwalked. Say which.
+- **Partially conformant:** all main flows walked, required findings still open.
+- **Conformant:** all main flows walked, no open required findings, manual checks done.
+- **Not conformant:** a walked main flow cannot be completed with a keyboard or a screen reader, so that flow does not meet the target. WCAG's conformance requirements apply to full pages and to complete processes (a process conforms only if every step does), and a page conforms only if it satisfies all success criteria of the level (Understanding Conformance). Say which flow and which step.
 
 End with one line: "Want a proposal and a list of business and legal questions for whoever decides or funds this? (`templates/proposal.md`, `templates/questions.md`)", written only on request and never on Light. End by saying what was and was not covered; automation finds only part of the problem (`references/findings.md`). Next step: `walk <chunk 1>`.

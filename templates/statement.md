@@ -44,7 +44,7 @@ Tell us about a barrier or ask for help: {{people.contact as a mailto link with 
 Write to us first at {{people.contact}}. If the reply does not solve it, you can complain to {{enforcement body and link for the country: {{country}}}}.
 <!-- Enforcement procedure per country: placeholder. Fill from references/law/<country>.md; if there is no file for the country, say so and ask. -->
 
-## How we keep it compliant [optional]
+## How we keep it conformant [optional]
 
 {{What runs on every change (automated check, known-failures list), the manual screen-reader pass before each release (include this only once a release has run one), and the date of the last review.}} {{Where the law asks us to tell the authority about non-conformity: who does it.}}
 
