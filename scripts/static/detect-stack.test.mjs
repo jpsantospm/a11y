@@ -2,7 +2,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { fileURLToPath } from 'node:url';
 import { mkdtempSync, mkdirSync, writeFileSync } from 'node:fs';
-import { tmpdir } from 'node:os';
+import { tmpdir, homedir } from 'node:os';
 import { join } from 'node:path';
 import { detectStack } from './detect-stack.mjs';
 
@@ -271,18 +271,54 @@ test('baseUrlHint from .env.example: BASE_URL wins, PORT alone gives localhost, 
   put(a, 'package.json', '{}');
   put(a, '.env.example', 'PORT=3000\nBASE_URL="http://localhost:3002"\n');
   const d = detectStack(a);
-  assert.deepEqual(d.app.baseUrlHint, { value: 'http://localhost:3002', from: '.env.example' });
+  assert.deepEqual(d.baseUrlHint, { value: 'http://localhost:3002', from: '.env.example' });
   assert.ok(d.unknown.includes('app.baseUrl'));
 
   const b = tmp();
   put(b, 'package.json', '{}');
   put(b, '.env.sample', '# c\nPORT=4000 # dev\n');
-  assert.deepEqual(detectStack(b).app.baseUrlHint, { value: 'http://localhost:4000', from: '.env.sample' });
+  assert.deepEqual(detectStack(b).baseUrlHint, { value: 'http://localhost:4000', from: '.env.sample' });
 
   const c = tmp();
   put(c, 'package.json', '{}');
   put(c, '.env', 'PORT=9999\n');
-  assert.equal(detectStack(c).app, undefined);
+  assert.equal(detectStack(c).baseUrlHint, undefined);
+});
+
+const hintOf = (envText) => {
+  const d = tmp();
+  put(d, 'package.json', '{}');
+  put(d, '.env.example', envText);
+  return detectStack(d).baseUrlHint;
+};
+
+test('baseUrlHint: an empty placeholder does not borrow the next line', () => {
+  assert.equal(hintOf('BASE_URL=\nAPI_KEY=x\n'), undefined);
+  assert.deepEqual(hintOf('BASE_URL=\nPORT=5000\n'), { value: 'http://localhost:5000', from: '.env.example' });
+});
+
+test('baseUrlHint: commented lines are ignored, quotes stripped', () => {
+  assert.equal(hintOf('# BASE_URL=http://x.test\n'), undefined);
+  assert.deepEqual(hintOf("APP_URL='http://app.test'\n"), { value: 'http://app.test', from: '.env.example' });
+});
+
+test('baseUrlHint: only http(s) URLs count; a path falls through to PORT', () => {
+  assert.deepEqual(hintOf('BASE_URL=/app/\nPORT=3000\n'), { value: 'http://localhost:3000', from: '.env.example' });
+  assert.equal(hintOf('VITE_BASE_URL=/api\n'), undefined);
+  assert.deepEqual(hintOf('VITE_BASE_URL=https://x.test\n'), { value: 'https://x.test', from: '.env.example' });
+});
+
+test('CI walk-up stops at the home folder', () => {
+  const home = tmp();
+  put(home, '.github/workflows/ci.yml', '');
+  mkdirSync(join(home, '.git'));
+  put(home, 'proj/web/package.json', '{}');
+  const old = process.env.HOME;
+  process.env.HOME = home;
+  try {
+    assert.equal(homedir(), home);
+    assert.equal(detectStack(join(home, 'proj/web')).stack.ci, 'none');
+  } finally { process.env.HOME = old; }
 });
 
 const reactWith = (cfg) => {

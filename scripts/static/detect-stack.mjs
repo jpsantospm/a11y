@@ -1,6 +1,7 @@
 #!/usr/bin/env node
 // Detects the `stack` part of a11y.config.json by reading files only. Never runs project code.
 import { existsSync, readFileSync, readdirSync } from 'node:fs';
+import { homedir } from 'node:os';
 import { dirname, join, resolve } from 'node:path';
 import { pathToFileURL } from 'node:url';
 
@@ -54,18 +55,18 @@ const reactPreset = (t) => {
   return /jsx-a11y\//.test(t) ? 'rules' : undefined;
 };
 
-/** Directories to look for CI files in: the folder, then each parent up to the git root. No git → the folder only. */
+/** Directories to look for CI files in: the folder, then each parent up to the git root. Never the home folder or above; no git → the folder only. */
 function ciDirs(dir) {
-  const dirs = [dir];
+  const home = resolve(homedir());
   let cur = resolve(dir);
-  const chain = [cur];
+  const chain = [dir];
   while (!existsSync(join(cur, '.git'))) {
     const up = dirname(cur);
-    if (up === cur) return dirs;
+    if (up === cur || up === home) return [dir];
     cur = up;
     chain.push(cur);
   }
-  return [dir, ...chain.slice(1)];
+  return cur === home ? [dir] : chain;
 }
 
 /** BASE_URL / APP_URL / PORT from .env.example, then .env.sample. Never .env. */
@@ -73,8 +74,8 @@ function baseUrlHint(dir) {
   for (const f of ['.env.example', '.env.sample']) {
     let text;
     try { text = readFileSync(join(dir, f), 'utf8'); } catch { continue; }
-    const get = (k) => text.match(new RegExp(`^\\s*(?:export\\s+)?${k}\\s*=\\s*(?:"([^"]*)"|'([^']*)'|([^\\s#]*))`, 'm'))?.slice(1).find((v) => v);
-    const url = ['BASE_URL', 'APP_URL', 'VITE_BASE_URL'].map(get).find(Boolean);
+    const get = (k) => text.match(new RegExp(`^[ \\t]*(?:export[ \\t]+)?${k}[ \\t]*=[ \\t]*(?:"([^"\\n]*)"|'([^'\\n]*)'|([^\\s#]*))`, 'm'))?.slice(1).find((v) => v);
+    const url = ['BASE_URL', 'APP_URL', 'VITE_BASE_URL'].map(get).find((v) => v && /^https?:\/\//.test(v));
     if (url) return { value: url, from: f };
     const port = get('PORT');
     if (port && /^\d+$/.test(port)) return { value: `http://localhost:${port}`, from: f };
@@ -174,7 +175,7 @@ export function detectStack(dir) {
   const urlHint = baseUrlHint(dir);
   return {
     stack, unknown,
-    ...(urlHint && { app: { baseUrlHint: urlHint } }), recommend, present, hints,
+    ...(urlHint && { baseUrlHint: urlHint }), recommend, present, hints,
     lint: { ...(mainConfig && { mainConfig }) }, // detection output, not config
     ...(htmlDir && { htmlDir }),
     ...(php && { php }),
