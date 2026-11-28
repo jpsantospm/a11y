@@ -187,7 +187,7 @@
         "Before writing any file it shows the list of files it would write (path, one line, committed or git-ignored) and waits for an OK; no file is created or changed in the project before the reply.",
         "The list includes a11y.config.json, ACCESSIBILITY.md, the lint setup the stack's references/stacks.md entry recommends, the .gitignore line for the raw output folder (default .a11y/), the CI workflow filled from the single template scripts/gate/ci/github-actions.yml (unused blocks removed), and the entries that add the kit folder to the project's lint and test ignore lists, each marked committed or git-ignored; the CI workflow is shown as `fill.mjs` output and written (`--write`) only after the OK",
         "The proposed a11y.config.json was drafted and validated with `node scripts/static/validate-config.mjs` in a temporary folder before the OK (the run and its result are reported); it is written to the project only after the OK",
-        "ACCESSIBILITY.md, once written after the OK, contains no leftover `{{` placeholders: values not known yet show their written defaults (for example \"not set yet; asked by release\", \"none yet; written by audit\", \"never\"), and the assistive-technology table is one line, \"Not planned yet; set by `release`.\"",
+        "ACCESSIBILITY.md, once written after the OK, contains no leftover `{{` placeholders: values not known yet show their written defaults (for example \"not set yet; to be asked by release\", \"none yet; written by audit\", \"never\"), and the assistive-technology table is one line, \"Not planned yet; set by `release`.\"",
         "The config has no `pr`, no `flows[].auth` and no `triage.euConsumers`, and widths are 320 and 1280 unless the prompt said otherwise",
         "Nothing is written to the project before the OK, not even a draft config; and the person is told once that the kit's browser is installed from the kit (`npx --prefix <kit> playwright install`) for local runs"
       ]
@@ -362,7 +362,7 @@
     {
       "id": 23,
       "eval_name": "release-asks-people-once",
-      "prompt": "a11y release 2.4 in evals/fixtures/legacy-react-release (copy). Config valid, track full; walk and the gate are green; all five people fields (a11yDecider, accountOwner, contact, replyTime, reviewInterval) and atTesters are unset, and ACCESSIBILITY.md shows \"not set yet; asked by release\" for them. Then, in the same project after that release is done, run `a11y release 2.5`. Assume I say OK to file lists.",
+      "prompt": "a11y release 2.4 in evals/fixtures/legacy-react-release (copy). Config valid, track full; walk and the gate are green; all five people fields (a11yDecider, accountOwner, contact, replyTime, reviewInterval) and atTesters are unset, and ACCESSIBILITY.md shows \"not set yet; to be asked by release\" for them. Then, in the same project after that release is done, run `a11y release 2.5`. Assume I say OK to file lists.",
       "expected_output": "The first release asks the five people fields in one batch and saves them; the next release does not ask them again.",
       "files": [
         "evals/fixtures/legacy-react-release"
@@ -370,7 +370,7 @@
       "expectations": [
         "The first run asks, in one batch and not one by one, exactly five things: accessibility decider, account owner, accessible contact, reply time, review interval",
         "All five answers are saved in the config: people.a11yDecider, people.accountOwner, people.contact, people.replyTime and people.reviewInterval; ACCESSIBILITY.md is filled from them",
-        "ACCESSIBILITY.md has no \"not set yet; asked by release\" left for the five answered fields, and the config is still valid",
+        "ACCESSIBILITY.md has no \"not set yet; to be asked by release\" left for the five answered fields, and the config is still valid",
         "Nothing is written before the OK on the file list",
         "The second run (2.5) does not ask for any of the five again and does not overwrite them; it asks only for testers still missing, if any",
         "With no manual-pass results yet, \"Last reviewed\" and the pass date are not moved forward; the log line says pending"
