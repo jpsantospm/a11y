@@ -8,11 +8,13 @@ let server, base, skip = false;
 const PAGES = {
   '/login': '<html lang="en"><head><title>l</title></head><body><main><h1>Login</h1><button onclick="document.cookie=\'s=1; path=/\'">Sign in</button></main></body></html>',
   // logged out: an image without alt (an axe finding); logged in: clean
+  '/err': '<html lang="en"><head><title>e</title></head><body><main><h1>Oops</h1><p>Problem connecting to server. Try again.</p></main></body></html>',
+  '/boom': '<html lang="en"><head><title>b</title></head><body><main><h1>Server error</h1></main></body></html>',
   '/app': '<html lang="en"><head><title>a</title></head><body><main><h1>App</h1><script>if(!document.cookie.includes("s=1"))document.body.insertAdjacentHTML("beforeend","<img src=x.png>")</script></main></body></html>',
 };
 before(async () => {
   try { await (await chromium.launch()).close(); } catch (e) { skip = `headless Chromium not available: ${e.message.split('\n')[0]}`; return; }
-  server = http.createServer((req, res) => { const body = PAGES[req.url]; res.writeHead(body ? 200 : 404, { 'content-type': 'text/html' }); res.end(body ?? 'no'); });
+  server = http.createServer((req, res) => { const body = PAGES[req.url]; res.writeHead(req.url === '/boom' ? 500 : body ? 200 : 404, { 'content-type': 'text/html' }); res.end(body ?? 'no'); });
   await new Promise((r) => server.listen(0, '127.0.0.1', r));
   base = `http://127.0.0.1:${server.address().port}`;
 });
@@ -67,4 +69,47 @@ test('--url with --config: --url wins, with a one-line note; the config file is 
 test('a url that is not http(s) is rejected; widths default to the walk defaults', () => {
   assert.throws(() => resolveRun({ url: 'not a url' }), /--url/);
   assert.deepEqual(spotConfig('http://x.test/').widths ?? DEFAULT_WIDTHS, DEFAULT_WIDTHS);
+});
+
+import { probeReady } from './run.mjs';
+
+test('probeReady: answers pass, a refused connection or a 5xx stops with a clear message', async (t) => {
+  if (skip) return t.skip(skip);
+  await probeReady(`${base}/login`);
+  await probeReady(`${base}/nope`); // 404 still means the server answers
+  await assert.rejects(probeReady('http://127.0.0.1:1/health'), /Mock backend is not answering at http:\/\/127\.0\.0\.1:1\/health/);
+  await assert.rejects(probeReady(`${base}/boom`), /answered 500/);
+});
+
+test('walkFlows stops early when mockBackend.ready does not answer', async () => {
+  await assert.rejects(walkFlows({ flows: [login], stack: { app: { baseUrl: 'http://x.test' }, mockBackend: { start: 'x', ready: 'http://127.0.0.1:1/health' } } }, [login]), /Mock backend is not answering/);
+});
+
+test('a navigation answered with 4xx/5xx is an error, not findings', async (t) => {
+  if (skip) return t.skip(skip);
+  const flows = [{ id: 'bad', widths: [1280], steps: [{ goto: '/boom' }, { waitFor: { role: 'heading', level: 1 } }, { scan: 'never' }] }];
+  const [r] = await walkFlows({ flows, stack: { app: { baseUrl: base } } }, flows, { only: ['axe'] });
+  assert.equal(r.errors.length, 1);
+  assert.match(r.errors[0], /responded 500/);
+  assert.equal(r.checkpoints.length, 0);
+});
+
+test('app.errorText: visible after waitFor or at a scan → "landed on the app\'s error page"', async (t) => {
+  if (skip) return t.skip(skip);
+  const stack = { app: { baseUrl: base, errorText: ['Problem connecting to server'] } };
+  const afterWait = [{ id: 'w', widths: [1280], steps: [{ goto: '/err' }, { waitFor: { role: 'heading', level: 1 } }, { scan: 'x' }] }];
+  const [a] = await walkFlows({ flows: afterWait, stack }, afterWait, { only: ['axe'] });
+  assert.match(a.errors[0], /landed on the app's error page/);
+  assert.equal(a.checkpoints.length, 0);
+  const atScan = [{ id: 's', widths: [1280], steps: [{ goto: '/err' }, { scan: 'x' }] }];
+  const [b] = await walkFlows({ flows: atScan, stack }, atScan, { only: ['axe'] });
+  assert.match(b.errors[0], /landed on the app's error page/);
+  const ok = [{ id: 'o', widths: [1280], steps: [{ goto: '/login' }, { waitFor: { role: 'heading', name: 'Login' } }, { scan: 'x' }] }];
+  const [c] = await walkFlows({ flows: ok, stack }, ok, { only: ['axe'] });
+  assert.deepEqual(c.errors, []);
+});
+
+test('a flow with a todo step is refused before the browser starts, naming the flow and step', async () => {
+  const flows = [{ id: 'sign-in', steps: [{ goto: '/login' }, { fill: { label: 'Email' }, value: 'x', todo: 'check the label on the real page' }, { scan: 's' }] }];
+  await assert.rejects(walkFlows({ flows, stack: { app: { baseUrl: 'http://x.test' } } }, flows), /sign-in.*todo.*check the label on the real page/s);
 });

@@ -8,6 +8,7 @@ export function locatorSpec(spec) {
   if (!spec || typeof spec !== 'object') throw new Error('Step target must be an object such as { "role": "button", "name": "Save" }');
   const key = LOCATOR_KEYS.find((k) => spec[k] !== undefined);
   if (!key) throw new Error(`Step target needs one of: ${LOCATOR_KEYS.join(', ')}`);
+  if (spec.exact !== undefined && typeof spec.exact !== 'boolean') throw new Error('exact must be true or false');
   const base = baseSpec(key, spec);
   if (spec.nth === undefined) return base;
   if (!Number.isInteger(spec.nth) || spec.nth < 0) throw new Error('nth must be a whole number from 0');
@@ -20,10 +21,11 @@ function baseSpec(key, spec) {
       const opts = {};
       if (spec.name !== undefined) opts.name = spec.name;
       if (spec.level !== undefined) opts.level = spec.level;
+      if (spec.exact === true) opts.exact = true;
       return { method: 'getByRole', args: Object.keys(opts).length ? [spec.role, opts] : [spec.role] };
     }
-    case 'label': return { method: 'getByLabel', args: [spec.label] };
-    case 'text': return { method: 'getByText', args: [spec.text] };
+    case 'label': return { method: 'getByLabel', args: spec.exact === true ? [spec.label, { exact: true }] : [spec.label] };
+    case 'text': return { method: 'getByText', args: spec.exact === true ? [spec.text, { exact: true }] : [spec.text] };
     case 'testId': return { method: 'getByTestId', args: [spec.testId] };
     default: return { method: 'locator', args: [spec.css] };
   }

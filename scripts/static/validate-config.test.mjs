@@ -243,3 +243,35 @@ test('people.contact, replyTime and reviewInterval reject non-strings', () => {
     has(validateConfig(c), `/people/${key}`);
   }
 });
+
+test('locators accept exact; stack.app accepts errorText', () => {
+  const c = example();
+  c.flows[0].steps[2] = { fill: { label: 'Password', exact: true }, value: 'a' };
+  c.stack.app.errorText = ['Problem connecting to server'];
+  assert.deepEqual(validateConfig(c), []);
+  c.stack.app.errorText = [];
+  assert.ok(validateConfig(c).length > 0);
+});
+
+test('mockBackend accepts env, ready and states; rejects unknown state fields', () => {
+  const c = example();
+  c.stack.mockBackend = { start: 'npm run mock', env: { BACKEND_URL: 'http://localhost:8081/api' }, ready: 'http://localhost:8081/health', states: { subscribed: { start: 'npm run mock -- --state subscribed', env: { MOCK_STATE: 'subscribed' }, notes: 'x' }, none: {} } };
+  assert.deepEqual(validateConfig(c), []);
+  c.stack.mockBackend.states.none = { port: 1 };
+  assert.ok(validateConfig(c).length > 0);
+});
+
+test('a flow data.state missing from mockBackend.states is a warning', () => {
+  const c = example();
+  c.stack.mockBackend = { start: 'npm run mock', states: { none: {} } };
+  c.flows[0].data = { state: 'subscribed' };
+  assert.match(configWarnings(c).join('\n'), /subscribed.*mockBackend\.states/);
+  c.stack.mockBackend.states.subscribed = {};
+  for (const f of c.flows) if (f.data?.state) c.stack.mockBackend.states[f.data.state] = {};
+  assert.deepEqual(configWarnings(c), []);
+});
+
+test('a step may carry a todo note', () => {
+  const c = example(); c.flows[0].steps[0].todo = 'confirm the heading name';
+  assert.deepEqual(validateConfig(c), []);
+});
