@@ -28,6 +28,10 @@ The gate never passes silently. Every run writes `findings.json`, `result.txt` a
 
 The output starts with one line per data state group (`State <state|base>: <flow> (<findings>), ...`, and an `error:` line when that state failed). If a state fails, the gate still writes the findings and HTML of the states that finished, and exits `2`.
 
+### Volatile selectors
+
+Known failures are matched on a normalised target: list positions (`:nth-child()`, `:nth-of-type()`, `:first-child`, `:last-child`, `:only-child` and the `-of-type` forms) and state attributes (`aria-current`, `aria-selected`, `aria-expanded`, `aria-pressed`, `aria-checked`, `data-state`, `data-selected`) are dropped, on both the finding and the entry, so a week-strip tile that is `li[aria-current="date"]` today and `li:nth-child(6)` tomorrow is the same failure. The key is rule + flow + checkpoint + normalised target. Existing files keep matching without edits; `seed` writes the target as found (for humans) and derives the key at compare time. Trade-off: repeated failures of one rule in one list (several tiles) normalise to one key, so one entry covers them all; a different rule, checkpoint or flow is still new. An entry that relies on such a selector gets a `Warning:` line in the output (never a failure). Pinning the dates in the mock (fixed dates plus Playwright `page.clock`) is still the better fix for date-driven UIs.
+
 ### ARIA snapshots
 
 `ariaSnapshot` steps (rules: `references/config.md` § Flows) are compared on every walk. A difference or a missing file is a `required` finding that fails the gate (exit 1) and is printed with a short diff, in its own section ("ARIA snapshot differences"). It is never a known failure: a known-failures entry does not accept it, `--seed` does not seed it, and it never appears in `new-entries.json`. The second walk applies to a difference: it must differ from the file in both walks (what it shows may differ between them), else it is listed as unstable. A missing file fails at once, with no second walk.
