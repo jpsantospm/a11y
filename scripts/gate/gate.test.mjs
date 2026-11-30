@@ -419,3 +419,12 @@ test('written snapshots are listed', async () => {
   assert.equal(r.code, 0);
   assert.match(r.output, /Snapshot updated: docs\/a\.yml/);
 });
+
+test('a known failure with a position/state selector matches across days and warns', async () => {
+  const t = (s) => `li${s} > .tile`;
+  const fnd = { ...f('day2'), target: t(':nth-child(6)') };
+  const known = { ...entry('day1'), target: t('[aria-current="date"]') };
+  const r = await runGate({ walk: walkOf([fnd]), knownFailures: [known] });
+  assert.equal(r.code, 0);
+  assert.match(r.output, /Warning: known failure day1 .*position\/state selector; it now matches on li > \.tile/);
+});

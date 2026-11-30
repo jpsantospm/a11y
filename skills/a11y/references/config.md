@@ -96,7 +96,7 @@ How a flow's `data.state` is turned into a running mock. Defined here once; the 
 | `docs.statement` | Deferred to `walk` (Full, or Middle when a contract or tender asks): where the page is, if one exists |
 | `docs.rawOutput` | Not asked |
 | `docs.snapshots` | Not asked. Default `docs/accessibility/snapshots`; see `ariaSnapshot` under Flows |
-| `gate.knownFailures` | Not asked |
+| `gate.knownFailures` | Not asked. Entries match on a normalised target (no list positions or state attributes): rules in `scripts/gate/README.md` § Volatile selectors |
 | `gate.ci` | Deferred to `gate`: "Add CI now?" |
 | `gate.lightOnPhp` | Optional. Asked on Light + PHP, where there is no lint gate: `walk` (gate on the main flows), `pest` (`assertNoAccessibilityIssues()`) or `none` |
 

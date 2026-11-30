@@ -77,3 +77,70 @@ test('confirm: identical walks leave nothing unstable', () => {
   assert.equal(r.unstable.length, 0);
   assert.equal(r.newFailures.length + r.stale.length, 2);
 });
+
+// --- volatile targets (list positions, state attributes) ---
+import { normaliseTarget, matchKey, volatileWarnings } from './ratchet.mjs';
+const TAIL = '.rounded-media.after\\:absolute.after\\:-inset-x-\\[calc\\(var\\(--tile-gap\\)\\/2\\)\\]';
+const DAY1 = `li[aria-current="date"] > ${TAIL}`;
+const DAY2 = `li:nth-child(6) > ${TAIL}`;
+const v = (id, target, extra = {}) => ({ id, flow: 'flow', checkpoint: 'home', rule: 'label-content-name-mismatch', target, severity: 'required', ...extra });
+
+test('normaliseTarget drops positions and state attributes only', () => {
+  assert.equal(normaliseTarget(DAY1), `li > ${TAIL}`);
+  assert.equal(normaliseTarget(DAY2), `li > ${TAIL}`);
+  assert.equal(normaliseTarget('ul > li:first-child:last-child a[aria-expanded="true"][href="/x"]'), 'ul > li a[href="/x"]');
+  assert.equal(normaliseTarget('#login button[type=submit]'), '#login button[type=submit]');
+});
+
+test('the lifefit pair: the same tile on two days is known, not new + stale', () => {
+  const r = compare([v('id-day2', DAY2)], [v('id-day1', DAY1, { reason: 'r' })]);
+  assert.equal(r.newFailures.length, 0);
+  assert.equal(r.stale.length, 0);
+  assert.equal(r.accepted.length, 1);
+});
+
+test('a different rule on the same element is still new', () => {
+  const r = compare([v('x', DAY2, { rule: 'color-contrast' })], [v('id-day1', DAY1)]);
+  assert.equal(r.newFailures.length, 1);
+  assert.equal(r.stale.length, 1);
+});
+
+test('the same rule on another page or flow is still new', () => {
+  assert.equal(compare([v('x', DAY2, { checkpoint: 'other' })], [v('a', DAY1)]).newFailures.length, 1);
+  assert.equal(compare([v('x', DAY2, { flow: 'other' })], [v('a', DAY1)]).newFailures.length, 1);
+});
+
+test('two tiles that normalise to one key are covered by one entry', () => {
+  const r = compare([v('a', 'li:nth-child(1) > b'), v('b', 'li:nth-child(2) > b')], [v('old', 'li:nth-child(3) > b')]);
+  assert.equal(r.newFailures.length, 0);
+  assert.equal(r.stale.length, 0);
+});
+
+test('an entry written by the old code (old id, raw target) matches', () => {
+  const old = { ...v('0123old', DAY1), reason: 'r', addedOn: '2026-11-28', ticket: '' };
+  assert.equal(compare([v('new-id', DAY1)], [old]).newFailures.length, 0);
+  assert.equal(matchKey(old), matchKey(v('whatever', DAY2)));
+});
+
+test('non-volatile targets still match by id', () => {
+  assert.equal(matchKey(v('a', 'button.x')), 'a');
+  assert.equal(compare([v('a', 'button.x')], [v('b', 'button.x')]).newFailures.length, 1);
+});
+
+test('confirm agrees across walks when only the volatile part differs', () => {
+  const c = confirm({ newFailures: [v('a', DAY1)], stale: [] }, { newFailures: [v('b', DAY2)], stale: [] });
+  assert.equal(c.newFailures.length, 1);
+  assert.equal(c.unstable.length, 0);
+});
+
+test('seed collapses findings with one key and keeps the raw target', () => {
+  const out = seed([v('a', DAY1), v('b', DAY2)], { reason: '', today: '2026-11-30' });
+  assert.equal(out.length, 1);
+  assert.equal(out[0].target, DAY1);
+});
+
+test('volatileWarnings names the entry and the normalised target', () => {
+  const w = volatileWarnings([v('abc', DAY1), v('def', 'button.x')]);
+  assert.equal(w.length, 1);
+  assert.match(w[0], /known failure abc .* uses a position\/state selector; it now matches on li > /);
+});

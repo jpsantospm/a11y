@@ -6,7 +6,7 @@ import { dirname, join, resolve } from 'node:path';
 import { execFileSync } from 'node:child_process';
 import { parseArgs } from 'node:util';
 import { pathToFileURL } from 'node:url';
-import { compare, seed, addedSince, confirm as confirmDiff, flowsToConfirm } from './ratchet.mjs';
+import { compare, seed, addedSince, confirm as confirmDiff, flowsToConfirm, matchKey, volatileWarnings } from './ratchet.mjs';
 import { SOURCE } from '../findings.mjs';
 import { lintReportProblem, readLintReport } from './lint-readers.mjs';
 import { FULL_SHA, expandKit } from '../kit.mjs';
@@ -149,13 +149,13 @@ export async function runGate({ walk, confirm, lint, knownFailures = [], seed: s
     }
   }
   if (seedOpts) {
-    const flaky = new Set(unstable.filter((u) => u.kind === 'new').map((u) => u.entry.id));
-    const entries = seed(findings.filter((f) => !flaky.has(f.id)), seedOpts, seedOpts.force ? knownFailures : []);
-    for (const u of unstable) if (u.kind === 'stale' && !entries.some((e) => e.id === u.entry.id)) entries.push(u.entry); // found by one walk only: keep it, it is not new next run
-    if (seedOpts.dryRun) return { code: 0, findings: [...findings, ...snapshotFails], output: `${groupText}${seedSummary(entries)}${unstableLines(unstable)}Dry run: nothing written. ${seedOpts.file} is unchanged.\n` };
+    const flaky = new Set(unstable.filter((u) => u.kind === 'new').map((u) => matchKey(u.entry)));
+    const entries = seed(findings.filter((f) => !flaky.has(matchKey(f))), seedOpts, seedOpts.force ? knownFailures : []);
+    for (const u of unstable) if (u.kind === 'stale' && !entries.some((e) => matchKey(e) === matchKey(u.entry))) entries.push(u.entry); // found by one walk only: keep it, it is not new next run
+    if (seedOpts.dryRun) return { code: 0, findings: [...findings, ...snapshotFails], output: `${groupText}${seedSummary(entries)}${warnLines(entries)}${unstableLines(unstable)}Dry run: nothing written. ${seedOpts.file} is unchanged.\n` };
     mkdirSync(dirname(resolve(seedOpts.file)), { recursive: true });
     writeFileSync(seedOpts.file, JSON.stringify(entries, null, 2) + '\n');
-    return { code: 0, findings: [...findings, ...snapshotFails], output: `${groupText}${seedSummary(entries)}${unstableLines(unstable)}Seeded ${entries.length} known failure(s) into ${seedOpts.file}. Give each a reason and a ticket.\n${snapshotFails.length ? `${snapshotFails.length} ARIA snapshot difference(s) were not seeded: accept them with --update-snapshots.\n` : ''}` };
+    return { code: 0, findings: [...findings, ...snapshotFails], output: `${groupText}${seedSummary(entries)}${warnLines(entries)}${unstableLines(unstable)}Seeded ${entries.length} known failure(s) into ${seedOpts.file}. Give each a reason and a ticket.\n${snapshotFails.length ? `${snapshotFails.length} ARIA snapshot difference(s) were not seeded: accept them with --update-snapshots.\n` : ''}` };
   }
   const out = groupText ? groupText.trimEnd().split('\n') : [];
   if (confirmed.length) out.push(`Confirmed by a second walk of: ${confirmed.join(', ')}.`);
@@ -166,6 +166,7 @@ export async function runGate({ walk, confirm, lint, knownFailures = [], seed: s
   if (orphans.length) out.push(`Orphan snapshot files (${orphans.length}): no step produces them, not failing. Delete them, or run with --update-snapshots --prune-snapshots.`, ...orphans.map((f) => `  - ${f}`));
   if (stale.length) out.push(`Stale entries (${stale.length}): no longer found. Remove them from known-failures.`, ...stale.map(line));
   if (unstable.length) out.push(...unstableLines(unstable).trimEnd().split('\n'));
+  out.push(...volatileWarnings(knownFailures));
   const bad = newFailures.length + stale.length + snapshotFails.length;
   const skipped = knownFailures.filter((e) => !scope.has(e.flow));
   if (skipped.length) {
@@ -185,6 +186,9 @@ export async function runGate({ walk, confirm, lint, knownFailures = [], seed: s
 }
 
 /** Entries seen in only one of the two walks: listed, never failing. */
+/** Warnings (never failing) for entries that rely on a position/state selector. */
+const warnLines = (entries) => volatileWarnings(entries).map((w) => `${w}\n`).join('');
+
 export function unstableLines(unstable) {
   if (!unstable.length) return '';
   return `Unstable (${unstable.length}): seen in only one of two walks, so not failing. Look again if they keep coming back.\n${unstable.map((u) => `  - ${u.kind === 'new' ? 'new' : 'stale'}: ${u.entry.rule} at ${u.entry.flow} / ${u.entry.checkpoint}: ${u.entry.target}`).join('\n')}\n`;
