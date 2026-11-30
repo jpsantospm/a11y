@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { compare, seed, confirm, flowsToConfirm, normaliseTarget, pairUp, volatileWarnings } from './ratchet.mjs';
+import { compare, seed, confirm, flowsToConfirm, normaliseTarget, isVolatileTarget, pairUp, volatileWarnings } from './ratchet.mjs';
 
 const f = (id, severity = 'required', extra = {}) => ({ id, flow: 'sign-in', checkpoint: 'login form', rule: 'color-contrast', target: `t-${id}`, severity, ...extra });
 const k = (id) => ({ id, flow: 'sign-in', checkpoint: 'login form', rule: 'color-contrast', target: `t-${id}`, severity: 'required', reason: 'r', addedOn: '2026-11-25', ticket: 'A11Y-1' });
@@ -189,13 +189,19 @@ test('pairUp finds both pairs whichever side is volatile (plain items first, pla
   assert.deepEqual(pairUp([items[1], items[0]], [other(W, 'e1'), other(Q, 'e2')]).slice().sort(), [0, 1]);
 });
 
-test('confirm derives both / only-first / only-second from one pairing', () => {
+test('confirm: [V, P] against [W, Q] (same key) is two confirmed, none unstable', () => {
   const a = [v('a1', 'ul > li:nth-child(1) > a'), v('a2', 'ul > li > a')];
-  const b = [v('b1', 'ul > li:nth-child(4) > a')];
+  const b = [v('b1', 'ul > li:nth-child(4) > a'), v('b2', 'ul > li > a')];
   const c = confirm({ newFailures: a, stale: [] }, { newFailures: b, stale: [] });
-  assert.equal(c.newFailures.length, 1);
-  assert.equal(c.unstable.length, 1);
-  assert.equal(c.unstable[0].kind, 'new');
+  assert.equal(c.newFailures.length, 2);
+  assert.equal(c.unstable.length, 0);
+});
+
+test('comma clean-up stays inside :not(); an escaped class with `\\(,` or `,\\)` is untouched and not volatile', () => {
+  for (const t of ['div.a\\(,b > i', 'div.a\\,\\) > i', 'p.\\:not\\(\\,x\\)']) {
+    assert.equal(normaliseTarget(t), t);
+    assert.equal(isVolatileTarget(t), false);
+  }
 });
 
 test('an emptied :not() and its comma are stripped', () => {
