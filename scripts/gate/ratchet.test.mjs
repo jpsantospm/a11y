@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { compare, seed, normaliseTarget, pairUp, volatileWarnings } from './ratchet.mjs';
+import { compare, seed, confirm, flowsToConfirm, normaliseTarget, pairUp, volatileWarnings } from './ratchet.mjs';
 
 const f = (id, severity = 'required', extra = {}) => ({ id, flow: 'sign-in', checkpoint: 'login form', rule: 'color-contrast', target: `t-${id}`, severity, ...extra });
 const k = (id) => ({ id, flow: 'sign-in', checkpoint: 'login form', rule: 'color-contrast', target: `t-${id}`, severity: 'required', reason: 'r', addedOn: '2026-11-25', ticket: 'A11Y-1' });
@@ -53,7 +53,6 @@ test('seeded file passes the next compare', () => {
   assert.equal(r.newFailures.length + r.stale.length, 0);
 });
 
-import { confirm, flowsToConfirm } from './ratchet.mjs';
 
 test('flowsToConfirm lists the flows of new and stale entries, once each, never static', () => {
   const first = compare([f('a'), f('b', 'required', { flow: 'cart' })], [k('gone'), { ...k('old'), flow: 'static' }]);
@@ -178,4 +177,29 @@ test('volatileWarnings names the entry and the normalised target', () => {
   const w = volatileWarnings([v('abc', DAY1), v('def', 'button.x')]);
   assert.equal(w.length, 1);
   assert.match(w[0], /known failure abc .* uses a position\/state selector; it now matches on li > /);
+});
+
+test('pairUp finds both pairs whichever side is volatile (plain items first, plain entries first)', () => {
+  const V = v('v', 'ul > li:nth-child(2) > a'), P = v('p', 'ul > li > a');
+  const W = v('w', 'ul > li:nth-child(5) > a'), Q = v('q', 'ul > li > a');
+  const other = (x, id) => ({ ...x, id });
+  const items = [other(V, 'i1'), other(P, 'i2')];
+  assert.deepEqual(pairUp(items, [other(W, 'e1'), other(Q, 'e2')]).slice().sort(), [0, 1]);
+  assert.deepEqual(pairUp(items, [other(Q, 'e2'), other(W, 'e1')]).slice().sort(), [0, 1]);
+  assert.deepEqual(pairUp([items[1], items[0]], [other(W, 'e1'), other(Q, 'e2')]).slice().sort(), [0, 1]);
+});
+
+test('confirm derives both / only-first / only-second from one pairing', () => {
+  const a = [v('a1', 'ul > li:nth-child(1) > a'), v('a2', 'ul > li > a')];
+  const b = [v('b1', 'ul > li:nth-child(4) > a')];
+  const c = confirm({ newFailures: a, stale: [] }, { newFailures: b, stale: [] });
+  assert.equal(c.newFailures.length, 1);
+  assert.equal(c.unstable.length, 1);
+  assert.equal(c.unstable[0].kind, 'new');
+});
+
+test('an emptied :not() and its comma are stripped', () => {
+  assert.equal(normaliseTarget('a:not(:first-child, .x)'), 'a:not(.x)');
+  assert.equal(normaliseTarget('a:not(.x, :last-child)'), 'a:not(.x)');
+  assert.equal(normaliseTarget('a:not(:first-child)'), 'a');
 });
