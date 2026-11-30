@@ -9,12 +9,13 @@ export const VOLATILE_ATTRS = Object.freeze(['aria-current', 'aria-selected', 'a
 const POSITION = /(?<!\\):(?:nth-(?:last-)?(?:child|of-type)\([^)]*\)|(?:first|last|only)-(?:child|of-type)(?![\w-]))/g;
 const STATE_ATTR = new RegExp(`(?<!\\\\)\\[(?:${VOLATILE_ATTRS.join('|')})(?=[\\]=~|^$*\\s])(?:[^\\]"']|"[^"]*"|'[^']*')*\\]`, 'g');
 const EMPTY_NOT = /:not\(\s*\)/g;
+const LEADING_COMMA = /(\()\s*,\s*/g; // `:not(:first-child, .x)` leaves `:not(, .x)`
 
 const squash = (t) => String(t ?? '').replace(/\s+/g, ' ').trim();
 
 /** A selector without list positions and state attributes, so the same element matches on any day. */
 export function normaliseTarget(target) {
-  return squash(String(target ?? '').replace(POSITION, '').replace(STATE_ATTR, '').replace(EMPTY_NOT, ''));
+  return squash(String(target ?? '').replace(POSITION, '').replace(STATE_ATTR, '').replace(LEADING_COMMA, '$1').replace(/,\s*\)/g, ')').replace(EMPTY_NOT, ''));
 }
 
 /** True when the target leans on a list position or a state attribute. */
@@ -34,7 +35,12 @@ export function pairUp(items, pool) {
   const out = items.map(() => -1);
   const take = (i, fits) => { const j = pool.findIndex((e, k) => !claimed.has(k) && fits(e)); if (j >= 0) { claimed.add(j); out[i] = j; } };
   items.forEach((it, i) => take(i, (e) => e.id === it.id));
-  items.forEach((it, i) => { if (out[i] < 0) take(i, (e) => (isVolatileTarget(it.target) || isVolatileTarget(e.target)) && keyOf(e) === keyOf(it)); });
+  // A plain item can only pair with a volatile entry, so it goes first; a volatile item tries plain entries before volatile ones.
+  const sameKey = (it) => (e) => keyOf(e) === keyOf(it);
+  const volatile = items.map((it) => isVolatileTarget(it.target));
+  items.forEach((it, i) => { if (out[i] < 0 && !volatile[i]) take(i, (e) => isVolatileTarget(e.target) && sameKey(it)(e)); });
+  items.forEach((it, i) => { if (out[i] < 0 && volatile[i]) take(i, (e) => !isVolatileTarget(e.target) && sameKey(it)(e)); });
+  items.forEach((it, i) => { if (out[i] < 0 && volatile[i]) take(i, sameKey(it)); });
   return out;
 }
 
@@ -85,15 +91,16 @@ export function flowsToConfirm({ newFailures, stale }) {
  * unstable ({ kind: 'new' | 'stale', entry }): reported, never failing.
  */
 export function confirm(first, second) {
-  const both = (a, b) => { const at = pairUp(a, b); return a.filter((_, i) => at[i] >= 0); };
-  const only = (kind, a, b) => { const at = pairUp(a, b); return a.filter((_, i) => at[i] < 0).map((entry) => ({ kind, entry })); };
+  const split = (a, b) => { // one pairing per pair of lists: every verdict below derives from it
+    const at = pairUp(a, b), used = new Set(at);
+    return { both: a.filter((_, i) => at[i] >= 0), aOnly: a.filter((_, i) => at[i] < 0), bOnly: b.filter((_, j) => !used.has(j)) };
+  };
+  const n = split(first.newFailures, second.newFailures), st = split(first.stale, second.stale);
+  const mark = (kind, list) => list.map((entry) => ({ kind, entry }));
   return {
-    newFailures: both(first.newFailures, second.newFailures),
-    stale: both(first.stale, second.stale),
-    unstable: [
-      ...only('new', first.newFailures, second.newFailures), ...only('new', second.newFailures, first.newFailures),
-      ...only('stale', first.stale, second.stale), ...only('stale', second.stale, first.stale),
-    ],
+    newFailures: n.both,
+    stale: st.both,
+    unstable: [...mark('new', n.aOnly), ...mark('new', n.bOnly), ...mark('stale', st.aOnly), ...mark('stale', st.bOnly)],
   };
 }
 
