@@ -8,14 +8,19 @@ export const VOLATILE_ATTRS = Object.freeze(['aria-current', 'aria-selected', 'a
 // `(?<!\\)`: a colon or bracket after a backslash is inside an escaped class (`.\[\&\:first-child\]\:pt-0`), not a selector.
 const POSITION = /(?<!\\):(?:nth-(?:last-)?(?:child|of-type)\([^)]*\)|(?:first|last|only)-(?:child|of-type)(?![\w-]))/g;
 const STATE_ATTR = new RegExp(`(?<!\\\\)\\[(?:${VOLATILE_ATTRS.join('|')})(?=[\\]=~|^$*\\s])(?:[^\\]"']|"[^"]*"|'[^']*')*\\]`, 'g');
-const EMPTY_NOT = /:not\(\s*\)/g;
-const LEADING_COMMA = /(\()\s*,\s*/g; // `:not(:first-child, .x)` leaves `:not(, .x)`
+const NOT_ARGS = /(?<!\\):not\(([^()]*)\)/g;
+
+/** `:not(:first-child, .x)` leaves `:not(, .x)` once the position goes: tidy the commas, and drop a `:not()` with nothing left. */
+const tidyNot = (selector) => selector.replace(NOT_ARGS, (_, args) => {
+  const kept = args.split(',').map((a) => a.trim()).filter(Boolean).join(', ');
+  return kept ? `:not(${kept})` : '';
+});
 
 const squash = (t) => String(t ?? '').replace(/\s+/g, ' ').trim();
 
 /** A selector without list positions and state attributes, so the same element matches on any day. */
 export function normaliseTarget(target) {
-  return squash(String(target ?? '').replace(POSITION, '').replace(STATE_ATTR, '').replace(LEADING_COMMA, '$1').replace(/,\s*\)/g, ')').replace(EMPTY_NOT, ''));
+  return squash(tidyNot(String(target ?? '').replace(POSITION, '').replace(STATE_ATTR, '')));
 }
 
 /** True when the target leans on a list position or a state attribute. */
