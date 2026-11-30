@@ -1,29 +1,41 @@
 // Known-failures ratchet. Only `required` findings gate; the file should only shrink. Pure functions, no I/O.
-import { createHash } from 'node:crypto';
 import { SEVERITY } from '../findings.mjs';
 
 export const FAILING = [SEVERITY.REQUIRED];
 
 /** Attributes whose value follows the date or the UI state ("today" moves, a tab is selected): never part of a match. */
 export const VOLATILE_ATTRS = Object.freeze(['aria-current', 'aria-selected', 'aria-expanded', 'aria-pressed', 'aria-checked', 'data-state', 'data-selected']);
-const POSITION = /:(?:nth-(?:last-)?(?:child|of-type)\([^)]*\)|first-child|last-child|only-child|first-of-type|last-of-type|only-of-type)/g;
-const STATE_ATTR = new RegExp(`\\[(?:${VOLATILE_ATTRS.join('|')})(?:[^\\]"']|"[^"]*"|'[^']*')*\\]`, 'g');
+// `(?<!\\)`: a colon or bracket after a backslash is inside an escaped class (`.\[\&\:first-child\]\:pt-0`), not a selector.
+const POSITION = /(?<!\\):(?:nth-(?:last-)?(?:child|of-type)\([^)]*\)|(?:first|last|only)-(?:child|of-type)(?![\w-]))/g;
+const STATE_ATTR = new RegExp(`(?<!\\\\)\\[(?:${VOLATILE_ATTRS.join('|')})(?=[\\]=~|^$*\\s])(?:[^\\]"']|"[^"]*"|'[^']*')*\\]`, 'g');
+const EMPTY_NOT = /:not\(\s*\)/g;
+
+const squash = (t) => String(t ?? '').replace(/\s+/g, ' ').trim();
 
 /** A selector without list positions and state attributes, so the same element matches on any day. */
 export function normaliseTarget(target) {
-  return String(target ?? '').replace(POSITION, '').replace(STATE_ATTR, '').replace(/\s+/g, ' ').trim();
+  return squash(String(target ?? '').replace(POSITION, '').replace(STATE_ATTR, '').replace(EMPTY_NOT, ''));
 }
 
 /** True when the target leans on a list position or a state attribute. */
-export const isVolatileTarget = (target) => normaliseTarget(target) !== String(target ?? '').replace(/\s+/g, ' ').trim();
+export const isVolatileTarget = (target) => normaliseTarget(target) !== squash(target);
+
+/** rule + flow + checkpoint + normalised target: the fallback key that pairs a finding with a known entry. */
+const keyOf = (x) => [x.flow, x.checkpoint, x.rule, normaliseTarget(x.target)].join('|');
 
 /**
- * What two findings/entries are compared by. A volatile target: rule + flow + checkpoint + normalised target, computed
- * the same on both sides (old files keep matching without edits). Anything else: the stored id, as before.
+ * Pairs items (findings, or entries) one-to-one with a pool of entries. First by equal id; then, among what is left, by
+ * equal normalised key, but only when one side's target is volatile (a plain target never matches on anything but its id).
+ * Each pool entry is claimed at most once, so distinct entries stay distinct and an extra item with no entry left is
+ * unpaired (new). Returns the pool index per item (-1 when unpaired).
  */
-export function matchKey(x) {
-  if (!isVolatileTarget(x.target)) return x.id;
-  return `n:${createHash('sha1').update([x.flow, x.checkpoint, x.rule, normaliseTarget(x.target)].join('|')).digest('hex')}`;
+export function pairUp(items, pool) {
+  const claimed = new Set();
+  const out = items.map(() => -1);
+  const take = (i, fits) => { const j = pool.findIndex((e, k) => !claimed.has(k) && fits(e)); if (j >= 0) { claimed.add(j); out[i] = j; } };
+  items.forEach((it, i) => take(i, (e) => e.id === it.id));
+  items.forEach((it, i) => { if (out[i] < 0) take(i, (e) => (isVolatileTarget(it.target) || isVolatileTarget(e.target)) && keyOf(e) === keyOf(it)); });
+  return out;
 }
 
 /**
@@ -32,36 +44,35 @@ export function matchKey(x) {
  * accepted: findings the file covers. ignored: recommended, optional and needs-human (never fail).
  */
 export function compare(findings, knownFailures) {
-  const known = new Map(knownFailures.map((e) => [matchKey(e), e]));
   const seen = new Set();
-  const newFailures = [], accepted = [], ignored = [];
+  const gated = [], ignored = [];
   for (const f of findings) {
-    if (seen.has(matchKey(f))) continue;
-    seen.add(matchKey(f));
-    if (!FAILING.includes(f.severity)) { ignored.push(f); continue; }
-    (known.has(matchKey(f)) ? accepted : newFailures).push(f);
+    if (seen.has(f.id)) continue;
+    seen.add(f.id);
+    (FAILING.includes(f.severity) ? gated : ignored).push(f);
   }
-  const live = new Set(accepted.map(matchKey));
-  const stale = knownFailures.filter((e) => !live.has(matchKey(e)));
+  const at = pairUp(gated, knownFailures);
+  const accepted = gated.filter((_, i) => at[i] >= 0);
+  const newFailures = gated.filter((_, i) => at[i] < 0);
+  const used = new Set(at);
+  const stale = knownFailures.filter((_, j) => !used.has(j));
   return { newFailures, stale, accepted, ignored };
 }
 
 /** known-failures entries for the current required findings (legacy projects, after the first audit). */
 export function seed(findings, { reason, ticket = '', today }, existing = []) {
-  const old = new Map(existing.map((e) => [matchKey(e), e]));
-  const out = new Map();
-  for (const f of findings) {
-    if (!FAILING.includes(f.severity) || out.has(matchKey(f))) continue; // the raw target is kept for humans; the key is derived at compare time, so nothing extra is stored
+  const gated = [...new Map(findings.filter((f) => FAILING.includes(f.severity)).map((f) => [f.id, f])).values()];
+  const at = pairUp(gated, existing);
+  return gated.map((f, i) => {
     const fresh = { id: f.id, flow: f.flow, checkpoint: f.checkpoint, rule: f.rule, target: f.target, severity: f.severity, reason, addedOn: today, ticket };
-    out.set(matchKey(f), old.has(matchKey(f)) ? { ...fresh, ...old.get(matchKey(f)) } : fresh); // a surviving id keeps its human fields
-  }
-  return [...out.values()];
+    return at[i] >= 0 ? { ...fresh, ...existing[at[i]] } : fresh; // a surviving entry keeps its human fields
+  });
 }
 
 /** Entries present now but not at the base ref. A null base (file absent there) means all of them are new. */
 export function addedSince(current, base) {
-  const had = new Set((base ?? []).map(matchKey));
-  return current.filter((e) => !had.has(matchKey(e)));
+  const at = pairUp(current, base ?? []);
+  return current.filter((_, i) => at[i] < 0);
 }
 
 /** Flows (not `static`, which no walk covers) that have new or stale entries: the ones worth a second walk. */
@@ -74,8 +85,8 @@ export function flowsToConfirm({ newFailures, stale }) {
  * unstable ({ kind: 'new' | 'stale', entry }): reported, never failing.
  */
 export function confirm(first, second) {
-  const both = (a, b) => { const ids = new Set(b.map(matchKey)); return a.filter((e) => ids.has(matchKey(e))); };
-  const only = (kind, a, b) => { const ids = new Set(b.map(matchKey)); return a.filter((e) => !ids.has(matchKey(e))).map((entry) => ({ kind, entry })); };
+  const both = (a, b) => { const at = pairUp(a, b); return a.filter((_, i) => at[i] >= 0); };
+  const only = (kind, a, b) => { const at = pairUp(a, b); return a.filter((_, i) => at[i] < 0).map((entry) => ({ kind, entry })); };
   return {
     newFailures: both(first.newFailures, second.newFailures),
     stale: both(first.stale, second.stale),
@@ -88,6 +99,7 @@ export function confirm(first, second) {
 
 /** One warning per known-failures entry whose target leans on a list position or state attribute. Never fails. */
 export function volatileWarnings(knownFailures) {
-  return knownFailures.filter((e) => isVolatileTarget(e.target)).map((e) =>
+  const seen = new Set();
+  return knownFailures.filter((e) => isVolatileTarget(e.target) && !seen.has(e.id) && seen.add(e.id)).map((e) =>
     `Warning: known failure ${e.id} (${e.rule} at ${e.flow} / ${e.checkpoint}) uses a position/state selector; it now matches on ${normaliseTarget(e.target)}`);
 }
