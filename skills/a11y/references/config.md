@@ -74,6 +74,8 @@ How a flow's `data.state` is turned into a running mock. Defined here once; the 
 
 ## Flows
 
+A region that shows data computed from the mock's dates, even a legend or summary, changes with the day. Pin the mock's dates first (fixed dates + Playwright `page.clock`). Example: a week legend "With João Monday, Wednesday and Friday" became "Wednesday and Friday" the next Monday.
+
 | Field | How it gets filled |
 |---|---|
 | `flows[].id`, `story`, `priority` | Drafted from routes and E2E test titles; the person confirms the list in one question |
