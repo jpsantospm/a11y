@@ -20,7 +20,9 @@ The **Conformant?** line uses the WCAG terms (*conformant*, *partially conforman
 - **Not claimed:** source only, no flow walked.
 - **Partially conformant, provisional:** some main flows walked, and required findings are open or main flows are still unwalked. Say which.
 - **Partially conformant:** all main flows walked, required findings still open.
-- **Conformant:** all main flows walked, no open required findings, manual checks done. This holds for the walked flows (the sample), not for the whole site, unless every page and process is in scope: a sample cannot support a conformance claim for a whole website ([WCAG-EM 2.0, Relation to WCAG 2 conformance claims](https://www.w3.org/TR/WCAG-EM/#context)).
+- **Conformant:** all main flows walked, no open required findings, manual checks done.
 - **Not conformant:** a walked main flow cannot be completed with a keyboard or a screen reader, so that flow does not meet the target. WCAG's conformance requirements apply to full pages and to complete processes (a process conforms only if every step does), and a page conforms only if it satisfies all success criteria of the level (Understanding Conformance). Say which flow and which step.
+
+Every verdict holds for the walked flows (the sample), not the whole site, unless every page and process in scope was walked: WCAG-EM says conformance claims cannot be made for whole websites from a sub-set of pages ([WCAG-EM 2.0](https://www.w3.org/TR/wcag-em-2/#context)).
 
 End with one line: "Want a proposal and a list of business and legal questions for whoever decides or funds this? (`templates/proposal.md`, `templates/questions.md`)", written only on request and never on Light. End by saying what was and was not covered; automation finds only part of the problem (`references/findings.md`). Next step: `walk <chunk 1>`.
