@@ -29,6 +29,7 @@ Do the steps in this order for each flow and each state listed. Tick when it pas
    - [ ] No keyboard trap
    - [ ] Dialogs: focus moves in, Esc closes, focus returns to the control that opened it
    - [ ] Nothing opens or moves focus by itself
+   - [ ] Pointer actions (2.5.2): an action fires on release, not on press, or can be aborted by moving off before release
 3. **Screen reader** ({{reader}})
    - [ ] The page title and the main heading say where I am
    - [ ] Headings, landmarks and lists let me jump to the parts of the page
@@ -36,12 +37,16 @@ Do the steps in this order for each flow and each state listed. Tick when it pas
    - [ ] Every control has a name, a role and, where it applies, a state
    - [ ] Form fields: label, required, hint and error are announced
    - [ ] Changes after an action (success, error, loading) are announced without moving focus away
+   - [ ] Link purpose (2.4.4): every link's purpose is clear from its text or its context; no bare "click here" or "read more" without context
    - [ ] Images: informative ones have a useful description, decorative ones are skipped
    - [ ] I can finish the task using only what I hear
 4. **Contrast** on the rendered colours
    - [ ] Text, icons and borders of controls, focus indicator, in every state (hover, disabled, error)
 5. **200% zoom** and 320 px width
    - [ ] Nothing cut off, hidden or overlapping; no two-direction scrolling (except tables and the like)
+6. **Display settings** (`references/motion-and-zoom.md`, `references/en-301-549.md` clause 9.7)
+   - [ ] Forced colours (Windows contrast themes, or Chrome DevTools "Emulate CSS forced-colors: active"): controls, focus indicator and icons stay visible
+   - [ ] Reduced motion (OS setting, or DevTools "Emulate CSS prefers-reduced-motion: reduce"): parallax, large movement and autoplay stop or are replaced
 
 #### Announced as
 
