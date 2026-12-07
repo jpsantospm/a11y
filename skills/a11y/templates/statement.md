@@ -3,7 +3,7 @@ Filled by: `walk` drafts it after the first walked chunk (Full; Middle only if a
 Config fields: project.name, project.languages.statement, target, markets, flows, docs.statement, people.accountOwner.
 Track: Full = write it. Middle = only if a contract or tender asks. Light = never.
 Language: the agent translates this template into project.languages.statement.
-Only three sections are [core]: conformance status, contact/feedback, enforcement procedure. The rest is [optional], so the team can cut it. [core] is what the kit recommends you always keep; where a law asks for a section, the line next to it cites the article. This is a template, not legal advice; check with a lawyer for your case. [core] marks the kit's reading of Directive (EU) 2019/882 Art. 13 and Annex V (the enforcement section is the kit's recommendation for private services), not a legal finding.
+Only four sections are [core]: conformance status, contact/feedback, enforcement procedure, how we keep it conformant. The rest is [optional], so the team can cut it. [core] is what the kit recommends you always keep; where a law asks for a section, the line next to it cites the article. This is a template, not legal advice; check with a lawyer for your case. [core] marks the kit's reading of Directive (EU) 2019/882 Art. 13 and Annex V (the enforcement section is the kit's recommendation for private services), not a legal finding.
 No conformance claim before the fixes: start as partially conformant.
 -->
 # Accessibility statement for {{project.name}}
@@ -44,7 +44,8 @@ Tell us about a barrier or ask for help: {{people.contact as a mailto link with 
 Write to us first at {{people.contact}}. If the reply does not solve it, you can complain to {{enforcement body and link for the country: {{country}}}}.
 <!-- Enforcement procedure per country: placeholder. Fill from references/law/<country>.md; if there is no file for the country, say so and ask. -->
 
-## How we keep it conformant [optional]
+## How we keep it conformant [core]
+<!-- Directive (EU) 2019/882 Art. 13(3) and Annex V(3): information showing how the service delivery and its monitoring ensure compliance. -->
 
 {{What runs on every change (automated check, known-failures list), the manual screen-reader pass before each release (include this only once a release has run one), and the date of the last review.}} {{Where the law asks us to tell the authority about non-conformity: who does it.}}
 

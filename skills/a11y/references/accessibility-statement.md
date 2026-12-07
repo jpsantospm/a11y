@@ -30,14 +30,14 @@ Clauses 12.2, 12.3 and 4.2.11 are EN 301 549 v4.1.1 clauses, and 3.2.6 is a WCAG
 
 ## Core vs optional
 
-The template marks each section **[core]** or **[optional]**, so optional sections can be cut without breaking the core. `[core]` is what the kit recommends you always keep; where a law asks for a section, the line next to it cites the article. The kit marks only three things as core:
+The template marks each section **[core]** or **[optional]**, so optional sections can be cut without breaking the core. `[core]` is what the kit recommends you always keep; where a law asks for a section, the line next to it cites the article. The kit marks only four things as core:
 
 | Core (the kit's reading of Art. 13 and Annex V) | Optional |
 |---|---|
 | Conformance status (partially conformant, against which standard, last reviewed) | Scope, per-criterion status, dated known-issues list |
 | Contact and feedback route | Features list, privacy sentence, "where this is documented" |
-| Enforcement procedure (where to complain if we don't reply) | How we keep it conformant (the law asks for the procedure; how it is described here is up to the provider) |
-| | 12.2, 12.3, 3.2.6, 4.2.11 (the kit recommends them now) |
+| Enforcement procedure (where to complain if we don't reply) | 12.2, 12.3, 3.2.6, 4.2.11 (the kit recommends them now) |
+| How we keep it conformant (Art. 13(3) and Annex V(3); how it is described here is up to the provider) | |
 
 The enforcement-procedure section follows the public-sector statement model; for a private service it is the kit's recommendation, and the country file says who to name.
 

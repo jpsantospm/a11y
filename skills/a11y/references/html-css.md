@@ -18,7 +18,7 @@
 |---|---|
 | Hidden from everyone | `hidden`, `display:none`, `visibility:hidden` |
 | Hidden visually, still read | A visually-hidden utility class (clip, 1px), not `display:none` |
-| Decorative | `alt=""`, or `aria-hidden="true"` on icons next to text |
+| Decorative | `alt=""`, or `aria-hidden="true"` on icons next to text (see the [WAI alt decision tree](https://www.w3.org/WAI/tutorials/images/decision-tree/); whether alt text is good needs a human) |
 | Removed from reading but visible | `aria-hidden` only on non-focusable content |
 
   Never `aria-hidden` on something focusable.

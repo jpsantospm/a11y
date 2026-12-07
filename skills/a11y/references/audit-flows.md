@@ -9,6 +9,7 @@
 - **Flows, not routes.** The walk follows the steps you write; it does not crawl links. Add a flow for any journey it should reach. Each flow states its **data state** (`flows[].data`): the person, or the mock backend, puts the app in that state before the walk (a seed script, a mock state, a test account).
 - **Signed-in flows** name a setup flow (`"after": "sign-in"`): it runs once per width and its login is reused.
 - **Widths:** 320 (reflow, 1.4.10) and 1280 (desktop) by default. A flow or step can limit its widths (a mobile-only menu). Zoom 200% and text spacing run at the widest width (at least 1280).
+- **Choosing flows** ([WCAG-EM, step 3](https://www.w3.org/TR/WCAG-EM/#step3)): the kit recommends the common pages (home, sign-in, help or contact, accessibility statement), one page for each distinct template or component type, and every step of a complete process (the default path and the critical branches). Add a few pages chosen at random as a check: if they show problems the chosen flows do not, add flows.
 - A separately built login or identity-provider page gets the same walk: sign-in, failed sign-in, empty submit, register, reset password.
 - Keep scripts and raw reports out of the product source tree (the kit writes them to `docs.rawOutput`, git-ignored).
 
@@ -54,6 +55,7 @@ axe finds only part of the problem, so a clean axe report is not a pass (`findin
 - Voice control (label in name, dialog focus order).
 - Focus-ring contrast on photos and dark surfaces; controls with fill but no border.
 - Overlap at 200% zoom and text spacing.
+- 2.4.5 Multiple Ways, 3.2.3 Consistent Navigation and 3.2.4 Consistent Identification compare pages across the site, so a single-flow walk cannot judge them. Check them by hand across the walked flows.
 - Page titles that exist but say nothing useful; live-region announcements (4.1.3).
 - Third-party widgets, real-time communication, anything seen only against mock data.
 

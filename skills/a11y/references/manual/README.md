@@ -50,4 +50,6 @@ Keep it short: the point is the flows that changed, in the states that changed. 
 - Use test accounts and test data. Screen readers read everything aloud, and a speech log can hold personal data.
 - Turn the screen reader off when you finish; it changes how the whole computer or phone behaves.
 
+Sources: [Deque: screen reader keyboard shortcuts for forms](https://dequeuniversity.com/screenreaders/forms-guide) (form-control keys across screen readers)
+
 Last checked: 2026-11-25
