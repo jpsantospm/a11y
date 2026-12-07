@@ -9,7 +9,7 @@
 - **Flows, not routes.** The walk follows the steps you write; it does not crawl links. Add a flow for any journey it should reach. Each flow states its **data state** (`flows[].data`): the person, or the mock backend, puts the app in that state before the walk (a seed script, a mock state, a test account).
 - **Signed-in flows** name a setup flow (`"after": "sign-in"`): it runs once per width and its login is reused.
 - **Widths:** 320 (reflow, 1.4.10) and 1280 (desktop) by default. A flow or step can limit its widths (a mobile-only menu). Zoom 200% and text spacing run at the widest width (at least 1280).
-- **Choosing flows** ([WCAG-EM, step 3](https://www.w3.org/TR/WCAG-EM/#step3)): the kit recommends the common pages (home, sign-in, help or contact, accessibility statement), one page for each distinct template or component type, and every step of a complete process (the default path and the critical branches). Add a few pages chosen at random as a check: if they show problems the chosen flows do not, add flows.
+- **Choosing flows** ([WCAG-EM 2.0, step 3](https://www.w3.org/TR/wcag-em-2/#step3)): the kit recommends the common pages (home, sign-in, help or contact, accessibility statement), one page for each distinct template or component type, and every step of a complete process (the default path and the critical branches). Add a few pages chosen at random as a check: if they show problems the chosen flows do not, add flows.
 - A separately built login or identity-provider page gets the same walk: sign-in, failed sign-in, empty submit, register, reset password.
 - Keep scripts and raw reports out of the product source tree (the kit writes them to `docs.rawOutput`, git-ignored).
 

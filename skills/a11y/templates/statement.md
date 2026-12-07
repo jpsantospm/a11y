@@ -45,7 +45,7 @@ Write to us first at {{people.contact}}. If the reply does not solve it, you can
 <!-- Enforcement procedure per country: placeholder. Fill from references/law/<country>.md; if there is no file for the country, say so and ask. -->
 
 ## How we keep it conformant [core]
-<!-- Directive (EU) 2019/882 Art. 13(3) and Annex V(3): information showing how the service delivery and its monitoring ensure compliance. -->
+<!-- Directive (EU) 2019/882 Art. 13(3) and Annex V(3): information showing that the service delivery process and its monitoring ensure compliance. -->
 
 {{What runs on every change (automated check, known-failures list), the manual screen-reader pass before each release (include this only once a release has run one), and the date of the last review.}} {{Where the law asks us to tell the authority about non-conformity: who does it.}}
 

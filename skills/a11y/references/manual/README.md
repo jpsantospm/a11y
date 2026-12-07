@@ -42,6 +42,8 @@ NVDA and JAWS have two ways of working on a page. In **browse mode** the arrow k
 3. **Screen reader**: each platform in the table, one flow at a time. Listen to the whole flow once with your eyes closed or the screen off, then check the states.
 4. **Contrast** on the rendered colours (browser dev tools or a contrast checker), including focus indicators and states such as hover, disabled, error.
 5. **200% zoom** and 320 px width: nothing cut off or overlapping, nothing that needs scrolling in two directions (except tables, maps and the like).
+6. **Display settings**: forced colours on (controls, focus indicator and icons stay visible) and reduced motion on (recommended, 2.3.3 is AAA; pausing autoplay is 2.2.2): parallax, large movement and autoplay stop or are replaced.
+7. **Pointer** (2.5.2): pressing alone doesn't complete an action, or it can be aborted or undone, or releasing reverses it.
 
 Keep it short: the point is the flows that changed, in the states that changed. Write what you hear, not what you expected.
 
