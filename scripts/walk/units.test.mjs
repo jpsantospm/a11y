@@ -168,3 +168,43 @@ test('dedupe keeps one entry per id but lists every width; the summary shows the
   assert.match(md, /at "c" \(320, 1280px\)/);
   assert.match(md, /at "c" \(1280px\)/);
 });
+
+// A cold dev server can refuse connections or answer 504 for a moment while it re-optimizes dependencies.
+const refused = () => new Error('page.goto: net::ERR_CONNECTION_REFUSED at http://localhost:3002/');
+const fakeGoto = (outcomes) => {
+  const calls = [];
+  return { calls, goto: async (url) => { calls.push(url); const o = outcomes[Math.min(calls.length - 1, outcomes.length - 1)]; if (o instanceof Error) throw o; return { status: () => o }; } };
+};
+
+test('goto retries a refused connection after waiting for the server, and logs a warning', async () => {
+  const page = fakeGoto([refused(), 200]);
+  const waited = [], logs = [];
+  await runStep(page, { goto: '/a' }, { baseUrl: 'http://localhost:3002', log: (m) => logs.push(m), waitForServer: async (u) => waited.push(u) });
+  assert.equal(page.calls.length, 2);
+  assert.deepEqual(waited, ['http://localhost:3002']);
+  assert.equal(logs.length, 1);
+  assert.match(logs[0], /warning.*ERR_CONNECTION_REFUSED.*retry 1 of 3/i);
+});
+
+test('goto retries a 504 from the dev server', async () => {
+  const page = fakeGoto([504, 200]);
+  await runStep(page, { goto: 'http://localhost:3002/a' }, { waitForServer: async () => {} });
+  assert.equal(page.calls.length, 2);
+});
+
+test('goto fails with the original error after the retries run out', async () => {
+  const page = fakeGoto([refused()]);
+  await assert.rejects(runStep(page, { goto: '/a' }, { baseUrl: 'http://localhost:3002', waitForServer: async () => {} }), /ERR_CONNECTION_REFUSED/);
+  assert.equal(page.calls.length, 4);
+});
+
+test('goto does not retry a 4xx/5xx from the app, or an error that is not a connection error', async () => {
+  for (const status of [404, 500]) {
+    const page = fakeGoto([status]);
+    await runStep(page, { goto: 'http://localhost:3002/a' }, { waitForServer: async () => assert.fail('waited') });
+    assert.equal(page.calls.length, 1);
+  }
+  const page = fakeGoto([new Error('page.goto: Timeout 30000ms exceeded')]);
+  await assert.rejects(runStep(page, { goto: 'http://localhost:3002/a' }, { waitForServer: async () => assert.fail('waited') }), /Timeout/);
+  assert.equal(page.calls.length, 1);
+});

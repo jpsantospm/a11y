@@ -65,7 +65,7 @@ export async function walkFlow(page, flow, { baseUrl = '', width, target, eviden
       }
       log(`  ${describeStep(step).text}`);
       if (step.goto !== undefined || step.click !== undefined) { state.response = undefined; state.expectStatus = step.expectStatus; }
-      const hit = await runStep(page, step, { baseUrl, env, state });
+      const hit = await runStep(page, step, { baseUrl, env, state, log });
       const checkpoint = hit || step.waitFor !== undefined;
       if (checkpoint) await settle(page);
       checkResponse(state);

@@ -1,4 +1,5 @@
 // Turns config steps (see schema/a11y.config.schema.json) into Playwright actions.
+import { waitForUrl } from '../gate/stack.mjs';
 
 const LOCATOR_KEYS = ['role', 'label', 'text', 'testId', 'css'];
 const ACTIONS = ['goto', 'click', 'fill', 'press', 'waitFor', 'scan', 'ariaSnapshot'];
@@ -58,11 +59,11 @@ export function describeStep(step) {
  * Run one non-scan step. `state.lastClick` keeps the last clicked locator (the dialog check's opener).
  * Returns the `scan` and `ariaSnapshot` steps untouched for the caller to handle.
  */
-export async function runStep(page, step, { baseUrl = '', env = process.env, state = {} } = {}) {
+export async function runStep(page, step, { baseUrl = '', env = process.env, state = {}, log = () => {}, waitForServer = waitForUrl } = {}) {
   const { action } = describeStep(step);
   if (action === 'scan' || action === 'ariaSnapshot') return step;
   const arg = step[action];
-  if (action === 'goto') await page.goto(new URL(arg, baseUrl || undefined).toString());
+  if (action === 'goto') await gotoWithRetry(page, new URL(arg, baseUrl || undefined).toString(), { state, log, waitForServer });
   else if (action === 'press') await page.keyboard.press(arg);
   else if (action === 'waitFor') await resolveLocator(page, arg).waitFor();
   else if (action === 'click') { const l = resolveLocator(page, arg); await l.click(); state.lastClick = l; }
@@ -75,4 +76,31 @@ export async function runStep(page, step, { baseUrl = '', env = process.env, sta
     await resolveLocator(page, arg).fill(String(value ?? ''));
   }
   return null;
+}
+
+const GOTO_RETRIES = 3;
+const CONNECTION_ERROR = /net::ERR_(CONNECTION_(REFUSED|RESET|CLOSED|ABORTED)|EMPTY_RESPONSE|SOCKET_NOT_CONNECTED)/;
+
+/**
+ * `page.goto` that survives a dev server which is briefly down or answering 504 (Vite re-optimizing dependencies on a cold
+ * cache): on a connection-level error or a 504, wait for the origin to answer again and retry, up to GOTO_RETRIES times,
+ * with a warning each time. Any other error or status is returned or thrown as before.
+ */
+async function gotoWithRetry(page, url, { state, log, waitForServer }) {
+  for (let retry = 1; ; retry++) {
+    let why;
+    try {
+      const res = await page.goto(url);
+      if (res?.status() !== 504) return res;
+      why = 'the dev server answered 504';
+    } catch (e) {
+      if (!CONNECTION_ERROR.test(e.message)) throw e;
+      if (retry > GOTO_RETRIES) throw e;
+      why = e.message.split('\n')[0];
+    }
+    if (retry > GOTO_RETRIES) return undefined; // 504 on every try: checkResponse reports it
+    log(`  warning: ${url}: ${why}; waiting for the server, retry ${retry} of ${GOTO_RETRIES}`);
+    state.response = undefined;
+    await waitForServer(new URL(url).origin);
+  }
 }
