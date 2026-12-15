@@ -188,6 +188,27 @@
         "ci"
       ],
       "properties": {
+        "clock": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "time",
+            "timeZone"
+          ],
+          "properties": {
+            "time": {
+              "type": "string",
+              "pattern": "^\\d{4}-\\d{2}-\\d{2}T\\d{2}:\\d{2}(:\\d{2})?$",
+              "description": "Local date-time with no offset, read in timeZone (for example 2026-12-02T10:00:00)."
+            },
+            "timeZone": {
+              "type": "string",
+              "minLength": 1,
+              "description": "IANA time zone (for example Europe/Lisbon)."
+            }
+          },
+          "description": "Optional. Pins the time of the browser and of the Node processes the gate starts: it starts at that instant and keeps moving. See references/config.md."
+        },
         "framework": {
           "enum": [
             "react",
