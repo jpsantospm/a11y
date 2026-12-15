@@ -27,6 +27,16 @@ test('canonicalZone fixes the case and rejects offsets', () => {
   assert.equal(canonicalZone('europe/lisbon'), 'Europe/Lisbon');
   assert.equal(canonicalZone('UTC'), 'UTC');
   assert.throws(() => canonicalZone('GMT+1'), /not a valid IANA time zone/);
+  assert.equal(canonicalZone('Etc/UTC'), 'UTC');
+  assert.equal(canonicalZone('Asia/Calcutta'), 'Asia/Calcutta');
+  assert.equal(canonicalZone('US/Eastern'), 'America/New_York');
+});
+
+test('canonicalZone rejects a UTC offset by its own rule, whatever Intl does with it', () => {
+  for (const z of ['+01:00', '-0300', '+1']) assert.throws(() => canonicalZone(z), /not a valid IANA time zone/, z);
+  const realFormat = Intl.DateTimeFormat;
+  Intl.DateTimeFormat = class extends realFormat { resolvedOptions() { return { ...super.resolvedOptions(), timeZone: '+01:00' }; } };
+  try { assert.throws(() => canonicalZone('Europe/Lisbon'), /not a valid IANA time zone/); } finally { Intl.DateTimeFormat = realFormat; }
 });
 
 test('a local time that a DST change skips or repeats is an error, in Lisbon and New York', () => {
@@ -53,6 +63,10 @@ test('clockEnv keeps an existing NODE_OPTIONS, and returns nothing without a clo
   assert.deepEqual(clockEnv(undefined), {});
 });
 
+test('clockEnv without clock.since is an error', () => {
+  assert.throws(() => clockEnv({ time: '2026-07-02T10:00:00', timeZone: 'UTC' }, {}), /needs clock\.since/);
+});
+
 test('anchored adds the start time once and keeps an earlier one', () => {
   assert.equal(anchored({ time: 't', timeZone: 'z' }, 5).since, 5);
   assert.equal(anchored({ time: 't', timeZone: 'z', since: 3 }, 5).since, 3);
@@ -62,7 +76,7 @@ test('anchored adds the start time once and keeps an earlier one', () => {
 const run = (code, env) => spawnSync(process.execPath, ['--input-type=module', '-e', code], { env: { ...process.env, ...env }, encoding: 'utf8' });
 
 test('a preload path with spaces works in a real child process', () => {
-  const dir = join(mkdtempSync(join(tmpdir(), 'a11y clock ')), 'sub dir');
+  const dir = join(mkdtempSync(join(tmpdir(), 'a11y "clock" ')), 'sub dir');
   mkdirSync(dir);
   const spaced = join(dir, 'clock-preload.mjs');
   copyFileSync(preload, spaced);

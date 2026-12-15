@@ -12,12 +12,15 @@ const wallClock = (t, timeZone) => {
   return Date.UTC(p.year, p.month - 1, p.day, p.hour, p.minute, p.second);
 };
 
-/** The canonical IANA name of `timeZone` (for example "europe/lisbon" -> "Europe/Lisbon"). Throws for an offset or an unknown zone. */
+/** The canonical name of `timeZone` (for example "europe/lisbon" -> "Europe/Lisbon", the link "US/Eastern" -> "America/New_York"). Throws for a UTC offset or a name `Intl` does not know. */
 export function canonicalZone(timeZone) {
-  let name;
-  try { name = new Intl.DateTimeFormat('en-US', { timeZone }).resolvedOptions().timeZone; } catch { name = undefined; }
-  if (!name || (name !== 'UTC' && !Intl.supportedValuesOf('timeZone').includes(name))) throw new Error(`timeZone "${timeZone}" is not a valid IANA time zone`);
-  return name;
+  const bad = () => new Error(`timeZone "${timeZone}" is not a valid IANA time zone`);
+  if (typeof timeZone !== 'string' || /^[+-]\d/.test(timeZone)) throw bad(); // an offset is not a zone: it has no DST and no name
+  try {
+    const name = new Intl.DateTimeFormat('en-US', { timeZone }).resolvedOptions().timeZone;
+    if (/^[+-]\d/.test(name)) throw bad();
+    return name;
+  } catch { throw bad(); }
 }
 
 /** The UTC instant (a Date) at which `time` (local, no offset) is the wall-clock time in `timeZone`. Throws on a bad time or zone, or a local time the zone skips or repeats. */
@@ -43,12 +46,13 @@ export const anchored = (clock, since = Date.now()) => (clock ? { since, ...cloc
 /** Env that pins a Node process to `clock` (the time keeps moving). Nothing when there is no clock. `base` is the env the process will otherwise get. */
 export function clockEnv(clock, base = process.env, preload = PRELOAD) {
   if (!clock) return {};
+  if (clock.since === undefined) throw new Error('clockEnv needs clock.since (the start time shared by every process); use anchored(clock) first');
   const zone = canonicalZone(clock.timeZone);
   const option = `--import ${pathToFileURL(preload).href}`;
   return {
     TZ: zone,
     A11Y_CLOCK: instantIn(clock.time, zone).toISOString(),
-    A11Y_CLOCK_SINCE: String(clock.since ?? Date.now()),
+    A11Y_CLOCK_SINCE: String(clock.since),
     NODE_OPTIONS: base.NODE_OPTIONS ? `${base.NODE_OPTIONS} ${option}` : option,
   };
 }
