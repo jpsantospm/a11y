@@ -3,6 +3,7 @@
 import { openSync, closeSync, mkdirSync } from 'node:fs';
 import { join } from 'node:path';
 import { spawnSync } from 'node:child_process';
+import { clockEnv } from '../clock.mjs';
 import { startProc, stopProc, gone } from '../proc/proc.mjs';
 
 import { waitForUrl, answers, STACK_TIMEOUT_MS } from '../http.mjs';
@@ -108,8 +109,9 @@ async function runStack(config, state, label, fn, { logDir, timeoutMs = STACK_TI
         if (url) await waitForUrl(url, { timeoutMs, abortIf: () => (gone(id) ? `the process exited before ${url} answered` : null) });
       } catch (e) { throw new Error(`the ${what} did not come up: ${e.message}; log: ${log}`); }
     };
-    if (mockStart) await up('mock', mockStart, {}, ready);
-    await up('app', config.stack.app.start, appEnv, baseUrl);
+    const clock = clockEnv(config.stack.clock);
+    if (mockStart) await up('mock', mockStart, clock, ready);
+    await up('app', config.stack.app.start, { ...appEnv, ...clock }, baseUrl);
     result = await fn();
   } catch (e) { failure = e; } finally {
     await stopAll();

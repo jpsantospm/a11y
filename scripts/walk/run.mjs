@@ -1,5 +1,6 @@
 #!/usr/bin/env node
 // Walk config flows in a real browser. Usage: see README.md in this folder.
+import { newContext } from '../clock.mjs';
 import { readFileSync, mkdirSync, writeFileSync, rmSync } from 'node:fs';
 import { join, resolve } from 'node:path';
 import { tmpdir } from 'node:os';
@@ -256,7 +257,7 @@ export async function walkFlows(config, flows, { widths, baseUrl, evidence = 'br
       const setup = known.find((k) => k.id === setupId);
       setups.set(key, (async () => {
         const storageState = setup.after ? await storageFor(setup.after, width) : undefined;
-        const context = await browser.newContext({ viewport: viewportFor(width), ...(storageState ? { storageState } : {}) });
+        const context = await newContext(browser, { viewport: viewportFor(width), ...(storageState ? { storageState } : {}) }, config.stack?.clock);
         try {
           const page = await context.newPage();
           await walkFlow(page, setup, { baseUrl, width, target, evidence, env, scan: false, errorText, log });
@@ -283,7 +284,7 @@ export async function walkFlows(config, flows, { widths, baseUrl, evidence = 'br
         let context;
         try {
           const storageState = flow.after ? await storageFor(flow.after, width) : undefined;
-          context = await browser.newContext({ viewport: viewportFor(width), ...(storageState ? { storageState } : {}) });
+          context = await newContext(browser, { viewport: viewportFor(width), ...(storageState ? { storageState } : {}) }, config.stack?.clock);
           const page = await context.newPage();
           const r = await walkFlow(page, flow, { baseUrl, width, target, evidence, env, plan, only, errorText, snapshotsDir, updateSnapshots, widest: flowWidths.at(-1), log });
           merge(r);

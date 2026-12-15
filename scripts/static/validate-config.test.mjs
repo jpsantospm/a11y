@@ -326,3 +326,15 @@ test('an ariaSnapshot step is valid; a duplicate name in a flow or an unsafe nam
   c.flows[0].steps[1].name = 'nav-320';
   has(validateConfig(c), 'ends in -<digits>');
 });
+
+test('stack.clock: a good config passes; a missing field, an extra key, a bad time or zone is reported', () => {
+  const withClock = (clock) => { const c = example(); c.stack.clock = clock; return c; };
+  assert.deepEqual(validateConfig(withClock({ time: '2026-12-02T10:00:00', timeZone: 'Europe/Lisbon' })), []);
+  has(validateConfig(withClock({ time: '2026-12-02T10:00:00' })), 'timeZone');
+  has(validateConfig(withClock({ timeZone: 'Europe/Lisbon' })), 'time');
+  has(validateConfig(withClock({ time: '2026-12-02T10:00:00', timeZone: 'Europe/Lisbon', freeze: true })), 'freeze');
+  has(validateConfig(withClock({ time: '2026-12-02 10:00', timeZone: 'Europe/Lisbon' })), '/stack/clock/time');
+  has(validateConfig(withClock({ time: '2026-12-02T10:00:00+01:00', timeZone: 'Europe/Lisbon' })), '/stack/clock/time');
+  has(validateConfig(withClock({ time: '2026-12-02T10:00:00', timeZone: 'Mars/Olympus' })), '/stack/clock: timeZone "Mars/Olympus"');
+  has(validateConfig(withClock({ time: '2026-02-30T10:00:00', timeZone: 'UTC' })), '/stack/clock: time "2026-02-30T10:00:00"');
+});

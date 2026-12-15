@@ -7,6 +7,7 @@ import Ajv2020 from 'ajv/dist/2020.js';
 import addFormats from 'ajv-formats';
 import { kitCommand } from '../kit.mjs';
 import { afterChain } from '../flows.mjs';
+import { instantIn } from '../clock.mjs';
 import { decideTrack, EU_MEMBERS } from './triage.mjs';
 
 const here = dirname(fileURLToPath(import.meta.url));
@@ -56,6 +57,10 @@ export function validateConfig(config) {
       names.add(s.name);
     });
   });
+
+  if (config.stack?.clock) {
+    try { instantIn(config.stack.clock.time, config.stack.clock.timeZone); } catch (e) { errors.push(`/stack/clock: ${e.message}`); }
+  }
 
   // The computed track is never stored: recompute it from the answers.
   const decided = decideTrack({ ...config.triage, markets: config.markets }).track;
