@@ -27,13 +27,17 @@ test('kit.commit must be a full sha, and is required', () => {
   const c = example(); c.kit.commit = 'abc123';
   has(validateConfig(c), '/kit/commit');
   const d = example(); delete d.kit;
-  has(validateConfig(d), 'kit.commit is missing: add it with the commit from');
-  has(validateConfig(d), 'update-check --commit');
+  has(validateConfig(d), 'kit.commit is missing: add it with');
+  has(validateConfig(d), 'skills-lock.json');
+  has(validateConfig(d), 'git ls-remote https://github.com/jpsantospm/a11y HEAD');
+  assert.ok(!validateConfig(d).join('\n').includes('npx'), 'no unpinned npx command in the message');
 });
 
 test('an all-zero kit.commit (the example placeholder) is rejected', () => {
   const c = JSON.parse(readFileSync(exampleUrl, 'utf8'));
   has(validateConfig(c), 'replace the placeholder');
+  has(validateConfig(c), 'skills-lock.json');
+  assert.ok(!validateConfig(c).join('\n').includes('npx'), 'no unpinned npx command in the message');
 });
 
 test('unknown field is rejected', () => {
