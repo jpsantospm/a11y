@@ -9,6 +9,7 @@ const PAGES = {
   '/login': '<html lang="en"><head><title>l</title></head><body><main><h1>Login</h1><button onclick="document.cookie=\'s=1; path=/\'">Sign in</button></main></body></html>',
   // logged out: an image without alt (an axe finding); logged in: clean
   '/err': '<html lang="en"><head><title>e</title></head><body><main><h1>Oops</h1><p>Problem connecting to server. Try again.</p></main></body></html>',
+  '/dev504': '<html lang="en"><head><title>d</title></head><body><main><h1>Gateway timeout</h1></main></body></html>',
   '/boom': '<html lang="en"><head><title>b</title></head><body><main><h1>Server error</h1></main></body></html>',
   '/hid': '<html lang="en"><head><title>h</title></head><body><main><h1>Fine</h1><p style="display:none">Problem connecting to server. Try again.</p><p>Problem connecting to server. Try again. Please wait, we are loading your data.</p></main></body></html>',
   '/slow200': '<html lang="en"><head><title>Slow page</title></head><body><main><h1>Hello, Ana</h1></main></body></html>',
@@ -23,7 +24,7 @@ before(async () => {
   try { await (await chromium.launch()).close(); } catch (e) { skip = `headless Chromium not available: ${e.message.split('\n')[0]}`; return; }
   server = http.createServer((req, res) => {
     const body = PAGES[req.url];
-    const send = () => { res.writeHead(req.url === '/boom' || req.url === '/slow500' ? 500 : body ? 200 : 404, { 'content-type': 'text/html' }); res.end(body ?? 'no'); };
+    const send = () => { res.writeHead(req.url === '/dev504' ? 504 : req.url === '/boom' || req.url === '/slow500' ? 500 : body ? 200 : 404, { 'content-type': 'text/html' }); res.end(body ?? 'no'); };
     if (req.url.startsWith('/slow')) setTimeout(send, 400); else send();
   });
   await new Promise((r) => server.listen(0, '127.0.0.1', r));
@@ -103,6 +104,15 @@ test('a navigation answered with 4xx/5xx is an error, not findings', async (t) =
   assert.equal(r.errors.length, 1);
   assert.match(r.errors[0], /responded 500/);
   assert.equal(r.checkpoints.length, 0);
+});
+
+test('a 504 on every attempt is retried, then still fails the flow', async (t) => {
+  if (skip) return t.skip(skip);
+  const flows = [{ id: 'gw', widths: [1280], steps: [{ goto: '/dev504' }, { scan: 'never' }] }];
+  const logs = [];
+  const [r] = await walkFlows({ flows, stack: { app: { baseUrl: `${base}/login` } } }, flows, { only: ['axe'], log: (m) => logs.push(m) });
+  assert.match(r.errors[0], /responded 504/);
+  assert.equal(logs.filter((m) => /warning:/.test(m)).length, 3);
 });
 
 test('app.errorText: visible after waitFor or at a scan → "landed on the app\'s error page"', async (t) => {
