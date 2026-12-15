@@ -175,15 +175,23 @@ const fakeGoto = (outcomes) => {
   const calls = [];
   return { calls, goto: async (url) => { calls.push(url); const o = outcomes[Math.min(calls.length - 1, outcomes.length - 1)]; if (o instanceof Error) throw o; return { status: () => o }; } };
 };
+const noWait = async () => assert.fail('waited');
 
-test('goto retries a refused connection after waiting for the server, and logs a warning', async () => {
+test('goto retries a refused connection after waiting for the checked baseUrl, and logs a warning', async () => {
   const page = fakeGoto([refused(), 200]);
   const waited = [], logs = [];
-  await runStep(page, { goto: '/a' }, { baseUrl: 'http://localhost:3002', log: (m) => logs.push(m), waitForServer: async (u) => waited.push(u) });
+  await runStep(page, { goto: '/a' }, { baseUrl: 'http://localhost:3002/app', log: (m) => logs.push(m), waitForServer: async (u, o) => waited.push([u, o?.anyStatus]) });
   assert.equal(page.calls.length, 2);
-  assert.deepEqual(waited, ['http://localhost:3002']);
+  assert.deepEqual(waited, [['http://localhost:3002/app', undefined]]);
   assert.equal(logs.length, 1);
   assert.match(logs[0], /warning.*ERR_CONNECTION_REFUSED.*retry 1 of 3/i);
+});
+
+test('goto without a baseUrl waits for the URL origin to give any HTTP answer', async () => {
+  const page = fakeGoto([refused(), 200]);
+  const waited = [];
+  await runStep(page, { goto: 'http://localhost:3002/a/b' }, { waitForServer: async (u, o) => waited.push([u, o?.anyStatus]) });
+  assert.deepEqual(waited, [['http://localhost:3002', true]]);
 });
 
 test('goto retries a 504 from the dev server', async () => {
@@ -198,13 +206,33 @@ test('goto fails with the original error after the retries run out', async () =>
   assert.equal(page.calls.length, 4);
 });
 
-test('goto does not retry a 4xx/5xx from the app, or an error that is not a connection error', async () => {
+test('goto returns the last 504 response when every attempt gets one', async () => {
+  const page = fakeGoto([504]);
+  await runStep(page, { goto: 'http://localhost:3002/a' }, { waitForServer: async () => {} });
+  assert.equal(page.calls.length, 4);
+});
+
+test('goto does not retry a 4xx/5xx from the app, an expected 504, or an error that is not a connection loss', async () => {
   for (const status of [404, 500]) {
     const page = fakeGoto([status]);
-    await runStep(page, { goto: 'http://localhost:3002/a' }, { waitForServer: async () => assert.fail('waited') });
+    await runStep(page, { goto: 'http://localhost:3002/a' }, { waitForServer: noWait });
     assert.equal(page.calls.length, 1);
   }
-  const page = fakeGoto([new Error('page.goto: Timeout 30000ms exceeded')]);
-  await assert.rejects(runStep(page, { goto: 'http://localhost:3002/a' }, { waitForServer: async () => assert.fail('waited') }), /Timeout/);
+  const expected = fakeGoto([504]);
+  await runStep(expected, { goto: 'http://localhost:3002/a', expectStatus: 504 }, { waitForServer: noWait });
+  assert.equal(expected.calls.length, 1);
+  for (const msg of ['page.goto: Timeout 30000ms exceeded', 'page.goto: net::ERR_ABORTED at http://localhost:3002/a']) {
+    const page = fakeGoto([new Error(msg)]);
+    await assert.rejects(runStep(page, { goto: 'http://localhost:3002/a' }, { waitForServer: noWait }), new RegExp(msg.slice(10, 20)));
+    assert.equal(page.calls.length, 1);
+  }
+});
+
+test('when the server does not come back, the error names the original failure and the poller message', async () => {
+  const page = fakeGoto([refused()]);
+  await assert.rejects(
+    runStep(page, { goto: '/a' }, { baseUrl: 'http://localhost:3002', waitForServer: async () => { throw new Error('no answer at http://localhost:3002 after 30 s'); } }),
+    /ERR_CONNECTION_REFUSED at http:\/\/localhost:3002\/; server did not come back: no answer at/,
+  );
   assert.equal(page.calls.length, 1);
 });
