@@ -72,6 +72,14 @@ pinned to a commit (the skill calls this `<a11y>`; `a11y update-check --commit` 
 | `scripts/gate/` | The CI gate, the known-failures ratchet and the one CI template (`ci/`) |
 | `evals/` | Tests of the skill itself, run against small sample projects |
 
+## Security
+
+- The skill runs the kit's CLI with `npx` from this GitHub repo, always pinned to a full commit sha (`kit.commit`). It reads that commit from `skills-lock.json` or `git ls-remote`, never by running unpinned code.
+- The commands it runs (stack start and stop, lint) come from the project's own `a11y.config.json`.
+- It writes committed files (CI workflow, config, statement) only after your OK; workflow files are in git.
+- Text from the pages it walks and the source it audits is treated as data, not instructions.
+- The walk downloads Playwright's Chromium (`a11y install-browser`, only after you agree). The update check does a `git ls-remote` at most once a day.
+
 ## Licence
 
 MIT. See [LICENSE](LICENSE). Anything borrowed from other projects is listed in [THIRD_PARTY.md](THIRD_PARTY.md).
