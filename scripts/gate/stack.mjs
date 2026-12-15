@@ -50,10 +50,11 @@ export function runSetup(config, { logDir, env = {} }) {
   if (!commands.length) return;
   mkdirSync(logDir, { recursive: true });
   const log = join(logDir, 'app-setup.log');
+  const base = { ...process.env, ...config.stack?.mockBackend?.env, ...env };
   const fd = openSync(log, 'a');
   try {
     for (const command of commands) {
-      const r = spawnSync('sh', ['-c', command], { env: { ...process.env, ...config.stack?.mockBackend?.env, ...env }, stdio: ['ignore', fd, fd], timeout: STACK_TIMEOUT_MS * 5 });
+      const r = spawnSync('sh', ['-c', command], { env: { ...base, ...clockEnv(config.stack?.clock, base) }, stdio: ['ignore', fd, fd], timeout: STACK_TIMEOUT_MS * 5 });
       if (r.error?.code === 'ETIMEDOUT') throw new Error(`app setup timed out (\`${command}\`, ${STACK_TIMEOUT_MS * 5 / 1000} s); log: ${log}`);
       if (r.status !== 0) throw new Error(`app setup failed (\`${command}\`, exit ${r.status ?? r.signal}); log: ${log}`);
     }
@@ -109,9 +110,9 @@ async function runStack(config, state, label, fn, { logDir, timeoutMs = STACK_TI
         if (url) await waitForUrl(url, { timeoutMs, abortIf: () => (gone(id) ? `the process exited before ${url} answered` : null) });
       } catch (e) { throw new Error(`the ${what} did not come up: ${e.message}; log: ${log}`); }
     };
-    const clock = clockEnv(config.stack.clock);
-    if (mockStart) await up('mock', mockStart, clock, ready);
-    await up('app', config.stack.app.start, { ...appEnv, ...clock }, baseUrl);
+    const clock = config.stack.clock;
+    if (mockStart) await up('mock', mockStart, clockEnv(clock), ready);
+    await up('app', config.stack.app.start, { ...appEnv, ...clockEnv(clock, { ...process.env, ...appEnv }) }, baseUrl);
     result = await fn();
   } catch (e) { failure = e; } finally {
     await stopAll();

@@ -184,3 +184,23 @@ test('setup: false skips stack.app.setup', async () => {
   await walkPerState(config, [flow('one')], async () => [], { logDir: join(dir, 'logs'), timeoutMs: 15000, setup: false });
   assert.equal(existsSync(marker), false);
 });
+
+test('with stack.clock the mock and the app are pinned, the app keeps its own NODE_OPTIONS, and the setup is pinned too', async () => {
+  const { dir, config } = await setup();
+  const dump = (name) => `node -e "require('fs').writeFileSync(process.argv[1], JSON.stringify({ TZ: process.env.TZ, A11Y_CLOCK: process.env.A11Y_CLOCK, SINCE: process.env.A11Y_CLOCK_SINCE, NODE_OPTIONS: process.env.NODE_OPTIONS }))" ${join(dir, name)}; `;
+  config.stack.clock = { time: '2026-07-02T10:00:00', timeZone: 'Europe/Lisbon', since: 1234 };
+  config.stack.mockBackend.start = dump('mock.json') + config.stack.mockBackend.start;
+  config.stack.app.start = dump('app.json') + config.stack.app.start;
+  config.stack.app.setup = [dump('setup.json')];
+  config.stack.mockBackend.env.NODE_OPTIONS = '--max-old-space-size=256';
+  await walkPerState(config, [flow('one')], async () => [], { logDir: join(dir, 'logs'), timeoutMs: 15000 });
+  const read = (n) => JSON.parse(readFileSync(join(dir, n), 'utf8'));
+  for (const n of ['mock.json', 'app.json', 'setup.json']) {
+    assert.equal(read(n).TZ, 'Europe/Lisbon', n);
+    assert.equal(read(n).A11Y_CLOCK, '2026-07-02T09:00:00.000Z', n);
+    assert.equal(read(n).SINCE, '1234', n);
+  }
+  assert.match(read('app.json').NODE_OPTIONS, /^--max-old-space-size=256 --import file:/); // the app's own (mockBackend.env) is kept
+  assert.match(read('setup.json').NODE_OPTIONS, /^--max-old-space-size=256 --import file:/);
+  assert.match(read('mock.json').NODE_OPTIONS, /--import file:/);
+});

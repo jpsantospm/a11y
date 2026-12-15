@@ -48,7 +48,7 @@ The computed track and whether EU consumers are involved are derived, never stor
 | `stack.mockBackend.env` | Optional. Env vars the app must be started with to use the mock (names and non-secret values, for example `BACKEND_URL`); check the app's own `.env` does not point at the real service |
 | `stack.mockBackend.ready` | Optional. A health or readiness URL that must answer 2xx or 3xx before a walk; the walk stops early if it does not |
 | `stack.mockBackend.states` | Optional. Data state name → `{ start?, env?, notes? }`. See [mockBackend.states](#mockbackendstates) |
-| `stack.clock` | Optional. `{ "time": "2026-12-02T10:00:00", "timeZone": "Europe/Lisbon" }`; both required. `time` is a local date-time with no offset, read in `timeZone` (an IANA zone). The time starts at that instant and keeps moving; it does not freeze. Pins the browser (zone and clock, every context the walk opens) and every Node process the gate starts, mock and app (`TZ`, `A11Y_CLOCK` and a preload in `NODE_OPTIONS`; an existing `NODE_OPTIONS` is kept). It pins only what the gate starts: with `--no-stack`, or a backend that is not Node, pin the dates there yourself. Pick a past instant (real sign-in tokens carry real issue and expiry times, and a time far in the future can make them look expired) and a mid-morning time (so a run does not cross midnight). |
+| `stack.clock` | Optional. `{ "time": "2026-12-02T10:00:00", "timeZone": "Europe/Lisbon" }`; both required. `time` is a local date-time with no offset, read in `timeZone` (an IANA zone). The time starts at that instant and keeps moving; it does not freeze. Pins the browser (zone and clock, every context the walk opens) and every Node process the gate starts, mock and app (`TZ`, `A11Y_CLOCK` and a preload in `NODE_OPTIONS`; an existing `NODE_OPTIONS` is kept). It pins only what the gate starts: with `--no-stack`, or a backend that is not Node, pin the dates there yourself. Pick a recent past instant (days or a few weeks, not months: real sign-in tokens carry real issue and expiry times, and a time far in the future can make them look expired; a cookie with only `Expires` is dated in pinned time by the server but checked against real time by the browser, so a time months back can sign the walk out) and a mid-morning time (so a run does not cross midnight). The local time must exist exactly once in the zone (a DST gap or repeat is an error). `Intl.DateTimeFormat#format()` called with no date, and code running in browser web workers, still see the real time. |
 | `widths` | Not asked |
 
 ## Starting and stopping the app and mock
@@ -75,7 +75,7 @@ How a flow's `data.state` is turned into a running mock. Defined here once; the 
 
 ## Flows
 
-A region that shows data computed from the mock's dates, even a legend or summary, changes with the day. Pin the time first with `stack.clock`. Example: a week legend "With João Monday, Wednesday and Friday" became "Wednesday and Friday" the next Monday.
+A region that shows data computed from the mock's dates, even a legend or summary, changes with the day. Pin the time first with `stack.clock`. Example: a week legend "Sessions on Monday, Wednesday and Friday" became "Wednesday and Friday" the next Monday.
 
 | Field | How it gets filled |
 |---|---|

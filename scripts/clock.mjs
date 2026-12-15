@@ -1,8 +1,10 @@
 // Pin the time: resolve a local date-time in an IANA zone to a UTC instant, build the env for Node
 // processes the gate starts, and open browser contexts with the same clock.
-import { fileURLToPath } from 'node:url';
+import { fileURLToPath, pathToFileURL } from 'node:url';
 
-export const TIME_PATTERN = /^(\d{4})-(\d\d)-(\d\d)T(\d\d):(\d\d)(?::(\d\d))?$/;
+const TIME_PATTERN = /^(\d{4})-(\d\d)-(\d\d)T(\d\d):(\d\d)(?::(\d\d))?$/;
+const PRELOAD = fileURLToPath(new URL('./clock-preload.mjs', import.meta.url));
+const DAY = 86400000;
 
 const wallClock = (t, timeZone) => {
   const parts = new Intl.DateTimeFormat('en-US', { timeZone, hourCycle: 'h23', year: 'numeric', month: 'numeric', day: 'numeric', hour: 'numeric', minute: 'numeric', second: 'numeric' }).formatToParts(new Date(t));
@@ -10,7 +12,15 @@ const wallClock = (t, timeZone) => {
   return Date.UTC(p.year, p.month - 1, p.day, p.hour, p.minute, p.second);
 };
 
-/** The UTC instant (a Date) at which `time` (local, no offset) is the wall-clock time in `timeZone`. Throws on a bad time or zone. */
+/** The canonical IANA name of `timeZone` (for example "europe/lisbon" -> "Europe/Lisbon"). Throws for an offset or an unknown zone. */
+export function canonicalZone(timeZone) {
+  let name;
+  try { name = new Intl.DateTimeFormat('en-US', { timeZone }).resolvedOptions().timeZone; } catch { name = undefined; }
+  if (!name || (name !== 'UTC' && !Intl.supportedValuesOf('timeZone').includes(name))) throw new Error(`timeZone "${timeZone}" is not a valid IANA time zone`);
+  return name;
+}
+
+/** The UTC instant (a Date) at which `time` (local, no offset) is the wall-clock time in `timeZone`. Throws on a bad time or zone, or a local time the zone skips or repeats. */
 export function instantIn(time, timeZone) {
   const m = TIME_PATTERN.exec(time);
   if (!m) throw new Error(`time "${time}" is not a local date-time like 2026-12-02T10:00:00`);
@@ -18,30 +28,35 @@ export function instantIn(time, timeZone) {
   const guess = Date.UTC(y, mo - 1, d, h, mi, s);
   const check = new Date(guess);
   if (check.getUTCMonth() !== mo - 1 || check.getUTCDate() !== d || h > 23 || mi > 59 || s > 59) throw new Error(`time "${time}" is not a real date-time`);
-  try {
-    const offsetAt = (t) => wallClock(t, timeZone) - Math.floor(t / 1000) * 1000;
-    return new Date(guess - offsetAt(guess - offsetAt(guess)));
-  } catch (e) {
-    if (e instanceof RangeError) throw new Error(`timeZone "${timeZone}" is not a valid IANA time zone`);
-    throw e;
-  }
+  const zone = canonicalZone(timeZone);
+  // The offsets in force a day either side cover any DST change; a candidate is valid when its wall clock is `time`.
+  const offsets = new Set([guess - DAY, guess + DAY].map((t) => wallClock(t, zone) - t));
+  const instants = [...offsets].map((o) => guess - o).filter((t) => wallClock(t, zone) === guess);
+  if (instants.length === 0) throw new Error(`${time} does not exist in ${zone} (DST change); pick another time`);
+  if (instants.length > 1) throw new Error(`${time} occurs twice in ${zone} (DST change); pick another time`);
+  return new Date(instants[0]);
 }
 
-/** Env that pins a Node process to `clock` (the time keeps moving). Nothing when there is no clock. */
-export function clockEnv(clock, base = process.env) {
+/** The clock with the moment the run started (`since`, in ms), so every process and context agrees on how far the pinned time has moved. */
+export const anchored = (clock, since = Date.now()) => (clock ? { since, ...clock } : clock);
+
+/** Env that pins a Node process to `clock` (the time keeps moving). Nothing when there is no clock. `base` is the env the process will otherwise get. */
+export function clockEnv(clock, base = process.env, preload = PRELOAD) {
   if (!clock) return {};
-  const preload = fileURLToPath(new URL('./clock-preload.mjs', import.meta.url));
-  const option = `--import "${preload}"`;
+  const zone = canonicalZone(clock.timeZone);
+  const option = `--import ${pathToFileURL(preload).href}`;
   return {
-    TZ: clock.timeZone,
-    A11Y_CLOCK: instantIn(clock.time, clock.timeZone).toISOString(),
+    TZ: zone,
+    A11Y_CLOCK: instantIn(clock.time, zone).toISOString(),
+    A11Y_CLOCK_SINCE: String(clock.since ?? Date.now()),
     NODE_OPTIONS: base.NODE_OPTIONS ? `${base.NODE_OPTIONS} ${option}` : option,
   };
 }
 
-/** A browser context in the pinned zone with the clock installed before any page loads. */
+/** A browser context in the pinned zone with the clock installed before any page loads, carried forward by the time passed since `clock.since`. */
 export async function newContext(browser, options, clock) {
-  const context = await browser.newContext({ ...options, ...(clock ? { timezoneId: clock.timeZone } : {}) });
-  if (clock) await context.clock.install({ time: instantIn(clock.time, clock.timeZone) });
+  const zone = clock && canonicalZone(clock.timeZone);
+  const context = await browser.newContext({ ...options, ...(clock ? { timezoneId: zone } : {}) });
+  if (clock) await context.clock.install({ time: new Date(instantIn(clock.time, zone).getTime() + (Date.now() - (clock.since ?? Date.now()))) });
   return context;
 }
