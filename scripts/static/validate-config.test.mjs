@@ -337,4 +337,6 @@ test('stack.clock: a good config passes; a missing field, an extra key, a bad ti
   has(validateConfig(withClock({ time: '2026-12-02T10:00:00+01:00', timeZone: 'Europe/Lisbon' })), '/stack/clock/time');
   has(validateConfig(withClock({ time: '2026-12-02T10:00:00', timeZone: 'Mars/Olympus' })), '/stack/clock: timeZone "Mars/Olympus"');
   has(validateConfig(withClock({ time: '2026-02-30T10:00:00', timeZone: 'UTC' })), '/stack/clock: time "2026-02-30T10:00:00"');
+  has(validateConfig(withClock({ time: '2026-12-02T10:00:00', timeZone: '+01:00' })), '/stack/clock: timeZone "+01:00"');
+  has(validateConfig(withClock({ time: '2026-03-29T01:30:00', timeZone: 'Europe/Lisbon' })), '/stack/clock: 2026-03-29T01:30:00 does not exist in Europe/Lisbon');
 });

@@ -1,11 +1,11 @@
 #!/usr/bin/env node
 // Walk config flows in a real browser. Usage: see README.md in this folder.
-import { newContext } from '../clock.mjs';
 import { readFileSync, mkdirSync, writeFileSync, rmSync } from 'node:fs';
 import { join, resolve } from 'node:path';
 import { tmpdir } from 'node:os';
 import { parseArgs } from 'node:util';
 import { pathToFileURL } from 'node:url';
+import { newContext, anchored } from '../clock.mjs';
 import { runChecks, checkTitles, planChecks, GATE_CHECKS, CHECK_NAMES } from './checks.mjs';
 import { SEVERITIES, DEFAULT_TARGET } from '../findings.mjs';
 import { afterChain } from '../flows.mjs';
@@ -245,6 +245,7 @@ export async function walkFlows(config, flows, { widths, baseUrl, evidence = 'br
   const missing = missingEnv(withSetup, env);
   if (missing.length) throw new Error(`Environment variables not set: ${missing.join(', ')}`);
   const target = config.target ?? DEFAULT_TARGET;
+  const clock = anchored(config.stack?.clock); // the gate anchors it at its start; a walk on its own, here
   const errorText = config.stack?.app?.errorText ?? [];
   const snapshotsDir = resolve(config.docs?.snapshots ?? DEFAULT_SNAPSHOTS_DIR);
   if (config.stack?.mockBackend?.ready) await probeReady(config.stack.mockBackend.ready);
@@ -257,7 +258,7 @@ export async function walkFlows(config, flows, { widths, baseUrl, evidence = 'br
       const setup = known.find((k) => k.id === setupId);
       setups.set(key, (async () => {
         const storageState = setup.after ? await storageFor(setup.after, width) : undefined;
-        const context = await newContext(browser, { viewport: viewportFor(width), ...(storageState ? { storageState } : {}) }, config.stack?.clock);
+        const context = await newContext(browser, { viewport: viewportFor(width), ...(storageState ? { storageState } : {}) }, clock);
         try {
           const page = await context.newPage();
           await walkFlow(page, setup, { baseUrl, width, target, evidence, env, scan: false, errorText, log });
@@ -284,7 +285,7 @@ export async function walkFlows(config, flows, { widths, baseUrl, evidence = 'br
         let context;
         try {
           const storageState = flow.after ? await storageFor(flow.after, width) : undefined;
-          context = await newContext(browser, { viewport: viewportFor(width), ...(storageState ? { storageState } : {}) }, config.stack?.clock);
+          context = await newContext(browser, { viewport: viewportFor(width), ...(storageState ? { storageState } : {}) }, clock);
           const page = await context.newPage();
           const r = await walkFlow(page, flow, { baseUrl, width, target, evidence, env, plan, only, errorText, snapshotsDir, updateSnapshots, widest: flowWidths.at(-1), log });
           merge(r);

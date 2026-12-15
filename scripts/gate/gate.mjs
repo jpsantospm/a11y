@@ -11,6 +11,7 @@ import { SOURCE } from '../findings.mjs';
 import { lintReportProblem, readLintReport } from './lint-readers.mjs';
 import { FULL_SHA, expandKit } from '../kit.mjs';
 import { managedStack, walkPerState } from './stack.mjs';
+import { anchored } from '../clock.mjs';
 import { isSnapshotFinding, SNAPSHOT_RULES, SNAPSHOT_STATUS, ciRefusal, snapshotSummary } from '../walk/snapshot.mjs';
 
 // Heuristic checks (focus visibility, contrast estimates, order, reflow...) are too noisy for a gate.
@@ -214,6 +215,7 @@ export async function main(argv = process.argv.slice(2)) {
   if (values['dry-run'] && !values.seed) { console.error('Gate could not run: --dry-run only works with --seed'); return 2; }
   const lintOnly = values['lint-only'];
   const config = JSON.parse(readFileSync(values.config, 'utf8'));
+  if (config.stack?.clock) config.stack.clock = anchored(config.stack.clock); // one start time for the mock, the app, restarts and every browser context
   if (lintOnly && !values.lint.length) { console.error('Gate could not run: --lint-only needs --lint <report>'); return 2; }
   const missing = lintMissing(config, values.lint);
   if (missing) { console.error(`Gate could not run: ${missing}`); return 2; }
