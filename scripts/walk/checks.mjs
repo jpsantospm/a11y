@@ -7,6 +7,9 @@ import { checkRenderedHtml } from './rendered-html.mjs';
 
 export { DEFAULT_TARGET, makeFinding };
 
+/** Everything after the origin (path, search, hash), unlike routeOf, which drops the query. Expects a normalised http(s) URL with a path after the host; other input is returned unchanged. */
+export const stripOrigin = (url) => url.replace(/^https?:\/\/[^/]+/, '');
+
 export const AXE_TAGS = ['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa', 'wcag22aa'];
 
 // ---------- pure helpers ----------
@@ -254,7 +257,8 @@ export async function checkAxe(page, ctx) {
 }
 
 /** Path of a URL; a hash route (`#/x`, or `#!/x`) is part of it, a plain fragment is not. */
-const pathOf = (u) => { try { const x = new URL(u); return x.pathname + (/^#!?\//.test(x.hash) ? x.hash : ''); } catch { return u; } };
+/** The path plus only a #/ or #!/ route hash, unlike stripOrigin, which keeps the query and any hash. */
+const routeOf = (u) => { try { const x = new URL(u); return x.pathname + (/^#!?\//.test(x.hash) ? x.hash : ''); } catch { return u; } };
 
 /**
  * Page titles across the scans of one walk (2.4.2). `scans` = [{ checkpoint, url, title }]. An empty title is left to axe's
@@ -265,7 +269,7 @@ export function checkTitles(scans, ctx) {
   const groups = new Map();
   for (const s of scans) {
     const title = (s.title ?? '').trim();
-    const path = pathOf(s.url);
+    const path = routeOf(s.url);
     if (!title) continue;
     if (!groups.has(title)) groups.set(title, { paths: [], checkpoints: [] });
     const g = groups.get(title);
@@ -461,7 +465,7 @@ export async function runChecks(page, ctx, { dialog = false, opener, maxTabs = 7
   let html;
   const run = async (name, fn) => { findings.push(...await fn()); ran.push(name); };
   // Read the URL now: the page is already settled (the stepper does it), so a redirect has landed. The requested one is kept only when it differs.
-  const finalUrl = ctx.url ?? page.url().replace(/^https?:\/\/[^/]+/, '');
+  const finalUrl = ctx.url ?? stripOrigin(page.url());
   const { requestedUrl, ...rest } = ctx;
   const c = { ...rest, width, url: finalUrl };
   const before = await saveFocus(page);
