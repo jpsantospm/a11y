@@ -8,9 +8,9 @@ import { createServer } from 'node:net';
 import { createServer as createHttp } from 'node:http';
 import { exampleConfig } from '../config.test-helper.mjs';
 import { main } from './gate.mjs';
+import { fakeStream } from '../stream.test-helper.mjs';
 
 const freePort = () => new Promise((res) => { const s = createServer().listen(0, () => { const { port } = s.address(); s.close(() => res(port)); }); });
-const sink = (tty = false) => { const s = { out: '', isTTY: tty, write(x) { s.out += x; return true; } }; return s; };
 const PAGE = '<html lang="en"><head><title>t</title></head><body><main><h1>Hi</h1></main></body></html>';
 const escaped = (s) => s.replace(/[.*+?^${}()|[\]\\/]/g, '\\$&');
 
@@ -41,7 +41,7 @@ async function project({ appStart, knownFailures = [] } = {}) {
 }
 
 const run = async (p, flags = [], env = {}) => {
-  const [stdout, stderr] = [sink(), sink()];
+  const [stdout, stderr] = [fakeStream(), fakeStream()];
   const code = await main(['--config', p.config, '--flows', 'all', ...flags], { stdout, stderr, env });
   return { code, stdout: stdout.out, stderr: stderr.out };
 };
@@ -124,4 +124,17 @@ test('stackProgress ignores an unknown step and fails an open step when the stop
   on({ step: 'app', status: 'fail', state: 'base' }); // late event of the step the stop already failed
   on({ step: 'stop', status: 'ok', state: 'base' });
   assert.deepEqual(calls, ['fail start app (base)', 'pass stop stack (base)']);
+});
+
+test('the verdict is the last line of stdout, also when new entries were written', async () => {
+  const p = await project();
+  const lint = join(p.dir, 'lint.json');
+  writeFileSync(lint, JSON.stringify([{ filePath: 'a.html', messages: [{ ruleId: 'jsx-a11y/alt-text', severity: 2, message: 'm', line: 1, column: 1 }] }]));
+  const r = await run(p, ['--lint-only', '--lint', lint]);
+  assert.equal(r.code, 1, r.stdout + r.stderr);
+  const lines = r.stdout.trimEnd().split('\n');
+  assert.match(lines.at(-1), /^FAILED: /);
+  assert.ok(lines.some((l) => l.startsWith('Paste-ready entries for the new findings')));
+  const file = readFileSync(join(p.gateDir(), 'result.txt'), 'utf8');
+  assert.equal(file, `exit code 1\n${r.stdout}`);
 });

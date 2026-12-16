@@ -2,7 +2,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { EventEmitter } from 'node:events';
 import { spawnSync } from 'node:child_process';
-import { useColor, styler, reporter, plural, LEVEL, levelOf } from './output.mjs';
+import { useColor, styler, reporter, plural, LEVEL, levelOf, ROLES, resultLine, colorLines, linesText } from './output.mjs';
 import { fakeStream as stream } from './stream.test-helper.mjs';
 
 test('useColor: TTY on, piped off', () => {
@@ -161,4 +161,14 @@ test('plural: one is singular, everything else plural, with an optional irregula
   assert.equal(plural(1, 'problem'), '1 problem');
   assert.equal(plural(0, 'problem'), '0 problems');
   assert.equal(plural(2, 'entry', 'entries'), '2 entries');
+});
+
+test('colorLines styles each physical line by its role, not by its wording; PLAIN is left alone', () => {
+  const style = { pass: (t) => `<p>${t}</p>`, fail: (t) => `<f>${t}</f>`, warn: (t) => `<w>${t}</w>`, dim: (t) => `<d>${t}</d>`, bold: (t) => `<b>${t}</b>` };
+  const lines = [resultLine(ROLES.PASS, 'anything'), resultLine(ROLES.PLAIN, 'x\n  y'), resultLine(ROLES.DIM, 'PASSED'), resultLine(ROLES.HEADING, 'h'), resultLine(ROLES.FAIL, 'a\nb'), resultLine(ROLES.WARN, 'w')];
+  assert.equal(colorLines(lines, style), '<p>anything</p>\nx\n  y\n<d>PASSED</d>\n<b>h</b>\n<f>a</f>\n<f>b</f>\n<w>w</w>\n');
+  assert.equal(linesText(lines), 'anything\nx\n  y\nPASSED\nh\na\nb\nw\n');
+  assert.equal(colorLines(lines, styler(false)), linesText(lines));
+  assert.ok(Object.isFrozen(ROLES));
+  assert.deepEqual(resultLine(ROLES.PASS, 't'), { role: 'pass', text: 't' });
 });

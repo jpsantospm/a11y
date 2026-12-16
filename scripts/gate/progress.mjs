@@ -1,4 +1,4 @@
-// The gate's terminal output: stack events become progress steps (stderr), the result lines carry colour roles (stdout).
+// The gate's terminal output: stack events become progress steps (stderr), the result is coloured in output.mjs (stdout).
 import { STACK_STEP, STACK_STATUS } from './stack.mjs';
 
 const LABELS = { [STACK_STEP.setup]: () => 'run app setup', [STACK_STEP.mock]: (s) => `start mock (${s})`, [STACK_STEP.app]: (s) => `start app (${s})`, [STACK_STEP.ready]: (s) => `stack ready (${s})`, [STACK_STEP.stop]: (s) => `stop stack (${s})` };
@@ -28,9 +28,3 @@ export function stackProgress(report) {
     s[status === STACK_STATUS.ok ? 'pass' : 'fail']();
   };
 }
-
-/** The role of a result line, set where the line is built (gate.mjs). Colour only adds to the words and marks the text already has. */
-export const ROLES = Object.freeze({ PASS: 'pass', FAIL: 'fail', WARN: 'warn', HEADING: 'bold', DIM: 'dim', PLAIN: 'plain' });
-
-/** The result as text, each physical line styled by its role with `style` from output.mjs. A plain `style` returns the plain text. */
-export const colorLines = (lines, style) => lines.flatMap(({ role, text }) => text.split('\n').map((l) => (role === ROLES.PLAIN ? l : style[role](l)))).join('\n') + '\n';
