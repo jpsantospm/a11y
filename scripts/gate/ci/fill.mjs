@@ -6,7 +6,8 @@
 // It prints the workflow to stdout. --write saves it (to .github/workflows/a11y.yml; in a subfolder of a git repository, to <git root>/.github/workflows/a11y-<folder>.yml, with the working directory set); it refuses to replace an existing file unless --force.
 import { readFileSync, writeFileSync, mkdirSync, existsSync } from 'node:fs';
 import { dirname, resolve, relative, join, sep } from 'node:path';
-import { fileURLToPath, pathToFileURL } from 'node:url';
+import { fileURLToPath } from 'node:url';
+import { runIfMain } from '../../cli.mjs';
 import { parseArgs } from 'node:util';
 import { spawnSync } from 'node:child_process';
 import { realpathSync } from 'node:fs';
@@ -141,13 +142,12 @@ export function main(argv = process.argv.slice(2)) {
   const text = fillTemplate(readFileSync(TEMPLATE, 'utf8'), config, { commit: config.kit?.commit, project: detectProject(dir), projectPath });
   // A subfolder of a repository: GitHub only reads <git root>/.github/workflows, and two apps must not share a file name.
   const out = values.out ?? (projectPath ? join(root, '.github', 'workflows', `a11y-${projectPath.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '')}.yml`) : '.github/workflows/a11y.yml');
-  if (!values.write) { process.stdout.write(text.endsWith('\n') ? text : `${text}\n`); return; }
+  if (!values.write) { process.stdout.write(text.endsWith('\n') ? text : `${text}\n`); return 0; }
   if (existsSync(out) && !values.force) throw new Error(`${out} exists: use --force to replace it`);
   mkdirSync(dirname(resolve(out)), { recursive: true });
   writeFileSync(out, text);
   console.log(`Wrote ${out}`);
+  return 0;
 }
 
-if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {
-  try { main(); } catch (e) { console.error(`Could not fill the CI template: ${e.message}`); process.exit(1); }
-}
+runIfMain(import.meta.url, main, { prefix: 'a11y ci: ' });

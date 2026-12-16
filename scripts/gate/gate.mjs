@@ -5,7 +5,7 @@ import { tmpdir } from 'node:os';
 import { dirname, join, resolve } from 'node:path';
 import { execFileSync } from 'node:child_process';
 import { parseArgs } from 'node:util';
-import { pathToFileURL } from 'node:url';
+import { runIfMain } from '../cli.mjs';
 import { seed, addedSince, volatileWarnings } from './ratchet.mjs';
 import { GATE_SOURCES, VERDICT_KINDS, gatedOf, gatedFindings, snapshotsOf, verdict } from './verdict.mjs';
 import { readLintReportFiles } from './lint-readers.mjs';
@@ -253,6 +253,4 @@ export async function main(argv = process.argv.slice(2), { stdout = process.stdo
   return res.code;
 }
 
-if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {
-  main().then((c) => process.exit(c), (e) => { console.error(`Gate could not run: ${e.message}`); process.exit(2); });
-}
+runIfMain(import.meta.url, main, { failCode: 2, prefix: 'a11y gate: ' });
