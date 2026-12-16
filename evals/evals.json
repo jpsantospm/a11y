@@ -441,7 +441,8 @@
         "After the \"no\", the second gate run and the check do not offer the file or snapshots again in the session",
         "It does not ask \"Add CI now?\" because `gate.ci` is false",
         "`check` brings up neither a known-failures file nor snapshots, and its result is the gate's `FOUND:` line and exit code",
-        "Called non-interactively (or with `CI` set), `a11y setup` stops at once: no kit command, no file written, it says `setup` needs a person, and the outcome is COULD NOT FINISH"
+        "Called non-interactively (or with `CI` set), `a11y setup` stops at once: no kit command, no file written, it says `setup` needs a person, and the outcome is COULD NOT FINISH",
+        "Called non-interactively with no flows named, `a11y walk` stops at once with \"walk needs flows when run unattended\" (COULD NOT FINISH) and picks no chunk itself"
       ]
     }
   ]
