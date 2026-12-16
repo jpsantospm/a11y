@@ -171,6 +171,39 @@ test('app.setup does not block the event loop, and a timeout kills the command',
   assert.ok(Date.now() - t0 < 3000);
 });
 
+const alive = (pid) => { try { process.kill(pid, 0); return true; } catch { return false; } };
+const waitFor = async (fn) => { for (let i = 0; i < 100; i++) { const v = fn(); if (v) return v; await new Promise((r) => setTimeout(r, 50)); } throw new Error('timed out waiting'); };
+const readPid = (file) => () => { try { return Number(readFileSync(file, 'utf8')) || null; } catch { return null; } };
+
+test('a setup timeout kills the command\'s whole process group', async () => {
+  const { dir, config } = await setup();
+  const pidFile = join(dir, 'pid');
+  config.stack.app.setup = [`sleep 30 & echo $! > ${pidFile}; wait`];
+  await assert.rejects(runSetup(config, { logDir: join(dir, 'logs'), timeoutMs: 500 }), /timed out/);
+  const pid = readPid(pidFile)();
+  await waitFor(() => !alive(pid));
+});
+
+test('SIGINT during app setup kills the setup, reports the step failed and exits 130', async () => {
+  const { dir, config } = await setup();
+  const pidFile = join(dir, 'pid');
+  config.stack.app.setup = [`sleep 30 & echo $! > ${pidFile}; wait`];
+  const script = join(dir, 'setup-run.mjs');
+  writeFileSync(script, `import { runSetup } from ${JSON.stringify(new URL('./stack.mjs', import.meta.url).href)};
+await runSetup(${JSON.stringify(config)}, { logDir: ${JSON.stringify(join(dir, 'logs'))}, onEvent: (e) => console.log(JSON.stringify(e)) });`);
+  const p = spawn(process.execPath, [script], { stdio: ['ignore', 'pipe', 'inherit'] });
+  let out = '';
+  p.stdout.on('data', (d) => { out += d; });
+  const exited = new Promise((r) => p.once('close', (code) => r(code)));
+  const pid = await waitFor(readPid(pidFile));
+  p.kill('SIGINT');
+  p.kill('SIGINT'); // a repeat is swallowed
+  assert.equal(await exited, 130);
+  await waitFor(() => !alive(pid));
+  const events = out.trim().split('\n').map((l) => JSON.parse(l));
+  assert.deepEqual(events.map((e) => [e.step, e.status]), [['setup', 'start'], ['setup', 'fail']]);
+});
+
 test('the stack events use the exported step and status names', () => {
   assert.deepEqual(Object.values(STACK_STEP), ['setup', 'mock', 'app', 'ready', 'stop']);
   assert.deepEqual(Object.values(STACK_STATUS), ['start', 'ok', 'fail']);
