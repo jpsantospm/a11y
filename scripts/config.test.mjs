@@ -1,12 +1,13 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { readFileSync, writeFileSync, mkdtempSync } from 'node:fs';
+import { writeFileSync, mkdtempSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { loadConfig, selectFlows, envNames, lintEnabled } from './config.mjs';
+import { validateConfig } from './static/validate-config.mjs';
+import { exampleConfig } from './config.test-helper.mjs';
 
-const REAL = 'a'.repeat(40);
-const example = () => ({ ...JSON.parse(readFileSync(new URL('../schema/a11y.config.example.json', import.meta.url), 'utf8')), kit: { commit: REAL } });
+const example = exampleConfig;
 const dir = mkdtempSync(join(tmpdir(), 'config-'));
 let n = 0;
 const write = (config) => { const p = join(dir, `c${n++}.json`); writeFileSync(p, typeof config === 'string' ? config : JSON.stringify(config)); return p; };
@@ -34,22 +35,22 @@ test('a value in the config wins over the default', () => {
   assert.deepEqual([got.docs.rawOutput, got.docs.snapshots, got.gate.knownFailures, got.widths], ['out/', 'docs/accessibility/snapshots', 'kf.json', [400]]);
 });
 
-test('broken JSON: one error, unreadable, naming the file', () => {
+test('broken JSON: one error naming the file', () => {
   const p = write('{ nope');
   const e = failure(p);
-  assert.equal(e.unreadable, true);
+  assert.match(e.message, new RegExp(`^Cannot read ${p}`));
   assert.equal(e.problems.length, 1);
   assert.match(e.problems[0], new RegExp(`^Cannot read ${p}`));
 });
 
-test('a missing file is unreadable too', () => {
-  assert.equal(failure(join(dir, 'absent.json')).unreadable, true);
+test('a missing file is reported as unreadable too', () => {
+  assert.match(failure(join(dir, 'absent.json')).message, /^Cannot read /);
 });
 
 test('a schema error is reported', () => {
   const c = example(); c.password = 'x';
   const e = failure(write(c));
-  assert.equal(e.unreadable, false);
+  assert.match(e.message, / is not valid:/);
   assert.ok(e.problems.some((p) => p.includes('password')));
 });
 
@@ -75,7 +76,7 @@ test('stack.lint.command is required for eslint and html-validate, not for none'
 });
 
 test('selectFlows: all, main, ids, and one error for an unknown id', () => {
-  const config = { flows: [{ id: 'a', priority: 'main' }, { id: 'b' }, { id: 'c', priority: 'backlog' }] };
+  const config = { flows: [{ id: 'a', priority: 'main' }, { id: 'b', priority: 'main' }, { id: 'c', priority: 'backlog' }] };
   assert.deepEqual(selectFlows(config, 'all').map((f) => f.id), ['a', 'b', 'c']);
   assert.deepEqual(selectFlows(config, 'main').map((f) => f.id), ['a', 'b']);
   assert.deepEqual(selectFlows(config, ['c', 'a']).map((f) => f.id), ['c', 'a']);
@@ -94,4 +95,12 @@ test('lintEnabled: false for none or unset, true for a tool', () => {
   assert.equal(lintEnabled({ stack: {} }), false);
   assert.equal(lintEnabled({}), false);
   assert.equal(lintEnabled({ stack: { lint: { tool: 'eslint', command: 'x' } } }), true);
+});
+
+test('the config is validated without being changed, and loading adds the defaults', () => {
+  const c = example(); delete c.docs;
+  const before = structuredClone(c);
+  assert.deepEqual(validateConfig(c), []);
+  assert.deepEqual(c, before);
+  assert.equal(loadConfig(write(c)).docs.rawOutput, '.a11y/');
 });

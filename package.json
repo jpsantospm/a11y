@@ -13,6 +13,7 @@
     "scripts",
     "schema",
     "!**/*.test.mjs",
+    "!**/*.test-helper.mjs",
     "!**/__fixtures__"
   ],
   "engines": {

@@ -1,13 +1,13 @@
-// The one reader of a11y.config.json: parse, validate (schema + semantic rules), apply the schema's defaults.
+// The one loader of a11y.config.json: parse, validate (schema + semantic rules), apply the schema's defaults.
 import { readFileSync } from 'node:fs';
-import { validateConfig } from './static/validate-config.mjs';
+import { validateConfig, withDefaults } from './static/validate-config.mjs';
 
-export { withDefaults } from './static/validate-config.mjs';
+export { withDefaults };
 
-/** Throws one Error whose `problems` lists every problem; `unreadable` marks a file that could not be read or parsed. */
+/** One Error whose `problems` lists every problem and whose message is ready to print. A file that could not be read or parsed is its own message. */
 function invalid(path, problems, unreadable = false) {
   const message = unreadable ? problems[0] : `${path} is not valid:\n${problems.map((p) => `  - ${p}`).join('\n')}`;
-  return Object.assign(new Error(message), { problems, unreadable });
+  return Object.assign(new Error(message), { problems });
 }
 
 /** The validated config with the schema's defaults applied. */
@@ -20,14 +20,14 @@ export function loadConfig(path) {
   }
   const problems = validateConfig(config);
   if (problems.length) throw invalid(path, problems);
-  return config;
+  return withDefaults(config);
 }
 
-/** Flows to walk: 'all', 'main' (priority main, the default priority), or an array of ids. `source` names the config in the error. */
+/** Flows to walk: 'all', 'main' (priority main), or an array of ids. `source` names the config in the error. */
 export function selectFlows(config, selection, source = 'the config') {
   const all = config.flows ?? [];
   if (selection === 'all') return all;
-  if (selection === 'main') return all.filter((f) => (f.priority ?? 'main') === 'main');
+  if (selection === 'main') return all.filter((f) => f.priority === 'main');
   return selection.map((id) => all.find((f) => f.id === id) ?? (() => { throw new Error(`Flow "${id}" is not in ${source}`); })());
 }
 

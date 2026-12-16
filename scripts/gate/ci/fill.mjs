@@ -79,7 +79,7 @@ export function detectProject(dir) {
 }
 
 /**
- * Fill the template. `options`: commit (the kit commit the workflow is pinned to, 40 hex chars) and `project` ({ nodeVersionFile,
+ * Fill the template from a loaded config (see config.mjs). `options`: commit (the kit commit the workflow is pinned to, 40 hex chars) and `project` ({ nodeVersionFile,
  * packageManager }, from detectProject) and projectPath (the project folder relative to the git root; '' when it is the root).
  * Throws when something the used blocks need is missing.
  */
