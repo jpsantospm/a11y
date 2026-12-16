@@ -1,7 +1,7 @@
 // Triage: pick the a11y track from three answers. Pure, no I/O.
 // Rules: references/triage.md.
 
-import { pathToFileURL } from 'node:url';
+import { runIfMain } from '../cli.mjs';
 
 const AUDIENCES = ['public', 'business', 'staff'];
 const OPERATORS = ['private', 'public-body'];
@@ -60,9 +60,8 @@ export function isTriageStale(decidedOn, today) {
 
 // CLI: node triage.mjs --audience public,business --operator private --markets PT,ES [--resold yes] [--decided-on YYYY-MM-DD]
 // Prints {track, reasons, stale}; stale is null when --decided-on is not given. Exit 1 on invalid input.
-if (import.meta.url === pathToFileURL(process.argv[1] ?? '').href) {
-  const args = process.argv.slice(2);
-  const get = (name) => { const i = args.indexOf(`--${name}`); return i === -1 ? undefined : args[i + 1]; };
+export function main(argv = process.argv.slice(2)) {
+  const get = (name) => { const i = argv.indexOf(`--${name}`); return i === -1 ? undefined : argv[i + 1]; };
   try {
     const { track, reasons } = decideTrack({
       audience: (get('audience') ?? '').split(',').map((x) => x.trim()).filter(Boolean),
@@ -73,8 +72,11 @@ if (import.meta.url === pathToFileURL(process.argv[1] ?? '').href) {
     const decidedOn = get('decided-on');
     const stale = decidedOn === undefined ? null : isTriageStale(decidedOn, new Date().toISOString().slice(0, 10));
     console.log(JSON.stringify({ track, reasons, stale }, null, 2));
+    return 0;
   } catch (e) {
     console.error(e.message);
-    process.exit(1);
+    return 1;
   }
 }
+
+runIfMain(import.meta.url, main, { prefix: 'a11y triage: ' });

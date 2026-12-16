@@ -14,7 +14,7 @@ export const COMMANDS = {
   walk: { script: 'scripts/walk/run.mjs', help: 'Walk the config flows in a real browser (--config, --flow, --widths, --url, --quiet, --verbose)' },
   gate: { script: 'scripts/gate/gate.mjs', help: 'The CI gate: walk + lint against the known failures (--lint, --flows, --no-stack, --quiet, --verbose)' },
   detect: { script: 'scripts/static/detect-stack.mjs', help: 'Detect the project stack: detect [project-dir]' },
-  validate: { script: 'scripts/static/validate-config.mjs', help: 'Validate a11y.config.json: validate [path]' },
+  validate: { script: 'scripts/static/validate.mjs', help: 'Validate a11y.config.json: validate [path]' },
   triage: { script: 'scripts/static/triage.mjs', help: 'Work out the track from the triage answers' },
   ci: { script: 'scripts/gate/ci/fill.mjs', help: 'Fill the GitHub Actions workflow from the config (--write to save)' },
   start: { script: 'scripts/proc/start.mjs', help: 'Start the app or mock in its own process group' },

@@ -91,7 +91,7 @@ test('WCAG 2.1 AA meets the EU minimum', () => {
 });
 
 test('CLI exits 1 with readable errors on a bad file, 0 on the example', () => {
-  const script = fileURLToPath(new URL('./validate-config.mjs', import.meta.url));
+  const script = fileURLToPath(new URL('./validate.mjs', import.meta.url));
   const file = join(mkdtempSync(join(tmpdir(), 'a11y-vc-')), 'a11y.config.json');
   writeFileSync(file, JSON.stringify(exampleConfig()));
   const ok = spawnSync('node', [script, file], { encoding: 'utf8' });
@@ -212,7 +212,7 @@ test('CLI prints warnings and still exits 0', () => {
   const dir = mkdtempSync(join(tmpdir(), 'a11y-cfg-'));
   const c = exampleConfig(); c.stack.lint.command = 'npx eslint .';
   const f = join(dir, 'a11y.config.json'); writeFileSync(f, JSON.stringify(c));
-  const r = spawnSync('node', [fileURLToPath(new URL('./validate-config.mjs', import.meta.url)), f], { encoding: 'utf8' });
+  const r = spawnSync('node', [fileURLToPath(new URL('./validate.mjs', import.meta.url)), f], { encoding: 'utf8' });
   assert.equal(r.status, 0);
   assert.match(r.stderr + r.stdout, /warning/i);
 });

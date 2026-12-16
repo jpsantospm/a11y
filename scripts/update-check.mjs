@@ -7,7 +7,8 @@ import { promisify } from 'node:util';
 import { createHash } from 'node:crypto';
 import { tmpdir } from 'node:os';
 import { join, dirname, resolve } from 'node:path';
-import { fileURLToPath, pathToFileURL } from 'node:url';
+import { fileURLToPath } from 'node:url';
+import { runIfMain } from './cli.mjs';
 import { FULL_SHA, KIT_SLUG } from './kit.mjs';
 
 export const DEFAULT_SOURCE = `https://github.com/${KIT_SLUG}.git`;
@@ -131,16 +132,17 @@ export async function updateCheck({ projectDir = process.cwd(), skillDir = resol
   }
 }
 
-if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {
-  const args = process.argv.slice(2);
-  if (args.includes('--commit')) {
+export async function main(argv = process.argv.slice(2)) {
+  if (argv.includes('--commit')) {
     const { commit, note } = await commitToPin();
     if (note) console.error(note);
     if (commit) console.log(commit);
-    process.exit(commit ? 0 : 1);
+    return commit ? 0 : 1;
   }
-  const i = args.indexOf('--project');
-  const line = await updateCheck({ force: args.includes('--force'), ...(i >= 0 ? { projectDir: resolve(args[i + 1]) } : {}) });
+  const i = argv.indexOf('--project');
+  const line = await updateCheck({ force: argv.includes('--force'), ...(i >= 0 ? { projectDir: resolve(argv[i + 1]) } : {}) });
   if (line) console.log(line);
-  process.exit(0);
+  return 0;
 }
+
+runIfMain(import.meta.url, main, { prefix: 'a11y update-check: ' });

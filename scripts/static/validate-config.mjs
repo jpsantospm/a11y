@@ -1,4 +1,3 @@
-#!/usr/bin/env node
 // Validates a11y.config.json against the schema, plus checks the schema can't express.
 import { readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
@@ -8,7 +7,6 @@ import addFormats from 'ajv-formats';
 import { afterChain } from '../flows.mjs';
 import { instantIn } from '../clock.mjs';
 import { decideTrack, EU_MEMBERS } from './triage.mjs';
-import { loadConfig } from '../config.mjs'; // a cycle: config.mjs calls validateConfig, and this file's command-line code calls loadConfig; neither runs at import time
 
 const here = dirname(fileURLToPath(import.meta.url));
 const schema = JSON.parse(readFileSync(resolve(here, '../../schema/a11y.config.schema.json'), 'utf8'));
@@ -129,17 +127,4 @@ export function configWarnings(config) {
     }
   }
   return warnings;
-}
-
-if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
-  const path = resolve(process.argv[2] ?? 'a11y.config.json');
-  let config;
-  try {
-    config = loadConfig(path);
-  } catch (e) {
-    console.error(e.message);
-    process.exit(1);
-  }
-  for (const w of configWarnings(config)) console.error(`warning: ${w}`);
-  console.log(`${path} is valid.`);
 }

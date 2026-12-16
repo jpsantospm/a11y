@@ -4,7 +4,7 @@ import { mkdirSync, writeFileSync, rmSync } from 'node:fs';
 import { join, resolve } from 'node:path';
 import { tmpdir } from 'node:os';
 import { parseArgs } from 'node:util';
-import { pathToFileURL } from 'node:url';
+import { runIfMain } from '../cli.mjs';
 import { newContext, anchored } from '../clock.mjs';
 import { runChecks, stripOrigin, checkTitles, planChecks, GATE_CHECKS, CHECK_NAMES } from './checks.mjs';
 import { SEVERITIES, DEFAULT_TARGET } from '../findings.mjs';
@@ -321,6 +321,4 @@ export function writeRenderedHtml(dir, html = []) {
   for (const h of html) writeFileSync(join(dir, 'html', h.name), h.content);
 }
 
-if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {
-  main().then((c) => process.exit(c), (e) => { console.error(e.message); process.exit(1); });
-}
+runIfMain(import.meta.url, main, { prefix: 'a11y walk: ' });

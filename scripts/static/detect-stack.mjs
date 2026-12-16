@@ -3,7 +3,7 @@
 import { existsSync, readFileSync, readdirSync } from 'node:fs';
 import { homedir } from 'node:os';
 import { dirname, join, resolve } from 'node:path';
-import { pathToFileURL } from 'node:url';
+import { runIfMain } from '../cli.mjs';
 
 const first = (dir, names) => names.find((n) => existsSync(join(dir, n)));
 const hasFile = (dir, re) => { try { return readdirSync(dir).some((f) => re.test(f)); } catch { return false; } };
@@ -182,6 +182,9 @@ export function detectStack(dir) {
   };
 }
 
-if (import.meta.url === pathToFileURL(process.argv[1] ?? '').href) {
-  console.log(JSON.stringify(detectStack(process.argv[2] ?? process.cwd()), null, 2));
+export function main(argv = process.argv.slice(2)) {
+  console.log(JSON.stringify(detectStack(argv[0] ?? process.cwd()), null, 2));
+  return 0;
 }
+
+runIfMain(import.meta.url, main, { prefix: 'a11y detect: ' });
