@@ -228,8 +228,8 @@ export async function walkFlows(config, flows, { widths, baseUrl, evidence = 'br
       for (const width of flowWidths) {
         if (!report) log(` ${width}px`);
         const label = `${flow.id} @ ${width}px`;
-        const stepOf = report?.step(label);
-        const walkLog = stepOf ? (m) => (/^\s*warning:/.test(m) ? stepOf.detail(m.trim()) : stepOf.verbose(m.trim())) : log; // retries show by default, each step's line only in verbose
+        const progress = report?.step(label);
+        const walkLog = progress ? (m) => (/^\s*warning:/.test(m) ? progress.detail(m.trim()) : progress.verbose(m.trim())) : log; // retries show by default, each step's line only in verbose
         const started = Date.now();
         let context;
         try {
@@ -239,14 +239,14 @@ export async function walkFlows(config, flows, { widths, baseUrl, evidence = 'br
           const r = await walkFlow(page, flow, { baseUrl, width, target, evidence, env, plan, only, errorText, snapshotsDir, updateSnapshots, widest: flowWidths.at(-1), log: walkLog });
           merge(r);
           skippedEverywhere = skippedEverywhere ? skippedEverywhere.filter((x) => r.skipped.includes(x)) : r.skipped;
-          stepOf?.verbose(`${Date.now() - started} ms`);
-          for (const p of r.scanned) stepOf?.verbose(`"${p.checkpoint}" ${p.url}`);
-          stepOf?.pass();
+          progress?.verbose(`${Date.now() - started} ms`);
+          for (const p of r.scanned) progress?.verbose(`"${p.checkpoint}" ${p.url}`);
+          progress?.pass();
         } catch (e) {
-          errors.push(`${width}px: ${String(e.message).split('\n')[0]}`);
-          if (e.partial) merge(e.partial);
           const reason = String(e.message).split('\n')[0];
-          if (stepOf) { stepOf.verbose(`${Date.now() - started} ms`); stepOf.fail(`${label}: ${reason}`); } else log(`  failed: ${reason}`);
+          errors.push(`${width}px: ${reason}`);
+          if (e.partial) merge(e.partial);
+          if (progress) { progress.verbose(`${Date.now() - started} ms`); progress.fail(`${label}: ${reason}`); } else log(`  failed: ${reason}`);
         } finally { await context?.close(); }
       }
       const orphans = orphanSnapshots(snapshotsDir, flow);
@@ -305,11 +305,13 @@ export async function main(argv = process.argv.slice(2), { stdout = process.stdo
     writeFileSync(join(dir, 'findings.json'), JSON.stringify(r.findings, null, 2) + '\n');
     writeFileSync(join(dir, 'summary.md'), summarize(r.findings, { flow: r.flow, date, widths: r.widths, checkpoints: r.checkpoints, skipped: r.skipped, evidence: values.evidence, errors: r.errors, ran: r.ran, scanned: r.scanned }));
     writeRenderedHtml(dir, r.html);
-    for (const x of r.snapshots.filter((s) => s.status !== SNAPSHOT_STATUS.SAME)) out(` snapshot ${x.status}: ${x.file}`);
+    for (const x of r.snapshots.filter((s) => s.status !== SNAPSHOT_STATUS.SAME)) out(` snapshot ${x.status}: ${style.dim(x.file)}`);
     if (values['update-snapshots']) out(` ${snapshotSummary(r.snapshots)}`);
-    if (r.orphans.length) out(` ${plural(r.orphans.length, 'orphan snapshot file')}, no step produces ${r.orphans.length === 1 ? 'it' : 'them'} (--update-snapshots --prune-snapshots deletes them):\n${r.orphans.map((f) => `   ${f}`).join('\n')}`);
+    if (r.orphans.length) out(style.warn(` ${plural(r.orphans.length, 'orphan snapshot file')}, no step produces ${r.orphans.length === 1 ? 'it' : 'them'} (--update-snapshots --prune-snapshots deletes them):`) + `\n${r.orphans.map((f) => `   ${style.dim(f)}`).join('\n')}`);
     report.verbose(`evidence: ${dir}`);
-    out(` wrote ${dir} (${r.findings.length} findings${r.errors.length ? `, ${style.fail(plural(r.errors.length, 'error'))}` : ''})`);
+    const wrote = ` wrote ${style.dim(dir)} (${plural(r.findings.length, 'finding')}${r.errors.length ? `, ${plural(r.errors.length, 'error')}` : ''})`;
+    out(r.errors.length ? style.fail(wrote) : style.pass(wrote));
+    for (const e of r.errors) out(style.fail(`   ✗ ${r.flow} @ ${e}`));
   }
   return results.some((r) => r.errors.length) ? 1 : 0;
 }

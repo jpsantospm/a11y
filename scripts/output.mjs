@@ -1,14 +1,16 @@
 // Terminal output: colour roles and a progress reporter. Colour never carries meaning alone: callers keep the words and ✓/✗.
-const LEVELS = ['quiet', 'default', 'verbose'];
 const FRAMES = ['⠋', '⠙', '⠹', '⠸', '⠼', '⠴', '⠦', '⠧', '⠇', '⠏'];
 const CLEAR_LINE = '\r\x1b[2K';
 
 /** "1 problem", "2 problems"; pass the plural form when it isn't word + s. */
 export const plural = (n, word, pluralWord = `${word}s`) => `${n} ${n === 1 ? word : pluralWord}`;
 
-/** The --quiet / --verbose options, and the level they ask for ('quiet' | 'default' | 'verbose'; null when both are given). */
+/** The output levels. */
+export const LEVEL = Object.freeze({ QUIET: 'quiet', DEFAULT: 'default', VERBOSE: 'verbose' });
+
+/** The --quiet / --verbose options, and the level they ask for (a LEVEL value; null when both are given). */
 export const LEVEL_OPTIONS = { quiet: { type: 'boolean', default: false }, verbose: { type: 'boolean', default: false } };
-export const levelOf = ({ quiet, verbose }) => (quiet && verbose ? null : quiet ? 'quiet' : verbose ? 'verbose' : 'default');
+export const levelOf = ({ quiet, verbose }) => (quiet && verbose ? null : quiet ? LEVEL.QUIET : verbose ? LEVEL.VERBOSE : LEVEL.DEFAULT);
 
 /** Whether to colour `stream`: FORCE_COLOR (non-empty, not "0") wins, then NO_COLOR (non-empty), then whether the stream is a TTY. */
 export function useColor(stream, env = process.env) {
@@ -25,15 +27,16 @@ export function styler(on) {
 
 /**
  * Progress reporter. `step(text)` returns { pass(text?), fail(text?), detail(line), verbose(line) }: a spinner on a TTY, plain lines otherwise.
- * Also info(line) and verbose(line). Level: "quiet" prints nothing, "default", "verbose" (also prints verbose lines).
+ * Also info(line) and verbose(line). Level (LEVEL): quiet prints nothing, default, verbose (also prints verbose lines). `proc` is for tests.
  */
-export function reporter({ stream = process.stderr, env = process.env, level = 'default', interval = 80 } = {}) {
-  if (!LEVELS.includes(level)) throw new Error(`level "${level}" is not one of ${LEVELS.join(', ')}`);
+export function reporter({ stream = process.stderr, env = process.env, level = LEVEL.DEFAULT, interval = 80, proc = process } = {}) {
+  const levels = Object.values(LEVEL);
+  if (!levels.includes(level)) throw new Error(`level "${level}" is not one of ${levels.join(', ')}`);
   const style = styler(useColor(stream, env));
   const live = Boolean(stream.isTTY);
-  const show = level !== 'quiet';
+  const show = level !== LEVEL.QUIET;
   const line = (text) => show && stream.write(`${text}\n`);
-  const verbose = (text) => level === 'verbose' && line(style.dim(`  ${text}`));
+  const verbose = (text) => level === LEVEL.VERBOSE && line(style.dim(`  ${text}`));
 
   const step = (text) => {
     let timer;
@@ -45,6 +48,9 @@ export function reporter({ stream = process.stderr, env = process.env, level = '
       timer = setInterval(draw, interval);
       timer.unref();
     }
+    // A process that exits with the step open (a signal handler calling process.exit) must not leave the spinner line half drawn.
+    const onExit = () => stream.write(CLEAR_LINE);
+    if (timer) proc.on('exit', onExit);
     // Print above the spinner line, then redraw it.
     const above = (out) => {
       if (done || !show) return;
@@ -55,12 +61,12 @@ export function reporter({ stream = process.stderr, env = process.env, level = '
     const resolve = (mark, label) => (end) => {
       if (done) return;
       clearInterval(timer);
+      proc.off('exit', onExit);
       if (timer) stream.write(CLEAR_LINE);
       done = true;
       line(`${mark} ${end ?? label}`);
     };
     return {
-      timer,
       detail: (t) => above(() => line(style.dim(`  ${t}`))),
       verbose: (t) => above(() => verbose(t)),
       pass: resolve(style.pass('✓'), text),
