@@ -253,4 +253,4 @@ export async function main(argv = process.argv.slice(2), { stdout = process.stdo
   return res.code;
 }
 
-runIfMain(import.meta.url, main, { failCode: 2, prefix: 'a11y gate: ' });
+runIfMain(import.meta.url, main, { failCode: 2, prefix: 'Gate could not run: ' });
