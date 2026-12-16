@@ -6,7 +6,7 @@ import { tmpdir } from 'node:os';
 import { parseArgs } from 'node:util';
 import { pathToFileURL } from 'node:url';
 import { newContext, anchored } from '../clock.mjs';
-import { runChecks, checkTitles, planChecks, GATE_CHECKS, CHECK_NAMES } from './checks.mjs';
+import { runChecks, stripOrigin, checkTitles, planChecks, GATE_CHECKS, CHECK_NAMES } from './checks.mjs';
 import { SEVERITIES, DEFAULT_TARGET } from '../findings.mjs';
 import { afterChain } from '../flows.mjs';
 import { stepperFor } from './steps.mjs';
@@ -48,13 +48,13 @@ export async function walkFlow(page, flow, { baseUrl = '', width, target, eviden
         const file = snapshotPath(snapshotsDir, flow.id, ev.name, step.widths ? w : null);
         const r = compareSnapshot(file, ev.actual, { update: updateSnapshots });
         if (r.status === SNAPSHOT_STATUS.CHANGED || r.status === SNAPSHOT_STATUS.MISSING) {
-          findings.push(snapshotFinding({ flow: flow.id, checkpoint, width: w, evidence, target: ev.target, url: ev.url.replace(/^https?:\/\/[^/]+/, '') }, { name: ev.name, target: ev.target, file, ...r }));
+          findings.push(snapshotFinding({ flow: flow.id, checkpoint, width: w, evidence, target: ev.target, url: stripOrigin(ev.url) }, { name: ev.name, target: ev.target, file, ...r }));
         } else snapshots.push({ file, status: r.status });
         continue;
       }
       if (ev.kind !== 'scan' || !scan) continue;
       scanned.push({ step: index, checkpoint: ev.checkpoint, url: ev.url, title: ev.title, ...(ev.requested && ev.requested !== ev.url ? { from: ev.requested } : {}) });
-      const requestedUrl = ev.requested?.replace(/^https?:\/\/[^/]+/, '');
+      const requestedUrl = ev.requested == null ? undefined : stripOrigin(ev.requested);
       const ctx = { flow: flow.id, checkpoint: ev.checkpoint, width: w, evidence, target, ...(requestedUrl ? { requestedUrl } : {}) };
       const r = await runChecks(page, ctx, { dialog: ev.dialog, opener: ev.opener, plan, only });
       findings.push(...r.findings);

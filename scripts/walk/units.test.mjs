@@ -4,7 +4,7 @@ import { fingerprint } from '../findings.mjs';
 import { locatorSpec, describeStep } from './steps.mjs';
 import { severityFromAxe, wcagFromTags, visualOrderJumps } from './checks.mjs';
 import { summarize, dedupe, countBySeverity, missingEnv } from './run.mjs';
-import { stableAxeTarget, stableSelector, planChecks } from './checks.mjs';
+import { stableAxeTarget, stableSelector, planChecks, stripOrigin } from './checks.mjs';
 import { severityFor, SEVERITY, SOURCE } from '../findings.mjs';
 
 test('fingerprint is stable and sensitive to every part', () => {
@@ -151,4 +151,12 @@ test('dedupe keeps one entry per id but lists every width; the summary shows the
   const md = summarize(out, { flow: 'f', date: '2026-01-01', widths: [320, 1280], checkpoints: ['c'] });
   assert.match(md, /at "c" \(320, 1280px\)/);
   assert.match(md, /at "c" \(1280px\)/);
+});
+
+test('stripOrigin strips the origin and keeps path, search and hash', () => {
+  assert.equal(stripOrigin('http://example.com/a/b'), '/a/b');
+  assert.equal(stripOrigin('https://example.com:8443/a?x=1#top'), '/a?x=1#top');
+  assert.equal(stripOrigin('https://example.com'), '');
+  assert.equal(stripOrigin('/already/a/path?q=1'), '/already/a/path?q=1');
+  assert.equal(stripOrigin('relative/path'), 'relative/path');
 });
