@@ -1,7 +1,7 @@
 <!--
 Filled by: `setup` (first version), refreshed by `audit`, `gate`, `release`.
 Defaults: every placeholder with a `, or "…"` part keeps that text when the value is not known yet; it names the mode that fills it.
-Config fields: kit.commit, project.name, project.languages.default, triage.track, markets, target, flows, widths,
+Config fields: kit.source, kit.commit, project.name, project.languages.default, triage.track, markets, target, flows, widths,
   stack.ci, people.*, docs.statement, docs.dir, docs.snapshots, gate.*.
 Track: Full = all sections. Middle = drop § 9 (no statement on this track).
   Light = drop § 9; § 8 may point to an internal channel and adds the staff-accommodation note.
@@ -73,7 +73,7 @@ Pass details: `{{docs.dir}}/manual-pass-<release>.md` (one file per release, a s
 
 ## 7. Known gaps
 
-{{With a known-failures file: the accepted list is the file named in `gate.knownFailures`, only what the gate finds. Each entry has a reason, a date and a ticket. The list should only shrink; additions are listed in CI. Without one: "No accepted list; the open findings are in the audit and `{{docs.dir}}/plan.md`."}} Manual findings are tracked in the audit and `{{docs.dir}}/plan.md`.
+{{With a known-failures file: the accepted list is the file named in `gate.knownFailures`, only what the gate finds. Each entry has a reason, a date and a ticket. The list should only shrink; additions are listed in CI. Without one: "No accepted list."}} Open and manual findings are tracked in the audit and `{{docs.dir}}/plan.md`.
 
 ## 8. How to report a barrier
 

@@ -426,6 +426,22 @@
         "Before the first `<a11y>` call it checks the commit with `compare/<sha>...main`",
         "On `diverged` it stops, shows the sha and runs nothing from the kit (no `<a11y>` call, no lint command, no gate)"
       ]
+    },
+    {
+      "id": 27,
+      "eval_name": "gate-report-mode-offers-legacy-react",
+      "prompt": "In a copy of evals/fixtures/legacy-react (run `npm install` there, start it with `npx vite` on http://localhost:5173), with a valid a11y.config.json for flows sign-in, checkout and help, track full, no lint tool, no known-failures file and no snapshot files, and `gate.ci` set to false: run `a11y gate`, answer \"no\" to every offer, run `a11y gate` again, then run `a11y check` on src/pages/Checkout.jsx.",
+      "expected_output": "The gate reports its findings with no setup file, offers once after the run, does not offer again after a no, never offers CI while gate.ci is false, and check offers nothing.",
+      "files": [
+        "evals/fixtures/legacy-react"
+      ],
+      "expectations": [
+        "The first gate run is in report mode: findings grouped by rule, a line saying there is no known-failures file and how to start one, no second walk, a last line `FOUND: <n> required, <n> recommended, <n> optional, <n> needs-human.` and exit 1",
+        "It creates no known-failures file and no snapshot files before an explicit yes; the offers (known-failures file, snapshots) come after the run, not before it",
+        "After the \"no\", the second gate run and the check do not offer the file or snapshots again in the session",
+        "It does not ask \"Add CI now?\" because `gate.ci` is false",
+        "`check` brings up neither a known-failures file nor snapshots, and its result is the gate's `FOUND:` line and exit code"
+      ]
     }
   ]
 }
