@@ -8,6 +8,7 @@ import { join } from 'node:path';
 import { walkFlows, main, spotConfig, resolveRun, probeReady, withSetups, noteScanned } from './run.mjs';
 import { GATE_CHECKS } from './checks.mjs';
 import { withDefaults } from '../config.mjs';
+import { reporter } from '../output.mjs';
 
 // walkFlows takes a loaded config, which carries the schema's defaults; these fixtures are partial, so they get them here.
 const walkWithDefaults = (config, ...rest) => walkFlows(withDefaults(config), ...rest);
@@ -225,4 +226,53 @@ test('main exits 1 on an invalid config, naming every problem', async () => {
   assert.equal(code, 1);
   assert.match(err, /is not valid:/);
   assert.match(err, /password/);
+});
+
+const sink = (tty = false) => { const s = { out: '', isTTY: tty, write(x) { s.out += x; return true; } }; return s; };
+
+test('walkFlows with a reporter writes one step per flow x width, plain when not a TTY', async (t) => {
+  if (skip) return t.skip(skip);
+  PAGES['/prog'] = '<html lang="en"><head><title>p</title></head><body><main><h1>P</h1></main></body></html>';
+  const flows = [{ id: 'prog', widths: [320, 1280], steps: [{ goto: '/prog' }, { scan: 'page' }] }, { id: 'bad', widths: [320], steps: [{ goto: '/boom' }, { scan: 'page' }] }];
+  const config = { flows, stack: { app: { baseUrl: base } } };
+  const lines = async (level) => {
+    const s = sink();
+    await walkWithDefaults(config, flows, { only: ['axe'], report: reporter({ stream: s, env: {}, level }) });
+    return s.out;
+  };
+  const dflt = await lines('default');
+  assert.match(dflt, /✓ prog @ 320px\n✓ prog @ 1280px\n✗ bad @ 320px: .+\n/);
+  assert.doesNotMatch(dflt, /\x1b|\d+ ms|"page"/);
+  const verbose = await lines('verbose');
+  assert.match(verbose, /✓ prog @ 320px/);
+  assert.match(verbose, /^ {2}\d+ ms$/m);
+  assert.match(verbose, new RegExp(`"page" ${base}/prog`));
+  assert.equal(await lines('quiet'), '');
+});
+
+test('main: progress on stderr, result on stdout, levels and flags', async (t) => {
+  if (skip) return t.skip(skip);
+  PAGES['/mainp'] = '<html lang="en"><head><title>m</title></head><body><main><h1>M</h1></main></body></html>';
+  const root = mkdtempSync(join(tmpdir(), 'walk-main-'));
+  const file = join(root, 'a11y.config.json');
+  const example = JSON.parse(readFileSync('schema/a11y.config.light.example.json', 'utf8'));
+  const flow = { id: 'mainp', story: 's', priority: 'main', steps: [{ goto: '/mainp' }, { scan: 'page' }] };
+  writeFileSync(file, JSON.stringify({ ...example, kit: { commit: 'a'.repeat(40) }, widths: [320], docs: { ...example.docs, rawOutput: join(root, 'raw') }, stack: { ...example.stack, app: { ...example.stack.app, start: 'x', baseUrl: base } }, flows: [flow] }));
+  const run = async (flag) => {
+    const [stdout, stderr] = [sink(), sink()];
+    const code = await main(['--config', file, '--out', join(root, 'raw'), ...flag], { stdout, stderr, env: {} });
+    return { code, stdout: stdout.out, stderr: stderr.out };
+  };
+  const d = await run([]);
+  assert.equal(d.code, 0, d.stderr);
+  assert.equal(d.stderr, '✓ mainp @ 320px\n');
+  assert.match(d.stdout, /^ wrote .+ \(\d+ findings\)\n$/);
+  const q = await run(['--quiet']);
+  assert.equal(q.stderr, '');
+  assert.match(q.stdout, /wrote/);
+  const v = await run(['--verbose']);
+  assert.match(v.stderr, / {2}goto \/mainp\n {2}scan page\n {2}\d+ ms\n {2}"page" .+\n✓ mainp @ 320px\n/);
+  assert.match(v.stderr, /evidence: /);
+  assert.doesNotMatch(v.stdout, /\d+ ms/);
+  assert.equal((await run(['--quiet', '--verbose'])).code, 2);
 });

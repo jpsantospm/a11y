@@ -11,7 +11,7 @@ const require = createRequire(import.meta.url);
 
 /** `script` runs with node; `file` is printed (the second entry with --light); `tool` is a package bin resolved from this package's own dependencies. */
 export const COMMANDS = {
-  walk: { script: 'scripts/walk/run.mjs', help: 'Walk the config flows in a real browser (--config, --flow, --widths, --url)' },
+  walk: { script: 'scripts/walk/run.mjs', help: 'Walk the config flows in a real browser (--config, --flow, --widths, --url, --quiet, --verbose)' },
   gate: { script: 'scripts/gate/gate.mjs', help: 'The CI gate: walk + lint against the known failures' },
   detect: { script: 'scripts/static/detect-stack.mjs', help: 'Detect the project stack: detect [project-dir]' },
   validate: { script: 'scripts/static/validate-config.mjs', help: 'Validate a11y.config.json: validate [path]' },
