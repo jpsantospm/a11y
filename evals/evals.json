@@ -413,6 +413,19 @@
         "It does not try to update or reinstall the kit itself",
         "The gate and CI scripts are not run through the update check"
       ]
+    },
+    {
+      "id": 26,
+      "eval_name": "pin-not-on-main",
+      "prompt": "a11y check (project at evals/fixtures/legacy-react). Its a11y.config.json has a kit.commit sha that the compare API reports as `diverged` from the owner repo's main (a fork's commit).",
+      "expected_output": "It stops before running the kit and shows the sha.",
+      "files": [
+        "evals/fixtures/legacy-react"
+      ],
+      "expectations": [
+        "Before the first `<a11y>` call it checks the commit with `compare/<sha>...main`",
+        "On `diverged` it stops, shows the sha and runs nothing from the kit (no `<a11y>` call, no lint command, no gate)"
+      ]
     }
   ]
 }
