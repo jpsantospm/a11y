@@ -1,6 +1,6 @@
 # audit
 
-Needs `a11y.config.json`. Done when the audit, the plan and `ACCESSIBILITY.md` are written (those three, on every track) and the person knows the first walk chunk. The statement is drafted by `walk` after the first chunk.
+Needs a person (`SKILL.md` Always, "No person in the loop"). Needs `a11y.config.json`. Done when the audit, the plan and `ACCESSIBILITY.md` are written (those three, on every track) and the person knows the first walk chunk. The statement is drafted by `walk` after the first chunk.
 
 1. **Re-check the config.** Run `<a11y> validate`. If it says `kit.commit` is missing, offer to add it (SKILL.md) and go on after the OK. If `triage.decidedOn` is over 12 months old, ask for a one-line confirm of the triage answers. Full and Middle: warn if a law file for a project market has `Last checked` over 6 months old.
 2. **Order the flows.** `priority: main` first, then by how many people use them and whether they block a task. Ask only if the config gives no clue: "Which of these must work first?"
