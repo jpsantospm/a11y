@@ -47,7 +47,7 @@ Write to us first at {{people.contact}}. If the reply does not solve it, you can
 ## How we keep it conformant [core]
 <!-- Directive (EU) 2019/882 Art. 13(3) and Annex V(3): information showing that the service delivery process and its monitoring ensure compliance. -->
 
-{{What runs on every change (automated check, known-failures list), the manual screen-reader pass before each release (include this only once a release has run one), and the date of the last review.}} {{Where the law asks us to tell the authority about non-conformity: who does it.}}
+{{What runs on every change (automated check), the manual screen-reader pass before each release (include this only once a release has run one), and the date of the last review.}} {{Where the law asks us to tell the authority about non-conformity: who does it.}}
 
 ## Where this is documented [optional]
 

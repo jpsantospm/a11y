@@ -23,5 +23,5 @@ test('settings has no axe violations', async ({ page }) => {
 - **`label-content-name-mismatch`** (2.5.3) is experimental in axe and off by default; the kit turns it on.
 - **One `.options()` call.** Pass `runOnly` and `rules` together. Calling `.options()` after `.withTags()` drops the tag filter.
 - **Failing the test:** `expect(violations).toEqual([])` prints each violation with its nodes. To fail only on some, filter first (for example `violations.filter((v) => v.impact === 'critical' || v.impact === 'serious')`).
-- **Legacy pages** with known failures fail on day one. Leave them to the gate and its baseline, and add the assert page by page as each comes clean.
+- **Legacy pages** with known failures fail on day one. Leave them to the gate (its report, or its baseline if the project has one), and add the assert page by page as each comes clean.
 - Open the dialog, menu or state you want to scan before `analyze()`; axe sees only what is rendered.

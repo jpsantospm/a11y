@@ -33,7 +33,7 @@ Load the mode file only when it runs. `a11y <mode>` runs it directly. A mode the
 | `setup` | Once per project: six or seven questions, config, the stack's lint | `modes/setup.md` |
 | `audit` | After setup: static audit, walk plan, summary; writes audit, plan and `ACCESSIBILITY.md` only | `modes/audit.md` |
 | `walk <chunk>` | Walk chosen flows in a real browser; drafts the statement after the first chunk (Full; Middle when a contract asks) | `modes/walk.md` |
-| `gate` | CI job, known-failures baseline, definition of done | `modes/gate.md` |
+| `gate` | Findings report (`FOUND:`), optional known-failures baseline, CI job, definition of done | `modes/gate.md` |
 | `check` | A component, page, card or PR: lint, review, touched flows, verdict. Works without setup (a spot check) | `modes/check.md` |
 | `release` | Manual assistive-tech pass and statement review | `modes/release.md` |
 

@@ -42,7 +42,7 @@ Evaluate top to bottom; the first row that matches wins.
 | `setup` | The batch above, with markets | Same, markets optional | Stack, lint, base URL, flows; no markets |
 | `audit` | Full audit, legal checklist (the statement is drafted later by `walk`) | Full audit; legal checklist cut to "check contracts and tenders"; the question is recorded, and `walk` drafts a statement only if a contract or tender asks | Recommendations only, no legal checklist |
 | `walk` | All flows, all widths | All flows, all widths | Optional; main flows only if asked |
-| `gate` | CI job, known failures, definition of done | Same, minus the statement line | Lint-only gate (`--lint-only`), same CI template without the walk block |
+| `gate` | Findings report, CI job (if wanted), definition of done | Same, minus the statement line | Lint-only gate (`--lint-only`), same CI template without the walk block |
 | `check` | Lint plus the flows a change touches | Same | Lint only |
 | `release` | Manual screen-reader pass; statement review date and changed lines updated | Manual pass; statement only if one exists | Not offered |
 | Statement | Yes | Only if a contract or tender asks (the person decides; offered, never required by the kit) | No |
