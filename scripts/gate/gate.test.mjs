@@ -129,7 +129,7 @@ test('seed prints a count by rule and seeds required findings only', async () =>
   const file = join(mkdtempSync(join(tmpdir(), 'gate-')), 'kf.json');
   const fs = [{ ...f('a'), rule: 'image-alt' }, { ...f('b'), rule: 'image-alt' }, { ...f('c'), rule: 'label' }, f('d', 'recommended')];
   const r = await runGate({ walk: walkOf(fs), knownFailures: [], seed: { file, reason: 'legacy', ticket: '', today: '2026-11-25' } });
-  assert.match(r.output, /3 required finding\(s\) in 2 rule\(s\)/);
+  assert.match(r.output, /3 required findings in 2 rules/);
   assert.match(r.output, /2 {2}image-alt/);
   assert.equal(r.seedEntries.length, 3);
 });
@@ -150,7 +150,7 @@ test('seed --dry-run prints the same summary as the real seed, with the flows, a
   assert.equal(dry.code, 0);
   assert.equal(dry.seedEntries, undefined); // a dry run returns nothing to write
   assert.ok(real.seedEntries.length);
-  assert.match(dry.output, /3 required finding\(s\) in 2 rule\(s\)/);
+  assert.match(dry.output, /3 required findings in 2 rules/);
   assert.match(dry.output, /Flows:.*checkout 1.*home 2/s);
   assert.match(dry.output, /Dry run: nothing written/);
   const summary = (o) => o.split('\n').slice(0, 4).join('\n');
@@ -210,7 +210,7 @@ test('a lint fatal and a walk error are both reported, exit 2', async () => {
   const walk = async () => [{ flow: 'help', findings: [], checkpoints: [], errors: ['locator.click timeout'] }];
   const r = await runGate({ walk, lint: lintProblems('Help.jsx: Parsing error (the file could not be linted)'), knownFailures: [] });
   assert.equal(r.code, 2);
-  assert.match(r.output, /Gate could not finish: 2 problem\(s\)/);
+  assert.match(r.output, /Gate could not finish: 2 problems/);
   assert.match(r.output, /^ {2}- help: locator\.click timeout$/m);
   assert.match(r.output, /^ {2}- Help\.jsx: Parsing error \(the file could not be linted\)$/m);
 });
@@ -236,7 +236,7 @@ test('main gathers a problem per bad --lint file and exits 2', async () => {
   let code;
   try { code = await main(['--lint-only', '--config', config, '--lint', broken, '--lint', good, '--lint', missing]); } finally { process.stdout.write = write; }
   assert.equal(code, 2);
-  assert.match(out, /Gate could not finish: 2 problem\(s\)\./);
+  assert.match(out, /Gate could not finish: 2 problems\./);
   assert.ok(out.includes(broken) && out.includes(missing));
   assert.ok(!out.includes(good));
   assert.match(out, /Known failures were not compared/);
@@ -258,7 +258,7 @@ test('a confirming walk that returns a plain array: unstable is listed and the g
   assert.equal(r.code, 0);
   assert.match(r.output, /Confirmed by a second walk of: sign-in/);
   assert.match(r.output, /Unstable[\s\S]*flaky/);
-  assert.match(r.output, /PASS/);
+  assert.match(r.output, /^PASSED: /m);
   const hit = await runGate({ walk: walkOf([f('a')]), confirm: async () => [res([f('a')])], knownFailures: [] });
   assert.equal(hit.code, 1);
   assert.match(hit.output, /New required failures \(1\)/);
@@ -379,7 +379,7 @@ test('--seed does not seed snapshot differences and says so', async () => {
   const r = await runGate({ walk: walkOf([f('a'), snap('s1')]), knownFailures: [], seed: { file, reason: 'x', ticket: '', today: '2026-11-28' } });
   assert.equal(r.code, 0);
   assert.deepEqual(r.seedEntries.map((e) => e.id), ['a']);
-  assert.match(r.output, /1 ARIA snapshot difference\(s\) were not seeded/);
+  assert.match(r.output, /1 ARIA snapshot difference was not seeded/);
 });
 
 test('written snapshots are listed', async () => {
@@ -412,13 +412,13 @@ test('main reports every unusable lint report by path and exits 2', async () => 
   let code;
   try { code = await main(['--lint-only', '--config', config, '--lint', good, '--lint', bad, '--lint', missing, '--lint', shape]); } finally { process.stdout.write = w; }
   assert.equal(code, 2);
-  assert.match(out, /^Gate could not finish: 3 problem\(s\)\.\n/);
+  assert.match(out, /^Gate could not finish: 3 problems\.\n/);
   const lines = out.split('\n');
   assert.match(lines[1], new RegExp(`^  - ${bad.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}: .*JSON`));
   assert.ok(lines[2].startsWith(`  - ${missing}: ENOENT`));
   assert.ok(lines[3].startsWith(`  - ${shape}: the lint report is not a list of file results`));
   assert.ok(!out.includes(good));
-  assert.match(out, /Known failures were not compared, because of the problems above\.\nNo valid result, so the gate fails\. It never passes silently\.\n$/);
+  assert.match(out, /Known failures were not compared, because of the problems above\.\nNo valid result, so the gate fails\. It never passes silently\.\nCOULD NOT FINISH: 3 problems\.\n/);
 });
 
 test('main exits 2 on an invalid config, naming every problem', async () => {
@@ -435,4 +435,34 @@ test('main exits 2 on an invalid config, naming every problem', async () => {
   assert.match(err, /^Gate could not run: .*is not valid:/);
   assert.match(err, /password/);
   assert.match(err, /\/stack\/lint.*command/);
+});
+
+test('the last line says PASSED, FAILED or COULD NOT FINISH, with the counts', async () => {
+  const last = (r) => r.output.split('\n').filter((l) => /^(PASSED|FAILED|COULD NOT FINISH)/.test(l)).at(-1);
+  const failed = await runGate({ walk: walkOf([f('a')]), knownFailures: [] });
+  assert.match(last(failed), /^FAILED: 1 new, 0 stale, 0 snapshot, 0 known/);
+  assert.match(failed.output, /not proof of accessibility\.\nFAILED: [^\n]*\n$/);
+  assert.doesNotMatch(failed.output, /PASS:|FAIL:/);
+  assert.match(last(await runGate({ walk: walkOf([]), knownFailures: [] })), /^PASSED: 0 new/);
+  const stuck = await runGate({ walk: walkOf([f('a')]), confirm: async () => [res([f('a')], 'other')], knownFailures: [] });
+  assert.match(last(stuck), /^COULD NOT FINISH: the second walk failed\.$/);
+  const refused = await runGate({ walk: walkOf([f('a')]), knownFailures: [entry('a')], seed: { file: 'kf.json', reason: '', ticket: '', today: '2026-11-26' } });
+  assert.match(last(refused), /^COULD NOT FINISH: not seeding/);
+});
+
+test('a state that was not walked is one line, not a list of flows', async () => {
+  const r = await runGate({
+    walk: walked([res([], 'sign-in')], [{ state: undefined, flows: ['sign-in'], count: 1 }, { state: 'subscribed', flows: ['a', 'b', 'c', 'd'], count: 0, error: 'x' }, { state: 'late', flows: ['z'], count: 0, skipped: true }]),
+    knownFailures: [],
+  });
+  assert.match(r.output, /^State subscribed: not walked, 4 flows$/m);
+  assert.match(r.output, /^State late: not walked, 1 flow$/m);
+  assert.doesNotMatch(r.output, /\(not walked\)/);
+});
+
+test('a flow with errors or no scan checkpoint says how to see it', async () => {
+  const walk = async () => [{ flow: 'help', findings: [], checkpoints: [], errors: ['375px: click timeout'] }, { flow: 'cart', findings: [], checkpoints: [] }];
+  const r = await runGate({ walk, knownFailures: [] });
+  assert.match(r.output, /help: 375px: click timeout\n.*a11y walk --flow help.*evidence/);
+  assert.match(r.output, /"cart" reached no scan checkpoint.*a11y walk --flow cart/);
 });

@@ -20,13 +20,13 @@ A new finding is printed with its `id`, and the gate writes `new-entries.json` (
 
 Exit codes:
 
-- `0` pass.
-- `1` a new `required` finding, or a stale entry.
-- `2` no valid result: a report is missing or invalid (a lint message with `fatal: true`, such as a parse error, makes it invalid and names the file; not a list, wrong format, plugin not loaded; an empty list `[]` is a valid, clean result), the config is invalid, a flow failed (its error is printed and the other flows still run), the browser did not start, or the config says the project lints (`stack.lint.tool` is not `none`) but no `--lint` was given.
+- `0` pass (last line `PASSED: …`).
+- `1` (`FAILED: …`) a new `required` finding, or a stale entry.
+- `2` (`COULD NOT FINISH: …`) no valid result: a report is missing or invalid (a lint message with `fatal: true`, such as a parse error, makes it invalid and names the file; not a list, wrong format, plugin not loaded; an empty list `[]` is a valid, clean result), the config is invalid, a flow failed (its error is printed and the other flows still run), the browser did not start, or the config says the project lints (`stack.lint.tool` is not `none`) but no `--lint` was given.
 
 The gate never passes silently. Every run writes `findings.json`, `result.txt` and the rendered HTML of each scan (`html/<flow>/`) to `<docs.rawOutput>/<date>/gate/` (the CI artifact). A partial run (`--flows`) only judges the entries of the flows it walked. A real run first deletes the old `result.txt`, `findings.json`, `new-entries.json` and `html/` of its folder, so a stale file is never read as this run's verdict. `--seed --dry-run` writes nothing there; its stack logs go to a temp folder.
 
-The output starts with one line per data state group (`State <state|base>: <flow> (<findings>), ...`, and an `error:` line when that state failed). If a state fails, the gate still writes the findings and HTML of the states that finished, and exits `2`.
+The output starts with one line per data state group (`State <state|base>: <flow> (<findings>), ...`, and an `error:` line when that state failed; a state that was not walked is one line, `State <state>: not walked, <n> flows`). The last line is always `PASSED`, `FAILED` or `COULD NOT FINISH` with the counts; each error names a next step (what to stop, which log or config key to check, which flow to walk alone). If a state fails, the gate still writes the findings and HTML of the states that finished, and exits `2`.
 
 ### Volatile selectors
 

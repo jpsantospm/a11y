@@ -78,6 +78,7 @@ test('an app that never answers: the group gets an error naming the state and th
   assert.deepEqual(results, []);
   assert.match(groups[0].error, /data state "a": the app did not come up/);
   assert.ok(groups[0].error.includes(join(dir, 'logs', 'a-app.log')));
+  assert.match(groups[0].error, /Open the log and check stack\.app\.start in the config/);
   assert.match(readFileSync(join(dir, 'logs', 'a-app.log'), 'utf8'), /boom-from-app/);
   for (const u of urls) assert.equal(await up(u), false);
 });
@@ -99,7 +100,7 @@ test('something already serving the app url fails the group instead of walking t
   try {
     let walked = false;
     const { groups } = await walkPerState(config, [flow('one', 'a')], async () => { walked = true; return []; }, { logDir: join(dir, 'logs'), timeoutMs: 3000 });
-    assert.match(groups[0].error, /already serving .*--no-stack/);
+    assert.match(groups[0].error, /already serving .*a11y stop.*lsof -i :\d+.*--no-stack/);
     assert.equal(walked, false);
     assert.equal(await up(urls[0]), false);
   } finally { s.close(); }

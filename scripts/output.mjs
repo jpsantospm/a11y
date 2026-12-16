@@ -3,6 +3,9 @@ const LEVELS = ['quiet', 'default', 'verbose'];
 const FRAMES = ['⠋', '⠙', '⠹', '⠸', '⠼', '⠴', '⠦', '⠧', '⠇', '⠏'];
 const CLEAR_LINE = '\r\x1b[2K';
 
+/** "1 problem", "2 problems"; pass the plural form when it isn't word + s. */
+export const plural = (n, word, pluralWord = `${word}s`) => `${n} ${n === 1 ? word : pluralWord}`;
+
 /** Whether to colour `stream`: FORCE_COLOR (non-empty, not "0") wins, then NO_COLOR (non-empty), then whether the stream is a TTY. */
 export function useColor(stream, env = process.env) {
   if (env.FORCE_COLOR) return env.FORCE_COLOR !== '0';

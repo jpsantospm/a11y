@@ -12,6 +12,7 @@ import { readLintReportFiles } from './lint-readers.mjs';
 import { FULL_SHA, expandKit } from '../kit.mjs';
 import { managedStack, walkPerState } from './stack.mjs';
 import { anchored } from '../clock.mjs';
+import { plural } from '../output.mjs';
 import { loadConfig, selectFlows, lintEnabled } from '../config.mjs';
 import { SNAPSHOT_STATUS, ciRefusal, snapshotSummary } from '../walk/snapshot.mjs';
 
@@ -25,7 +26,7 @@ export function seedSummary(entries) {
   const flows = new Map();
   for (const e of entries) flows.set(e.flow, (flows.get(e.flow) ?? 0) + 1);
   const flowRow = [...flows].sort((a, b) => a[0].localeCompare(b[0])).map(([flow, n]) => `${flow} ${n}`).join(', ');
-  return `Seed summary: ${entries.length} required finding(s) in ${counts.size} rule(s)\n${rows.join('\n')}${rows.length ? '\n' : ''}Flows: ${flowRow || 'none'}\n`;
+  return `Seed summary: ${plural(entries.length, 'required finding')} in ${plural(counts.size, 'rule')}\n${rows.join('\n')}${rows.length ? '\n' : ''}Flows: ${flowRow || 'none'}\n`;
 }
 
 /** Exit-2 reason when the config says the project lints but no report was given. `config` is a loaded one (see config.mjs). */
@@ -54,11 +55,13 @@ export function knownFailuresAt(ref, path, git = (args) => execFileSync('git', a
 const asWalk = (w) => (Array.isArray(w) ? { results: w, groups: [] } : { results: w?.results, groups: w?.groups ?? [] });
 const stateLabel = (g) => g.state ?? 'base';
 
-/** One line per state group: its flows with their gated finding counts, and an error line when the group failed. */
+/** One line per state group: its flows with their gated finding counts (one line when none was walked), and an error line when the group failed. */
 export function groupLines(groups, results) {
   const byFlow = new Map(results.map((r) => [r.flow, gatedOf([r]).length]));
   return groups.flatMap((g) => [
-    `State ${stateLabel(g)}: ${g.flows.map((id) => `${id} (${byFlow.has(id) ? byFlow.get(id) : 'not walked'})`).join(', ')}`,
+    g.flows.some((id) => byFlow.has(id))
+      ? `State ${stateLabel(g)}: ${g.flows.map((id) => `${id} (${byFlow.has(id) ? byFlow.get(id) : 'not walked'})`).join(', ')}`
+      : `State ${stateLabel(g)}: not walked, ${plural(g.flows.length, 'flow')}`,
     ...(g.error ? [`  error: ${g.error}`] : []),
   ]);
 }
@@ -68,9 +71,10 @@ function walkProblems({ results, groups }) {
   const problems = groups.filter((g) => g.error).map((g) => g.error);
   if (!Array.isArray(results) || (!results.length && !problems.length)) throw new Error('the walk returned no flows');
   for (const r of results) {
-    if (r.errors?.length) problems.push(...r.errors.map((e) => `${r.flow}: ${e}`));
+    const look = `run \`a11y walk --flow ${r.flow}\` and open its summary.md in the evidence folder to see the step`;
+    if (r.errors?.length) problems.push(...r.errors.map((e, i) => `${r.flow}: ${e}${i ? '' : `\n    ${look}`}`));
     else if (!Array.isArray(r.findings)) problems.push(`the walk of "${r.flow}" returned no findings list`);
-    else if (!r.checkpoints?.length) problems.push(`the walk of "${r.flow}" reached no scan checkpoint`);
+    else if (!r.checkpoints?.length) problems.push(`the walk of "${r.flow}" reached no scan checkpoint: ${look}`);
   }
   return problems;
 }
@@ -106,7 +110,7 @@ export async function runGate({ walk, confirm, lint, knownFailures = [], seed: s
   const groupText = groups.length ? groupLines(groups, flows).join('\n') + '\n' : '';
   if (problems.length) {
     const partial = [...gatedFindings(flows, lintFindings), ...snapshotsOf(flows)];
-    return { code: 2, findings: partial, output: `${groupText}Gate could not finish: ${problems.length} problem(s).\n${problems.map((p) => `  - ${p}`).join('\n')}\nKnown failures were not compared, because of the problems above.\nNo valid result, so the gate fails. It never passes silently.\n` };
+    return { code: 2, findings: partial, output: `${groupText}Gate could not finish: ${plural(problems.length, 'problem')}.\n${problems.map((p) => `  - ${p}`).join('\n')}\nKnown failures were not compared, because of the problems above.\nNo valid result, so the gate fails. It never passes silently.\nCOULD NOT FINISH: ${plural(problems.length, 'problem')}.\n` };
   }
   const snapshotResults = flows.flatMap((r) => r.snapshots ?? []);
   const orphans = flows.flatMap((r) => r.orphans ?? []);
@@ -121,17 +125,17 @@ export async function runGate({ walk, confirm, lint, knownFailures = [], seed: s
   const result = await verdict({ flows, lintFindings, linted: Boolean(lint), knownFailures, seed: seedOpts, confirm: secondWalk });
   const { kind, code, findings } = result;
   if (kind === VERDICT_KINDS.REFUSED) {
-    return { code, findings, output: `Not seeding: ${result.file} already has ${result.entries} entr${result.entries === 1 ? 'y' : 'ies'}. Use --force to overwrite them (their reasons and tickets are lost).\n` };
+    return { code, findings, output: `Not seeding: ${result.file} already has ${result.entries} entr${result.entries === 1 ? 'y' : 'ies'}. Use --force to overwrite them (their reasons and tickets are lost).\nCOULD NOT FINISH: not seeding, nothing was written.\n` };
   }
   if (kind === VERDICT_KINDS.CONFIRM_FAILED) {
     const { ids, problems: secondProblems } = result;
-    return { code, findings, output: `${groupText}Gate could not finish: the second walk (${ids.join(', ')}) failed.\n${secondProblems.map((p) => `  - ${p}`).join('\n')}\nNo valid result, so the gate fails. It never passes silently.\n` };
+    return { code, findings, output: `${groupText}Gate could not finish: the second walk (${ids.join(', ')}) failed.\n${secondProblems.map((p) => `  - ${p}`).join('\n')}\nNo valid result, so the gate fails. It never passes silently.\nCOULD NOT FINISH: the second walk failed.\n` };
   }
   if (kind === VERDICT_KINDS.SEED) {
     const { seedEntries: entries, unstable, snapshotFails } = result;
     const head = `${groupText}${seedSummary(entries)}${warnLines(entries)}${unstableLines(unstable)}`;
     if (seedOpts.dryRun) return { code, findings, output: `${head}Dry run: nothing written. ${seedOpts.file} is unchanged.\n` };
-    return { code, findings, seedEntries: entries, output: `${head}Seeded ${entries.length} known failure(s) into ${seedOpts.file}. Give each a reason and a ticket.\n${snapshotFails.length ? `${snapshotFails.length} ARIA snapshot difference(s) were not seeded: accept them with --update-snapshots.\n` : ''}` };
+    return { code, findings, seedEntries: entries, output: `${head}Seeded ${plural(entries.length, 'known failure')} into ${seedOpts.file}. Give each a reason and a ticket.\n${snapshotFails.length ? `${plural(snapshotFails.length, 'ARIA snapshot difference')} ${snapshotFails.length === 1 ? 'was' : 'were'} not seeded: accept them with --update-snapshots.\n` : ''}` };
   }
   if (kind !== VERDICT_KINDS.JUDGED) throw new Error(`unknown verdict kind ${kind}`);
   const { newFailures, stale, snapshotFails, unstable, confirmed, skipped, judged, acceptedCount, ignoredCount } = result;
@@ -148,16 +152,16 @@ export async function runGate({ walk, confirm, lint, knownFailures = [], seed: s
   if (skipped.length) {
     const inConfig = (e) => !configFlows || e.flow === 'static' || configFlows.includes(e.flow);
     const a = skipped.filter(inConfig).length;
-    out.push(`Not judged in this run: ${skipped.length} entries (${a} from flows not walked, ${skipped.length - a} from flows not in the config).`);
+    out.push(`Not judged in this run: ${plural(skipped.length, 'entry', 'entries')} (${a} from flows not walked, ${skipped.length - a} from flows not in the config).`);
   }
   if (baseRef && baseKnown === 'failed') out.push(`Couldn't compare known failures with ${baseRef}.`);
   else if (baseRef && baseKnown !== undefined) {
     const added = addedSince(knownFailures, baseKnown);
     if (added.length) out.push(`Added to known failures since ${baseRef}: ${added.length}`, ...added.map((e) => `  - ${e.id}: ${e.reason || '(no reason)'}`));
   }
-  out.push(`${code ? 'FAIL' : 'PASS'}: ${newFailures.length} new, ${stale.length} stale, ${snapshotFails.length} snapshot, ${acceptedCount} known, ${ignoredCount} not gated (recommended / optional / needs-human).`);
   if (!walk) out.push('Lint only: the browser walk was not run.');
   out.push('Automated checks cover only part of the problem; this gate is not proof of accessibility.');
+  out.push(`${code ? 'FAILED' : 'PASSED'}: ${newFailures.length} new, ${stale.length} stale, ${snapshotFails.length} snapshot, ${acceptedCount} known, ${ignoredCount} not gated (recommended / optional / needs-human).`);
   return { code, findings, newEntries: newEntries(newFailures), output: out.join('\n') + '\n' };
 }
 
