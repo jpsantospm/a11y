@@ -11,7 +11,7 @@ import { SEVERITIES, DEFAULT_TARGET } from '../findings.mjs';
 import { afterChain } from '../flows.mjs';
 import { stepperFor } from './steps.mjs';
 import { compareSnapshot, snapshotFinding, snapshotPath, orphanSnapshots, ciRefusal, snapshotSummary, SNAPSHOT_STATUS } from './snapshot.mjs';
-import { reporter, styler, useColor } from '../output.mjs';
+import { reporter, styler, useColor, plural, LEVEL_OPTIONS, levelOf } from '../output.mjs';
 import { loadConfig, selectFlows, withDefaults, envNames } from '../config.mjs';
 
 export const viewportFor = (width) => ({ width, height: width <= 390 ? 800 : 900 });
@@ -285,9 +285,9 @@ export function resolveRun(values) {
 
 /** `io` is for tests: { stdout, stderr, env }. Progress goes to stderr (a spinner on a TTY), the result to stdout, each coloured by its own stream. */
 export async function main(argv = process.argv.slice(2), { stdout = process.stdout, stderr = process.stderr, env = process.env } = {}) {
-  const { values } = parseArgs({ args: argv, options: { config: { type: 'string' }, url: { type: 'string' }, out: { type: 'string' }, flow: { type: 'string' }, widths: { type: 'string' }, evidence: { type: 'string', default: 'browser' }, 'update-snapshots': { type: 'boolean', default: false }, 'prune-snapshots': { type: 'boolean', default: false }, quiet: { type: 'boolean', default: false }, verbose: { type: 'boolean', default: false } } });
-  if (values.quiet && values.verbose) { console.error('--quiet and --verbose cannot be used together'); return 2; }
-  const level = values.quiet ? 'quiet' : values.verbose ? 'verbose' : 'default';
+  const { values } = parseArgs({ args: argv, options: { config: { type: 'string' }, url: { type: 'string' }, out: { type: 'string' }, flow: { type: 'string' }, widths: { type: 'string' }, evidence: { type: 'string', default: 'browser' }, 'update-snapshots': { type: 'boolean', default: false }, 'prune-snapshots': { type: 'boolean', default: false }, ...LEVEL_OPTIONS } });
+  const level = levelOf(values);
+  if (!level) { console.error('--quiet and --verbose cannot be used together'); return 2; }
   const report = reporter({ stream: stderr, env, level });
   const style = styler(useColor(stdout, env));
   const out = (line) => stdout.write(`${line}\n`);
@@ -307,9 +307,9 @@ export async function main(argv = process.argv.slice(2), { stdout = process.stdo
     writeRenderedHtml(dir, r.html);
     for (const x of r.snapshots.filter((s) => s.status !== SNAPSHOT_STATUS.SAME)) out(` snapshot ${x.status}: ${x.file}`);
     if (values['update-snapshots']) out(` ${snapshotSummary(r.snapshots)}`);
-    if (r.orphans.length) out(` orphan snapshot file(s), no step produces them (--update-snapshots --prune-snapshots deletes them):\n${r.orphans.map((f) => `   ${f}`).join('\n')}`);
+    if (r.orphans.length) out(` ${plural(r.orphans.length, 'orphan snapshot file')}, no step produces ${r.orphans.length === 1 ? 'it' : 'them'} (--update-snapshots --prune-snapshots deletes them):\n${r.orphans.map((f) => `   ${f}`).join('\n')}`);
     report.verbose(`evidence: ${dir}`);
-    out(` wrote ${dir} (${r.findings.length} findings${r.errors.length ? `, ${style.fail(`${r.errors.length} error(s)`)}` : ''})`);
+    out(` wrote ${dir} (${r.findings.length} findings${r.errors.length ? `, ${style.fail(plural(r.errors.length, 'error'))}` : ''})`);
   }
   return results.some((r) => r.errors.length) ? 1 : 0;
 }

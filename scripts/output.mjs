@@ -6,6 +6,10 @@ const CLEAR_LINE = '\r\x1b[2K';
 /** "1 problem", "2 problems"; pass the plural form when it isn't word + s. */
 export const plural = (n, word, pluralWord = `${word}s`) => `${n} ${n === 1 ? word : pluralWord}`;
 
+/** The --quiet / --verbose options, and the level they ask for ('quiet' | 'default' | 'verbose'; null when both are given). */
+export const LEVEL_OPTIONS = { quiet: { type: 'boolean', default: false }, verbose: { type: 'boolean', default: false } };
+export const levelOf = ({ quiet, verbose }) => (quiet && verbose ? null : quiet ? 'quiet' : verbose ? 'verbose' : 'default');
+
 /** Whether to colour `stream`: FORCE_COLOR (non-empty, not "0") wins, then NO_COLOR (non-empty), then whether the stream is a TTY. */
 export function useColor(stream, env = process.env) {
   if (env.FORCE_COLOR) return env.FORCE_COLOR !== '0';
