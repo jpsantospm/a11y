@@ -25,6 +25,18 @@ export function styler(on) {
   return { pass: wrap(32, 39), fail: wrap(31, 39), warn: wrap(33, 39), dim: wrap(2, 22), bold: wrap(1, 22) };
 }
 
+/** The role of a result line, set where the line is built. Colour only adds to the words and marks the text already has. */
+export const ROLES = Object.freeze({ PASS: 'pass', FAIL: 'fail', WARN: 'warn', HEADING: 'bold', DIM: 'dim', PLAIN: 'plain' });
+
+/** A result line tagged with its role (text may span lines). */
+export const resultLine = (role, text) => ({ role, text });
+
+/** The plain text of result lines: what result.txt and a piped stdout hold. */
+export const linesText = (lines) => lines.map((l) => l.text).join('\n') + '\n';
+
+/** The result lines as text, each physical line styled by its role with a `style` from styler(). A plain `style` gives linesText. */
+export const colorLines = (lines, style) => lines.flatMap(({ role, text }) => text.split('\n').map((l) => (role === ROLES.PLAIN ? l : style[role](l)))).join('\n') + '\n';
+
 /**
  * Progress reporter. `step(text)` returns { pass(text?), fail(text?), detail(line), verbose(line) }: a spinner on a TTY, plain lines otherwise.
  * Also info(line) and verbose(line). Level (LEVEL): quiet prints nothing, default, verbose (also prints verbose lines). `proc` is for tests.

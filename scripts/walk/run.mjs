@@ -11,7 +11,7 @@ import { SEVERITIES, DEFAULT_TARGET } from '../findings.mjs';
 import { afterChain } from '../flows.mjs';
 import { stepperFor } from './steps.mjs';
 import { compareSnapshot, snapshotFinding, snapshotPath, orphanSnapshots, ciRefusal, snapshotSummary, SNAPSHOT_STATUS } from './snapshot.mjs';
-import { reporter, styler, useColor, plural, LEVEL_OPTIONS, levelOf } from '../output.mjs';
+import { reporter, styler, useColor, plural, LEVEL_OPTIONS, levelOf, ROLES, resultLine, colorLines } from '../output.mjs';
 import { loadConfig, selectFlows, withDefaults, envNames } from '../config.mjs';
 
 export const viewportFor = (width) => ({ width, height: width <= 390 ? 800 : 900 });
@@ -290,13 +290,13 @@ export async function main(argv = process.argv.slice(2), { stdout = process.stdo
   if (!level) { console.error('--quiet and --verbose cannot be used together'); return 2; }
   const report = reporter({ stream: stderr, env, level });
   const style = styler(useColor(stdout, env));
-  const out = (line) => stdout.write(`${line}\n`);
+  const out = (...lines) => stdout.write(colorLines(lines, style));
   const refusal = values['update-snapshots'] ? ciRefusal() : values['prune-snapshots'] ? '--prune-snapshots needs --update-snapshots' : null;
   if (refusal) { console.error(refusal); return 2; }
   let run;
   try { run = resolveRun({ ...values, config: values.config ?? 'a11y.config.json', configGiven: values.config !== undefined }); } catch (e) { console.error(e.message); return 1; }
   const { config, flows, only, raw, widths, note } = run;
-  if (note) out(note);
+  if (note) out(resultLine(ROLES.PLAIN, note));
   const date = new Date().toISOString().slice(0, 10);
   const results = await walkFlows(config, flows, { widths, evidence: values.evidence, report, only, updateSnapshots: values['update-snapshots'], pruneSnapshots: values['prune-snapshots'] });
   for (const r of results) {
@@ -305,13 +305,12 @@ export async function main(argv = process.argv.slice(2), { stdout = process.stdo
     writeFileSync(join(dir, 'findings.json'), JSON.stringify(r.findings, null, 2) + '\n');
     writeFileSync(join(dir, 'summary.md'), summarize(r.findings, { flow: r.flow, date, widths: r.widths, checkpoints: r.checkpoints, skipped: r.skipped, evidence: values.evidence, errors: r.errors, ran: r.ran, scanned: r.scanned }));
     writeRenderedHtml(dir, r.html);
-    for (const x of r.snapshots.filter((s) => s.status !== SNAPSHOT_STATUS.SAME)) out(` snapshot ${x.status}: ${style.dim(x.file)}`);
-    if (values['update-snapshots']) out(` ${snapshotSummary(r.snapshots)}`);
-    if (r.orphans.length) out(style.warn(` ${plural(r.orphans.length, 'orphan snapshot file')}, no step produces ${r.orphans.length === 1 ? 'it' : 'them'} (--update-snapshots --prune-snapshots deletes them):`) + `\n${r.orphans.map((f) => `   ${style.dim(f)}`).join('\n')}`);
+    for (const x of r.snapshots.filter((s) => s.status !== SNAPSHOT_STATUS.SAME)) out(resultLine(ROLES.DIM, ` snapshot ${x.status}: ${x.file}`));
+    if (values['update-snapshots']) out(resultLine(ROLES.PLAIN, ` ${snapshotSummary(r.snapshots)}`));
+    if (r.orphans.length) out(resultLine(ROLES.WARN, ` ${plural(r.orphans.length, 'orphan snapshot file')}, no step produces ${r.orphans.length === 1 ? 'it' : 'them'} (--update-snapshots --prune-snapshots deletes them):`), ...r.orphans.map((f) => resultLine(ROLES.DIM, `   ${f}`)));
     report.verbose(`evidence: ${dir}`);
-    const wrote = ` wrote ${style.dim(dir)} (${plural(r.findings.length, 'finding')}${r.errors.length ? `, ${plural(r.errors.length, 'error')}` : ''})`;
-    out(r.errors.length ? style.fail(wrote) : style.pass(wrote));
-    for (const e of r.errors) out(style.fail(`   ✗ ${r.flow} @ ${e}`));
+    out(resultLine(r.errors.length ? ROLES.FAIL : ROLES.PASS, ` wrote ${dir} (${plural(r.findings.length, 'finding')}${r.errors.length ? `, ${plural(r.errors.length, 'error')}` : ''})`),
+      ...r.errors.map((e) => resultLine(ROLES.FAIL, `   ✗ ${r.flow} @ ${e}`)));
   }
   return results.some((r) => r.errors.length) ? 1 : 0;
 }

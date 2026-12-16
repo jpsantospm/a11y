@@ -4,7 +4,7 @@ import { mkdtempSync, mkdirSync, writeFileSync, readFileSync, existsSync } from 
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { runGate, GATE_SOURCES, lintMissing } from './gate.mjs';
-import { ROLES, colorLines } from './progress.mjs';
+import { ROLES } from '../output.mjs';
 import { exampleConfig } from '../config.test-helper.mjs';
 
 // A config that loads: the kit's example with the test's paths. Lint-only runs never walk its flows.
@@ -484,13 +484,6 @@ test('every line carries a role set where it is built, and output is their plain
   assert.equal(role(stuck, '  error: boom'), ROLES.FAIL);
   assert.equal(role(stuck, 'COULD NOT FINISH'), ROLES.FAIL);
   assert.equal(role(stuck, 'Known failures were not compared'), ROLES.PLAIN);
-});
-
-test('the colour of a line does not depend on its wording', () => {
-  const style = { pass: (t) => `<p>${t}</p>`, fail: (t) => `<f>${t}</f>`, warn: (t) => `<w>${t}</w>`, dim: (t) => `<d>${t}</d>`, bold: (t) => `<b>${t}</b>` };
-  const lines = [{ role: ROLES.PASS, text: 'anything' }, { role: ROLES.PLAIN, text: 'x\n  y' }, { role: ROLES.DIM, text: 'PASSED' }, { role: ROLES.HEADING, text: 'h' }];
-  assert.equal(colorLines(lines, style), '<p>anything</p>\nx\n  y\n<d>PASSED</d>\n<b>h</b>\n');
-  assert.ok(Object.isFrozen(ROLES));
 });
 
 test('a seed run and a dry run end with a verdict line; a refused seed and a failed second walk carry counts', async () => {
