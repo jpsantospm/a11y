@@ -1,0 +1,65 @@
+// The gate's verdict: what gates, and the order of the rules. Plain data in, plain data out: no text, no I/O.
+import { compare, seed as seedEntriesOf, confirm as confirmDiff, flowsToConfirm, pairUp } from './ratchet.mjs';
+import { SOURCE } from '../findings.mjs';
+import { isSnapshotFinding, SNAPSHOT_RULES } from '../walk/snapshot.mjs';
+
+// Heuristic checks (focus visibility, contrast estimates, order, reflow...) are too noisy for a gate.
+export const GATE_SOURCES = [SOURCE.AXE, SOURCE.DIALOG, SOURCE.RENDERED_HTML, SOURCE.LINT];
+
+const findingsOf = (results) => results.flatMap((r) => (Array.isArray(r.findings) ? r.findings : []));
+/** Snapshot differences gate on their own: a snapshot is accepted by updating the file, never by a known-failures entry. */
+export const snapshotsOf = (results) => findingsOf(results).filter(isSnapshotFinding);
+export const gatedOf = (results) => findingsOf(results).filter((f) => GATE_SOURCES.includes(f.source));
+/** What gates: the walk's gated findings plus the lint report's. */
+export const gatedFindings = (flows, lintFindings) => [...gatedOf(flows), ...lintFindings.filter((f) => GATE_SOURCES.includes(f.source))];
+/** A missing file is a failure at once: a second walk could not change it. Only a difference is confirmed. */
+export const isDifference = (f) => f.rule === SNAPSHOT_RULES.CHANGED;
+
+/**
+ * The rules, in order: scope, seed refusal (before any second walk), the flows to confirm, the merge of both walks,
+ * unstable entries, seed entries. flows: the first walk's results; lintFindings: [] when lint did not run; linted: it did.
+ * confirm(ids) walks those flows again and returns their results; if it throws, the verdict is code 2 with `confirmFailure`.
+ * Returns { code (0 pass, 1 fail, 2 no valid result), findings, newFailures, stale, accepted, ignored, snapshotFails, unstable,
+ * confirmed, skipped, judged, seedEntries?, refusal?, confirmFailure? }.
+ */
+export async function verdict({ flows, lintFindings = [], linted = false, knownFailures = [], seed: seedOpts, confirm }) {
+  const findings = gatedFindings(flows, lintFindings);
+  const scope = new Set(flows.map((r) => r.flow));
+  if (linted) scope.add('static'); // a partial run can only judge the entries of the flows it walked (and static, when lint ran)
+  const judged = knownFailures.filter((e) => scope.has(e.flow));
+  const skipped = knownFailures.filter((e) => !scope.has(e.flow));
+  let snapshotFails = snapshotsOf(flows);
+  let { newFailures, stale, accepted, ignored } = compare(findings, judged);
+  const result = (extra) => ({ findings: [...findings, ...snapshotFails], newFailures, stale, accepted, ignored, snapshotFails, unstable, confirmed, skipped, judged, ...extra });
+  let unstable = [], confirmed = [];
+  if (seedOpts && knownFailures.length && !seedOpts.force && !seedOpts.dryRun) { // refuse before a second walk starts stacks for nothing
+    return result({ code: 2, refusal: { file: seedOpts.file, entries: knownFailures.length } });
+  }
+  if (confirm && (!seedOpts || knownFailures.length) && (newFailures.length || stale.length || snapshotFails.some(isDifference))) {
+    const ids = [...new Set([...flowsToConfirm({ newFailures, stale }), ...snapshotFails.filter(isDifference).map((x) => x.flow)])];
+    if (ids.length) {
+      let second;
+      try { second = await confirm(ids); } catch (e) { return result({ code: 2, confirmFailure: { ids, problems: e.problems ?? [e.message] } }); }
+      confirmed = ids;
+      const inIds = (e) => ids.includes(e.flow);
+      const c = confirmDiff(
+        { newFailures: newFailures.filter(inIds), stale: stale.filter(inIds) },
+        compare(gatedOf(second), knownFailures.filter(inIds)),
+      );
+      newFailures = [...newFailures.filter((e) => !inIds(e)), ...c.newFailures];
+      stale = [...stale.filter((e) => !inIds(e)), ...c.stale];
+      unstable = c.unstable;
+      const sc = confirmDiff({ newFailures: snapshotFails.filter((e) => inIds(e) && isDifference(e)), stale: [] }, { newFailures: snapshotsOf(second).filter((e) => inIds(e) && isDifference(e)), stale: [] });
+      snapshotFails = [...snapshotFails.filter((e) => !inIds(e) || !isDifference(e)), ...sc.newFailures];
+      unstable.push(...sc.unstable);
+    }
+  }
+  if (seedOpts) {
+    const flaky = unstable.filter((u) => u.kind === 'new').map((u) => u.entry);
+    const flakyAt = pairUp(findings, flaky);
+    const seedEntries = seedEntriesOf(findings.filter((_, i) => flakyAt[i] < 0), seedOpts, seedOpts.force ? knownFailures : []);
+    for (const u of unstable) if (u.kind === 'stale' && pairUp([u.entry], seedEntries)[0] < 0) seedEntries.push(u.entry); // found by one walk only: keep it, it is not new next run
+    return result({ code: 0, seedEntries });
+  }
+  return result({ code: newFailures.length + stale.length + snapshotFails.length ? 1 : 0 });
+}
