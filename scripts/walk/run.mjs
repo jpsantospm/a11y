@@ -9,7 +9,7 @@ import { newContext, anchored } from '../clock.mjs';
 import { runChecks, checkTitles, planChecks, GATE_CHECKS, CHECK_NAMES } from './checks.mjs';
 import { SEVERITIES, DEFAULT_TARGET } from '../findings.mjs';
 import { afterChain } from '../flows.mjs';
-import { runStep, describeStep, describeLocator, resolveLocator } from './steps.mjs';
+import { stepperFor } from './steps.mjs';
 import { compareSnapshot, snapshotFinding, snapshotPath, orphanSnapshots, ciRefusal, snapshotSummary, SNAPSHOT_STATUS, DEFAULT_SNAPSHOTS_DIR } from './snapshot.mjs';
 
 export const DEFAULT_WIDTHS = [320, 1280];
@@ -36,57 +36,30 @@ const runsAt = (item, width) => !item.widths || item.widths.includes(width);
 export async function walkFlow(page, flow, { baseUrl = '', width, target, evidence = 'browser', env = process.env, plan, only, scan = true, errorText = [], snapshotsDir = DEFAULT_SNAPSHOTS_DIR, updateSnapshots = false, widest, log = () => {} } = {}) {
   if (width) await page.setViewportSize(viewportFor(width));
   const w = page.viewportSize().width;
-  const state = {};
-  // The app's own error page can look fine to a waitFor (it has an h1): a main document answered ≥ 400 is an error.
-  // The listener is async, so the check below runs after the page has settled. A client-side route change has no HTTP status.
-  page.on('response', (res) => {
-    if (res.request().isNavigationRequest() && res.frame() === page.mainFrame()) state.response = { status: res.status(), url: res.url() };
-  });
+  const stepper = stepperFor(page, { baseUrl, env, errorText, log });
   const findings = [], checkpoints = [], html = [], scanned = [], snapshots = [], ran = new Set(), skipped = new Set();
   try {
     for (const [index, step] of flow.steps.entries()) {
       if (!runsAt(step, w)) continue;
-      if (step.ariaSnapshot !== undefined) {
-        if (!scan || (!step.widths && widest !== undefined && w !== widest)) continue;
-        log(`  ${describeStep(step).text} as ${step.name}`);
-        await settle(page);
-        const target = describeLocator(step.ariaSnapshot);
-        const locator = resolveLocator(page, step.ariaSnapshot);
-        const matches = await locator.count(); // not left to ariaSnapshot(): a miss would wait 30 s, a double match throws a raw strict-mode error
-        if (matches !== 1) throw new Error(`ariaSnapshot \`${step.name}\`: ${matches} elements match ${target}`);
-        const actual = await locator.ariaSnapshot();
-        if (!actual.trim()) throw new Error(`ariaSnapshot \`${step.name}\`: region not visible at ${w}px; set \`widths\``);
-        const checkpoint = step.widths ? `${step.name}-${w}` : step.name; // the file's name: the width is part of the finding's id
-        const file = snapshotPath(snapshotsDir, flow.id, step.name, step.widths ? w : null);
-        const r = compareSnapshot(file, actual, { update: updateSnapshots });
+      if (step.ariaSnapshot !== undefined && (!scan || (!step.widths && widest !== undefined && w !== widest))) continue;
+      const ev = await stepper.run(step);
+      if (ev.kind === 'snapshot') {
+        const checkpoint = step.widths ? `${ev.name}-${w}` : ev.name; // the file's name: the width is part of the finding's id
+        const file = snapshotPath(snapshotsDir, flow.id, ev.name, step.widths ? w : null);
+        const r = compareSnapshot(file, ev.actual, { update: updateSnapshots });
         if (r.status === SNAPSHOT_STATUS.CHANGED || r.status === SNAPSHOT_STATUS.MISSING) {
-          findings.push(snapshotFinding({ flow: flow.id, checkpoint, width: w, evidence, target, url: page.url().replace(/^https?:\/\/[^/]+/, '') }, { name: step.name, target, file, ...r }));
+          findings.push(snapshotFinding({ flow: flow.id, checkpoint, width: w, evidence, target: ev.target, url: ev.url.replace(/^https?:\/\/[^/]+/, '') }, { name: ev.name, target: ev.target, file, ...r }));
         } else snapshots.push({ file, status: r.status });
         continue;
       }
-      log(`  ${describeStep(step).text}`);
-      if (step.goto !== undefined || step.click !== undefined) { state.response = undefined; state.expectStatus = step.expectStatus; }
-      const hit = await runStep(page, step, { baseUrl, env, state, log });
-      const checkpoint = hit || step.waitFor !== undefined;
-      if (checkpoint) await settle(page);
-      checkResponse(state);
-      if (checkpoint && state.expectStatus === undefined) {
-        const seen = await errorTextVisible(page, errorText);
-        if (seen) throw new Error(`landed on the app's error page (saw "${seen}"): the app or its backend is not in the state this flow needs`);
-      }
-      if (step.goto !== undefined) state.requested = new URL(step.goto, baseUrl || undefined).href;
-      else if (step.click !== undefined) state.requested = undefined;
-      if (!hit || !scan) continue;
-      const url = page.url();
-      const requestedAt = state.requested;
-      scanned.push({ step: index, checkpoint: hit.scan, url, title: await page.title(), ...(state.requested && state.requested !== url ? { from: state.requested } : {}) });
-      state.requested = undefined;
-      const requestedUrl = requestedAt?.replace(/^https?:\/\/[^/]+/, '');
-      const ctx = { flow: flow.id, checkpoint: hit.scan, width: w, evidence, target, ...(requestedUrl ? { requestedUrl } : {}) };
-      const r = await runChecks(page, ctx, { dialog: !!hit.dialog, opener: state.lastClick, plan, only });
+      if (ev.kind !== 'scan' || !scan) continue;
+      scanned.push({ step: index, checkpoint: ev.checkpoint, url: ev.url, title: ev.title, ...(ev.requested && ev.requested !== ev.url ? { from: ev.requested } : {}) });
+      const requestedUrl = ev.requested?.replace(/^https?:\/\/[^/]+/, '');
+      const ctx = { flow: flow.id, checkpoint: ev.checkpoint, width: w, evidence, target, ...(requestedUrl ? { requestedUrl } : {}) };
+      const r = await runChecks(page, ctx, { dialog: ev.dialog, opener: ev.opener, plan, only });
       findings.push(...r.findings);
-      checkpoints.push(hit.scan);
-      if (r.html !== undefined) html.push({ name: `${slug(hit.scan)}-${w}.html`, content: r.html });
+      checkpoints.push(ev.checkpoint);
+      if (r.html !== undefined) html.push({ name: `${slug(ev.checkpoint)}-${w}.html`, content: r.html });
       r.ran.forEach((x) => ran.add(x));
       r.skipped.forEach((x) => skipped.add(x));
     }
@@ -95,30 +68,6 @@ export async function walkFlow(page, flow, { baseUrl = '', width, target, eviden
     throw e;
   }
   return { findings, checkpoints, scanned, snapshots, ran: [...ran], skipped: [...skipped], html };
-}
-
-/** Wait for the page to load and its requests to go quiet (best effort: a page that never idles is scanned after 2 s). */
-async function settle(page) {
-  await page.waitForLoadState('load');
-  await page.waitForLoadState('networkidle', { timeout: 2000 }).catch(() => {});
-}
-
-/** Throws when the last main-document answer is not the one this step expects (≥ 400 unless `expectStatus` says otherwise). */
-function checkResponse({ response, expectStatus }) {
-  if (!response) {
-    if (expectStatus !== undefined) throw new Error('expectStatus set but the step made no document request');
-    return;
-  }
-  const { status, url } = response;
-  if (expectStatus !== undefined) {
-    if (status !== expectStatus) throw new Error(`${url} responded ${status}, but this step expects ${expectStatus} (expectStatus)`);
-  } else if (status >= 400) throw new Error(`${url} responded ${status}: the app returned an error, not the page this flow expects`);
-}
-
-/** The first of `texts` that is the whole text of a visible element, else undefined. */
-export async function errorTextVisible(page, texts = []) {
-  for (const t of texts) if (await page.getByText(t, { exact: true }).filter({ visible: true }).count() > 0) return t;
-  return undefined;
 }
 
 /** The mock backend must answer before the walk, with a 2xx or 3xx (point `ready` at a health or readiness URL). A refusal, a timeout or any other status stops the walk. */
