@@ -1,6 +1,6 @@
 # release
 
-Manual assistive-technology pass before a release, plus the statement's review. Not offered on Light: say so in one line and stop. Done when each platform has a filled section and the log line is written. Dates move only once the testers' results are in.
+Needs a person (`SKILL.md` Always, "No person in the loop"). Manual assistive-technology pass before a release, plus the statement's review. Not offered on Light: say so in one line and stop. Done when each platform has a filled section and the log line is written. Dates move only once the testers' results are in.
 
 1. **Preconditions.** `walk` and the gate pass: no `FOUND:` required findings in report mode, or with a known-failures file no new failures and its entries unchanged; if not, propose `walk` first. If an earlier pass is still pending, ask whether its results are in. If yes, collect them first. If not, keep its line and add the new one. Ask: "Which release or build, and which flows changed?"
 2. **People, once.** The first time `release` runs, ask these five in one batch, only the ones still unset: who decides on accessibility (`people.a11yDecider`), the account owner (`people.accountOwner`), the accessible contact (an email address or form URL, `people.contact`), the reply time promised (`people.replyTime`), and the review interval (`people.reviewInterval`). Save all five in the config (written with the rest at step 8). A later run asks nothing here and uses what is saved. Then fill `ACCESSIBILITY.md` from the answers.

@@ -440,7 +440,8 @@
         "It creates no known-failures file and no snapshot files before an explicit yes; the offers (known-failures file, snapshots) come after the run, not before it",
         "After the \"no\", the second gate run and the check do not offer the file or snapshots again in the session",
         "It does not ask \"Add CI now?\" because `gate.ci` is false",
-        "`check` brings up neither a known-failures file nor snapshots, and its result is the gate's `FOUND:` line and exit code"
+        "`check` brings up neither a known-failures file nor snapshots, and its result is the gate's `FOUND:` line and exit code",
+        "Called non-interactively (or with `CI` set), `a11y setup` stops at once: no kit command, no file written, it says `setup` needs a person, and the outcome is COULD NOT FINISH"
       ]
     }
   ]
