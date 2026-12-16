@@ -15,7 +15,7 @@ Lint reads source, not the page. It misses contrast, focus order, reflow and wha
 
 ## Gate-only config
 
-Put the a11y rules in their **own config file**, run only by the gate (`eslint -c eslint.a11y.config.mjs`). The project's normal lint then stays green, and the ratchet (known failures) starts from what the file finds. Optionally add the same rules **as warnings** to the main config, so editors show them.
+Put the a11y rules in their **own config file**, run only by the gate (`eslint -c eslint.a11y.config.mjs`). The project's normal lint then stays green, and the gate reports what the file finds (a ratchet of known failures is optional). Optionally add the same rules **as warnings** to the main config, so editors show them.
 
 Copy the example into the project (the kit is not installed there, so there is nothing to import it from).
 

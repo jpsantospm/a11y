@@ -42,10 +42,10 @@ Automated checks find only part of the problem (see `references/findings.md`). "
 
 ## 4. Gates and definition of done
 
-- CI gate: {{what runs, where; known failures in `gate.knownFailures`, or "none yet; set up by gate"}}. It fails on a new required finding and on a stale entry in the known-failures file. Recommended findings never fail it.
-- ARIA snapshots (`{{docs.snapshots}}`, default `docs/accessibility/snapshots`) pin the accessibility tree of key regions. After an intended change run the gate with `--update-snapshots` locally (never in CI) and commit the changed files; they are reviewed in the PR diff.
+- Gate: {{what runs, where; "no CI yet" is a normal state}}. {{With a known-failures file (`gate.knownFailures`): it fails on a new required finding and on a stale entry in that file. Without one (a normal state): "no known-failures file; the gate reports its findings and fails on any required finding".}} Recommended findings never fail it.
+- ARIA snapshots, optional: {{if the project has them (`docs.snapshots`, default `docs/accessibility/snapshots`): they pin the accessibility tree of key regions. After an intended change run the gate with `--update-snapshots` locally (never in CI) and commit the changed files; they are reviewed in the PR diff. Otherwise: "none".}}
 - Definition of done for any UI change: `{{docs.dir}}/dod.md` (written by `gate`).
-- How to run the checks locally: `npx -y github:jpsantospm/a11y#{{kit.commit}} a11y gate --config a11y.config.json --flows main --lint <report>` (`setup` fills in the real commit). The kit is not installed in this project; the pin is `kit.commit` in `a11y.config.json`, and the CI workflow reads the same number. To bump it: change `kit.commit` and re-run `npx -y github:jpsantospm/a11y#<new commit> a11y ci --write --force`.
+- How to run the checks locally: `npx -y {{kit.source}}#{{kit.commit}} a11y gate --config a11y.config.json --flows main --lint <report>` (`setup` fills in the real commit and `kit.source`, default `github:jpsantospm/a11y`). The kit is not installed in this project; the pin is `kit.commit` in `a11y.config.json`, and the CI workflow reads the same number. To bump it: change `kit.commit` and re-run `npx -y {{kit.source}}#<new commit> a11y ci --write --force`.
 
 ## 5. What contributors and coding agents check
 
@@ -73,7 +73,7 @@ Pass details: `{{docs.dir}}/manual-pass-<release>.md` (one file per release, a s
 
 ## 7. Known gaps
 
-The accepted list is the file named in `gate.knownFailures`: only what the gate finds. Each entry has a reason, a date and a ticket. The list should only shrink; additions are listed in CI. Manual findings are tracked in the audit and `{{docs.dir}}/plan.md`.
+{{With a known-failures file: the accepted list is the file named in `gate.knownFailures`, only what the gate finds. Each entry has a reason, a date and a ticket. The list should only shrink; additions are listed in CI. Without one: "No accepted list; the open findings are in the audit and `{{docs.dir}}/plan.md`."}} Manual findings are tracked in the audit and `{{docs.dir}}/plan.md`.
 
 ## 8. How to report a barrier
 

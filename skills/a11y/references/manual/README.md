@@ -37,7 +37,7 @@ NVDA and JAWS have two ways of working on a page. In **browse mode** the arrow k
 
 ## Order of a pass
 
-1. **Automated**: `walk` and the lint gate pass (or the known failures are unchanged).
+1. **Automated**: `walk` and the gate pass (no required findings, or with a known-failures file nothing new and its entries unchanged).
 2. **Keyboard only** (no screen reader, no mouse): Tab and Shift+Tab reach everything in a sensible order; focus is always visible; Enter and Space work; no keyboard trap; Esc closes dialogs and focus returns to where it came from; nothing opens or moves focus by itself.
 3. **Screen reader**: each platform in the table, one flow at a time. Listen to the whole flow once with your eyes closed or the screen off, then check the states.
 4. **Contrast** on the rendered colours (browser dev tools or a contrast checker), including focus indicators and states such as hover, disabled, error.
