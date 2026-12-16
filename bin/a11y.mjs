@@ -34,16 +34,16 @@ const binOf = (pkg) => {
   return join(dirname(file), typeof bin === 'string' ? bin : Object.values(bin)[0]);
 };
 
-/** Runs a node script as a child and waits for it. SIGINT/SIGTERM sent to us are forwarded, so the child (the gate) can stop what it started; we exit with the child's code. */
+/** Runs a node script as a child and waits for it. SIGINT/SIGTERM/SIGHUP sent to us are forwarded, so the child (the gate) can stop what it started; we exit with the child's code. */
 const spawnNode = (file, args) => new Promise((resolve) => {
   const child = spawn(process.execPath, [file, ...args], { stdio: 'inherit' });
   const forward = (sig) => () => { if (child.exitCode === null && child.signalCode === null) child.kill(sig); };
-  const handlers = { SIGINT: forward('SIGINT'), SIGTERM: forward('SIGTERM') };
+  const handlers = { SIGINT: forward('SIGINT'), SIGTERM: forward('SIGTERM'), SIGHUP: forward('SIGHUP') };
   for (const [sig, h] of Object.entries(handlers)) process.on(sig, h);
   child.once('error', () => resolve(1));
   child.once('close', (code, sig) => {
     for (const [s, h] of Object.entries(handlers)) process.off(s, h);
-    resolve(code ?? (sig ? 128 + (sig === 'SIGINT' ? 2 : 15) : 1));
+    resolve(code ?? (sig ? 128 + ({ SIGHUP: 1, SIGINT: 2 }[sig] ?? 15) : 1));
   });
 });
 

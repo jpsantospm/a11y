@@ -90,3 +90,22 @@ test('SIGINT to the bin stops the child it runs and everything the child started
   assert.equal(await exited, 130);
   assert.throws(() => process.kill(childPid, 0), { code: 'ESRCH' });
 });
+
+test('SIGHUP to the bin reaches the child it runs', async () => {
+  const { relative } = await import('node:path');
+  const { spawn } = await import('node:child_process');
+  const { mkdtempSync: mk, writeFileSync: wf, readFileSync: rf } = await import('node:fs');
+  const dir = mk(join(tmpdir(), 'a11y-bin-hup-'));
+  const pidFile = join(dir, 'pid');
+  const script = join(dir, 'child.mjs');
+  wf(script, `import { writeFileSync } from 'node:fs'; writeFileSync(${JSON.stringify(pidFile)}, String(process.pid)); process.on('SIGHUP', () => process.exit(129)); setInterval(() => {}, 1000);`);
+  const runner = join(dir, 'runner.mjs');
+  wf(runner, `import { COMMANDS, main } from ${JSON.stringify(new URL('./a11y.mjs', import.meta.url).href)}; COMMANDS.detect.script = ${JSON.stringify(relative(new URL('..', import.meta.url).pathname, script))}; process.exit(await main(['detect']));`);
+  const p = spawn(process.execPath, [runner], { stdio: 'ignore' });
+  const exited = new Promise((r) => p.once('close', r));
+  for (let i = 0; i < 100; i++) { try { rf(pidFile); break; } catch { await new Promise((r) => setTimeout(r, 50)); } }
+  const childPid = Number(rf(pidFile, 'utf8'));
+  p.kill('SIGHUP');
+  assert.equal(await exited, 129);
+  assert.throws(() => process.kill(childPid, 0), { code: 'ESRCH' });
+});
