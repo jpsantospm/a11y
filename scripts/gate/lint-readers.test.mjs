@@ -1,6 +1,9 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { detectFormat, lintReportProblem, readLintReport } from './lint-readers.mjs';
+import { mkdtempSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { detectFormat, lintReportProblem, readLintReport, readLintReportFiles } from './lint-readers.mjs';
 
 const eslint = [{ filePath: '/p/src/A.jsx', messages: [
   { ruleId: 'jsx-a11y/alt-text', severity: 2, message: 'img needs alt', line: 3, column: 5 },
@@ -89,4 +92,43 @@ test('jsx-a11y criteria follow each rule docs page (6.10.2)', async () => {
 test('a fatal message (parse error) makes the report a problem, naming file and message', () => {
   const report = [{ filePath: 'src/a.jsx', messages: [{ ruleId: null, fatal: true, severity: 2, message: 'Parsing error: Unexpected token', line: 1, column: 1 }] }];
   assert.match(lintReportProblem(report), /src\/a\.jsx.*Parsing error/);
+});
+
+const reportsDir = () => mkdtempSync(join(tmpdir(), 'lint-reports-'));
+const write = (dir, name, content) => { const p = join(dir, name); writeFileSync(p, typeof content === 'string' ? content : JSON.stringify(content)); return p; };
+const thrown = (fn) => { try { fn(); } catch (e) { return e; } assert.fail('expected a throw'); };
+
+test('readLintReportFiles: reads and checks every file, returns the findings', () => {
+  const dir = reportsDir();
+  const a = write(dir, 'a.json', eslint), b = write(dir, 'b.json', hv);
+  const findings = readLintReportFiles([a, b]);
+  assert.deepEqual(findings, [...readLintReport(eslint), ...readLintReport(hv)]);
+  assert.deepEqual(readLintReportFiles([write(dir, 'clean.json', [])]), []);
+});
+
+test('readLintReportFiles: one error names the path of a file with bad JSON', () => {
+  const bad = write(reportsDir(), 'bad.json', '{not json');
+  const e = thrown(() => readLintReportFiles([bad]));
+  assert.equal(e.problems.length, 1);
+  assert.ok(e.problems[0].startsWith(`${bad}: `));
+  assert.equal(e.message, e.problems.join('; '));
+});
+
+test('readLintReportFiles: a missing file and a wrong shape each name their path', () => {
+  const dir = reportsDir();
+  const missing = join(dir, 'missing.json'), shape = write(dir, 'shape.json', {});
+  const e = thrown(() => readLintReportFiles([missing, shape]));
+  assert.equal(e.problems.length, 2);
+  assert.ok(e.problems[0].startsWith(`${missing}: `));
+  assert.equal(e.problems[1], `${shape}: ${lintReportProblem({})}`);
+});
+
+test('readLintReportFiles: problems are collected across a mix of good and bad files', () => {
+  const dir = reportsDir();
+  const good = write(dir, 'good.json', eslint), bad = write(dir, 'bad.json', 'x'), missing = join(dir, 'gone.json');
+  const e = thrown(() => readLintReportFiles([bad, good, missing]));
+  assert.equal(e.problems.length, 2);
+  assert.ok(e.problems[0].startsWith(`${bad}: `));
+  assert.ok(e.problems[1].startsWith(`${missing}: `));
+  assert.ok(!e.problems.some((p) => p.includes(good)));
 });

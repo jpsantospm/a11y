@@ -8,7 +8,7 @@ import { parseArgs } from 'node:util';
 import { pathToFileURL } from 'node:url';
 import { seed, addedSince, volatileWarnings } from './ratchet.mjs';
 import { GATE_SOURCES, VERDICT_KINDS, gatedOf, gatedFindings, snapshotsOf, verdict } from './verdict.mjs';
-import { lintReportProblem, readLintReport } from './lint-readers.mjs';
+import { readLintReportFiles } from './lint-readers.mjs';
 import { FULL_SHA, expandKit } from '../kit.mjs';
 import { managedStack, walkPerState } from './stack.mjs';
 import { anchored } from '../clock.mjs';
@@ -217,19 +217,7 @@ export async function main(argv = process.argv.slice(2)) {
   const res = await runGate({
     walk: lintOnly ? undefined : async () => { const w = await walkIn(flows); walked = asWalk(w).results ?? []; return w; },
     confirm: lintOnly ? undefined : (ids) => walkIn(flows.filter((f) => ids.includes(f.id)), 'confirm'),
-    lint: values.lint.length ? () => {
-      const problems = [], findings = [];
-      for (const path of values.lint) {
-        try {
-          const report = JSON.parse(readFileSync(path, 'utf8'));
-          const problem = lintReportProblem(report);
-          if (problem) problems.push(`${path}: ${problem}`);
-          else findings.push(...readLintReport(report));
-        } catch (e) { problems.push(`${path}: ${e.message}`); }
-      }
-      if (problems.length) throw Object.assign(new Error(problems.join('; ')), { problems });
-      return findings;
-    } : undefined,
+    lint: values.lint.length ? () => readLintReportFiles(values.lint) : undefined,
     knownFailures, updateSnapshots, baseRef: values['base-ref'], configFlows: (config.flows ?? []).map((f) => f.id),
     baseKnown: values['base-ref'] ? knownFailuresAt(values['base-ref'], kfPath) : undefined,
     seed: values.seed ? { file: kfPath, force: values.force, dryRun: values['dry-run'], reason: 'Seeded from the first audit', ticket: '', today: new Date().toISOString().slice(0, 10) } : undefined,
