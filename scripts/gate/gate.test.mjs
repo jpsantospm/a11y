@@ -248,6 +248,39 @@ test('the lint hint expands <a11y> with kit.commit', () => {
 const res = (findings, flow = 'sign-in') => ({ flow, findings, checkpoints: ['cp'] });
 const walked = (results, groups) => async () => ({ results, groups });
 
+test('a confirming walk that returns a plain array: unstable is listed and the gate passes', async () => {
+  const r = await runGate({ walk: walkOf([f('flaky')]), confirm: async () => [res([])], knownFailures: [] });
+  assert.equal(r.code, 0);
+  assert.match(r.output, /Confirmed by a second walk of: sign-in/);
+  assert.match(r.output, /Unstable[\s\S]*flaky/);
+  assert.match(r.output, /PASS/);
+  const hit = await runGate({ walk: walkOf([f('a')]), confirm: async () => [res([f('a')])], knownFailures: [] });
+  assert.equal(hit.code, 1);
+  assert.match(hit.output, /New required failures \(1\)/);
+});
+
+test('a confirming walk that returns { results, groups } is unwrapped the same way', async () => {
+  const groups = [{ state: undefined, flows: ['sign-in'], count: 1 }];
+  const r = await runGate({ walk: walked([res([f('flaky')])], groups), confirm: walked([res([])], groups), knownFailures: [] });
+  assert.equal(r.code, 0);
+  assert.match(r.output, /Unstable[\s\S]*flaky/);
+  const hit = await runGate({ walk: walked([res([f('a')])], groups), confirm: walked([res([f('a')])], groups), knownFailures: [] });
+  assert.equal(hit.code, 1);
+  assert.match(hit.output, /New required failures \(1\)/);
+});
+
+test('a snapshot difference not seen again is unstable in the output; a missing snapshot fails with no second walk', async () => {
+  const r = await runGate({ walk: walkOf([snap('s1')]), confirm: async () => [res([])], knownFailures: [] });
+  assert.equal(r.code, 0);
+  assert.match(r.output, /Unstable/);
+  let walks = 0;
+  const missing = { ...snap('m1'), rule: 'aria-snapshot-missing', message: 'No snapshot yet for "nav" (x.yml): run with --update-snapshots to write it.' };
+  const m = await runGate({ walk: walkOf([missing]), confirm: async () => { walks++; return []; }, knownFailures: [] });
+  assert.equal(m.code, 1);
+  assert.equal(walks, 0);
+  assert.match(m.output, /No snapshot yet/);
+});
+
 test('the confirm walk failing exits 2', async () => {
   const r = await runGate({ walk: walkOf([f('a')]), confirm: async () => { throw new Error('stack down'); }, knownFailures: [] });
   assert.equal(r.code, 2);

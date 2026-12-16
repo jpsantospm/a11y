@@ -7,7 +7,7 @@ import { execFileSync } from 'node:child_process';
 import { parseArgs } from 'node:util';
 import { pathToFileURL } from 'node:url';
 import { seed, addedSince, volatileWarnings } from './ratchet.mjs';
-import { GATE_SOURCES, gatedOf, gatedFindings, snapshotsOf, verdict } from './verdict.mjs';
+import { GATE_SOURCES, VERDICT_KINDS, gatedOf, gatedFindings, snapshotsOf, verdict } from './verdict.mjs';
 import { lintReportProblem, readLintReport } from './lint-readers.mjs';
 import { FULL_SHA, expandKit } from '../kit.mjs';
 import { managedStack, walkPerState } from './stack.mjs';
@@ -76,10 +76,14 @@ function walkProblems({ results, groups }) {
 }
 
 /**
- * Pure core. walk() -> [{ flow, findings, checkpoints }] (omit for a lint-only gate); lint() -> findings[] (omit when lint
- * was not asked for). Returns { code, output, findings }: 0 pass, 1 a new `required` finding or a stale entry, 2 a tool
- * produced no valid result (a flow failed, a state's stack failed, a report is missing or invalid). walk() may also return
- * { results, groups }. confirm(flowIds) walks just those flows again, to confirm differences before they fail (see README).
+ * Pure core: validates the walks, asks verdict() for the decision, renders the text. No file is written.
+ * walk() -> [{ flow, findings, checkpoints }] (omit for a lint-only gate); lint() -> findings[] (omit when lint was not asked
+ * for). walk() may also return { results, groups }. confirm(flowIds) walks just those flows again, to confirm differences
+ * before they fail (see README).
+ * Returns { code, findings, output, newEntries?, seedEntries? }: code 0 pass, 1 a new `required` finding or a stale entry,
+ * 2 a tool produced no valid result (a flow failed, a state's stack failed, a report is missing or invalid, a seed refused).
+ * newEntries: paste-ready entries for new findings. seedEntries: only on a real seed; the caller writes the seed file
+ * (a dry run returns none).
  */
 export async function runGate({ walk, confirm, lint, knownFailures = [], seed: seedOpts, baseRef, baseKnown, configFlows, updateSnapshots = false }) {
   let flows = [], groups = [], lintFindings = [];
@@ -108,26 +112,28 @@ export async function runGate({ walk, confirm, lint, knownFailures = [], seed: s
   const orphans = flows.flatMap((r) => r.orphans ?? []);
   const secondWalk = confirm && (async (ids) => { // the verdict only sees valid results: any problem is thrown
     const second = asWalk(await confirm(ids));
-    const again = walkProblems(second);
+    const secondProblems = walkProblems(second);
     const got = new Set((second.results ?? []).map((r) => r.flow));
-    for (const id of ids) if (!got.has(id)) again.push(`the second walk returned no result for flow "${id}"`);
-    if (again.length) throw Object.assign(new Error(again.join('; ')), { problems: again });
+    for (const id of ids) if (!got.has(id)) secondProblems.push(`the second walk returned no result for flow "${id}"`);
+    if (secondProblems.length) throw Object.assign(new Error(secondProblems.join('; ')), { problems: secondProblems });
     return second.results;
   });
-  const v = await verdict({ flows, lintFindings, linted: Boolean(lint), knownFailures, seed: seedOpts, confirm: secondWalk });
-  const { newFailures, stale, accepted, ignored, snapshotFails, unstable, confirmed, skipped, judged } = v;
-  if (v.refusal) {
-    return { code: 2, findings: v.findings, output: `Not seeding: ${v.refusal.file} already has ${v.refusal.entries} entr${v.refusal.entries === 1 ? 'y' : 'ies'}. Use --force to overwrite them (their reasons and tickets are lost).\n` };
+  const result = await verdict({ flows, lintFindings, linted: Boolean(lint), knownFailures, seed: seedOpts, confirm: secondWalk });
+  const { kind, code, findings } = result;
+  if (kind === VERDICT_KINDS.REFUSED) {
+    return { code, findings, output: `Not seeding: ${result.file} already has ${result.entries} entr${result.entries === 1 ? 'y' : 'ies'}. Use --force to overwrite them (their reasons and tickets are lost).\n` };
   }
-  if (v.confirmFailure) {
-    const { ids, problems: again } = v.confirmFailure;
-    return { code: 2, findings: v.findings, output: `${groupText}Gate could not finish: the second walk (${ids.join(', ')}) failed.\n${again.map((p) => `  - ${p}`).join('\n')}\nNo valid result, so the gate fails. It never passes silently.\n` };
+  if (kind === VERDICT_KINDS.CONFIRM_FAILED) {
+    const { ids, problems: secondProblems } = result;
+    return { code, findings, output: `${groupText}Gate could not finish: the second walk (${ids.join(', ')}) failed.\n${secondProblems.map((p) => `  - ${p}`).join('\n')}\nNo valid result, so the gate fails. It never passes silently.\n` };
   }
-  if (v.seedEntries) {
-    const entries = v.seedEntries;
-    if (seedOpts.dryRun) return { code: 0, findings: v.findings, seedEntries: entries, output: `${groupText}${seedSummary(entries)}${warnLines(entries)}${unstableLines(unstable)}Dry run: nothing written. ${seedOpts.file} is unchanged.\n` };
-    return { code: 0, findings: v.findings, seedEntries: entries, output: `${groupText}${seedSummary(entries)}${warnLines(entries)}${unstableLines(unstable)}Seeded ${entries.length} known failure(s) into ${seedOpts.file}. Give each a reason and a ticket.\n${snapshotFails.length ? `${snapshotFails.length} ARIA snapshot difference(s) were not seeded: accept them with --update-snapshots.\n` : ''}` };
+  if (kind === VERDICT_KINDS.SEED) {
+    const { seedEntries: entries, unstable, snapshotFails } = result;
+    const head = `${groupText}${seedSummary(entries)}${warnLines(entries)}${unstableLines(unstable)}`;
+    if (seedOpts.dryRun) return { code, findings, output: `${head}Dry run: nothing written. ${seedOpts.file} is unchanged.\n` };
+    return { code, findings, seedEntries: entries, output: `${head}Seeded ${entries.length} known failure(s) into ${seedOpts.file}. Give each a reason and a ticket.\n${snapshotFails.length ? `${snapshotFails.length} ARIA snapshot difference(s) were not seeded: accept them with --update-snapshots.\n` : ''}` };
   }
+  const { newFailures, stale, snapshotFails, unstable, confirmed, skipped, judged, acceptedCount, ignoredCount } = result;
   const out = groupText ? groupText.trimEnd().split('\n') : [];
   if (confirmed.length) out.push(`Confirmed by a second walk of: ${confirmed.join(', ')}.`);
   if (newFailures.length) out.push(`New required failures (${newFailures.length}): fix them, or add to known-failures with a reason and ticket.`, ...newFailures.map(lineWithId));
@@ -148,10 +154,10 @@ export async function runGate({ walk, confirm, lint, knownFailures = [], seed: s
     const added = addedSince(knownFailures, baseKnown);
     if (added.length) out.push(`Added to known failures since ${baseRef}: ${added.length}`, ...added.map((e) => `  - ${e.id}: ${e.reason || '(no reason)'}`));
   }
-  out.push(`${v.code ? 'FAIL' : 'PASS'}: ${newFailures.length} new, ${stale.length} stale, ${snapshotFails.length} snapshot, ${accepted.length} known, ${ignored.length} not gated (recommended / optional / needs-human).`);
+  out.push(`${code ? 'FAIL' : 'PASS'}: ${newFailures.length} new, ${stale.length} stale, ${snapshotFails.length} snapshot, ${acceptedCount} known, ${ignoredCount} not gated (recommended / optional / needs-human).`);
   if (!walk) out.push('Lint only: the browser walk was not run.');
   out.push('Automated checks cover only part of the problem; this gate is not proof of accessibility.');
-  return { code: v.code, findings: v.findings, newEntries: newEntries(newFailures), output: out.join('\n') + '\n' };
+  return { code, findings, newEntries: newEntries(newFailures), output: out.join('\n') + '\n' };
 }
 
 /** Warnings (never failing) for entries that rely on a position/state selector. */
@@ -227,7 +233,7 @@ export async function main(argv = process.argv.slice(2)) {
     baseKnown: values['base-ref'] ? knownFailuresAt(values['base-ref'], kfPath) : undefined,
     seed: values.seed ? { file: kfPath, force: values.force, dryRun: values['dry-run'], reason: 'Seeded from the first audit', ticket: '', today: new Date().toISOString().slice(0, 10) } : undefined,
   });
-  if (res.seedEntries && !values['dry-run']) { // the verdict only returns the entries: the file is written here
+  if (res.seedEntries) { // runGate returns entries only for a real seed: the file is written here
     mkdirSync(dirname(resolve(kfPath)), { recursive: true });
     writeFileSync(kfPath, JSON.stringify(res.seedEntries, null, 2) + '\n');
   }

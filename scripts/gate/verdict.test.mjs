@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { verdict, GATE_SOURCES } from './verdict.mjs';
+import { verdict, GATE_SOURCES, VERDICT_KINDS } from './verdict.mjs';
 
 const f = (id, flow = 'sign-in', source = 'axe') => ({ id, flow, checkpoint: 'cp', rule: 'r', target: id, severity: 'required', source });
 const res = (findings, flow = 'sign-in') => ({ flow, findings, checkpoints: ['cp'] });
@@ -19,7 +19,8 @@ test('no difference: no second walk and the verdict passes', async () => {
   const v = await verdict({ flows: [res([f('a')])], knownFailures: [entry('a')], confirm });
   assert.deepEqual(asked, []);
   assert.equal(v.code, 0);
-  assert.equal(v.accepted.length, 1);
+  assert.equal(v.kind, VERDICT_KINDS.JUDGED);
+  assert.equal(v.acceptedCount, 1);
 });
 
 test('a partial run judges only the walked flows (and static when lint ran); the rest is skipped', async () => {
@@ -91,17 +92,19 @@ test('a snapshot finding is never matched by a known-failures entry', async () =
 test('the second walk failing is code 2 with the flows and problems; the first walk findings are kept', async () => {
   const thrown = await verdict({ flows: [res([f('a')])], confirm: async () => { throw Object.assign(new Error('x'), { problems: ['p1', 'p2'] }); } });
   assert.equal(thrown.code, 2);
-  assert.deepEqual(thrown.confirmFailure, { ids: ['sign-in'], problems: ['p1', 'p2'] });
+  assert.equal(thrown.kind, VERDICT_KINDS.CONFIRM_FAILED);
+  assert.deepEqual([thrown.ids, thrown.problems], [['sign-in'], ['p1', 'p2']]);
   assert.equal(thrown.findings.length, 1);
   const plain = await verdict({ flows: [res([f('a')])], confirm: async () => { throw new Error('stack down'); } });
-  assert.deepEqual(plain.confirmFailure.problems, ['stack down']);
+  assert.deepEqual(plain.problems, ['stack down']);
 });
 
 test('seed refuses a non-empty list before any second walk; a dry run and --force never refuse', async () => {
   const { asked, confirm } = counting([res([f('a')])]);
   const v = await verdict({ flows: [res([f('a')])], knownFailures: [entry('old')], seed: seedOpts(), confirm });
   assert.equal(v.code, 2);
-  assert.deepEqual(v.refusal, { file: 'kf.json', entries: 1 });
+  assert.equal(v.kind, VERDICT_KINDS.REFUSED);
+  assert.deepEqual([v.file, v.entries], ['kf.json', 1]);
   assert.deepEqual(asked, []);
   assert.equal((await verdict({ flows: [res([f('a')])], knownFailures: [entry('old')], seed: seedOpts({ dryRun: true }) })).code, 0);
   assert.equal((await verdict({ flows: [res([f('a')])], knownFailures: [entry('old')], seed: seedOpts({ force: true }) })).code, 0);
@@ -110,6 +113,7 @@ test('seed refuses a non-empty list before any second walk; a dry run and --forc
 test('seed entries are the gated findings only, not snapshot differences, and need no second walk on an empty list', async () => {
   const { asked, confirm } = counting([]);
   const v = await verdict({ flows: [res([f('a'), snap('s1')])], seed: seedOpts(), confirm });
+  assert.equal(v.kind, VERDICT_KINDS.SEED);
   assert.deepEqual(v.seedEntries.map((e) => e.id), ['a']);
   assert.deepEqual(asked, []);
   assert.equal(v.snapshotFails.length, 1);
