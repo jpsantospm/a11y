@@ -9,7 +9,7 @@ import { tmpdir } from 'node:os';
 import { join, dirname, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { runIfMain } from './cli.mjs';
-import { FULL_SHA, KIT_SLUG } from './kit.mjs';
+import { FULL_SHA, KIT_SLUG, KIT_SOURCE } from './kit.mjs';
 
 export const DEFAULT_SOURCE = `https://github.com/${KIT_SLUG}.git`;
 const SKILL = 'a11y';
@@ -17,13 +17,14 @@ const DAY = 24 * 3600 * 1000;
 const FAILED = "Couldn't check for kit updates (offline or no access).";
 const run = promisify(execFile);
 
-/** `owner/repo`, `github:owner/repo` or a git URL (`git+ssh://`, `git+https://`) → the URL to ls-remote and the GitHub `owner/repo` slug for the compare link (null on other hosts). */
+/** The accepted source forms of kit.mjs, plus what a skills lock holds (`owner/repo`, a plain https URL) → the URL to ls-remote and the GitHub `owner/repo` slug for the compare link (null on other hosts). Anything else (`ext::`, `file:`, a leading `-`) → null. */
 export function repoFromSource(source) {
   if (!source) return { url: DEFAULT_SOURCE, slug: KIT_SLUG };
-  source = source.replace(/^git\+/, '');
+  if (KIT_SOURCE.test(source)) source = source.replace(/^git\+/, '');
+  else if (!/^\w[\w.-]*\/[\w.-]+$/.test(source) && !/^https:\/\/\w[\w.-]*(:\d+)?\/[\w./-]+$/.test(source)) return null;
   if (source.startsWith('github:')) source = source.slice(7);
   if (/^[\w.-]+\/[\w.-]+$/.test(source)) return { url: `https://github.com/${source}.git`, slug: source };
-  const m = source.match(/github\.com[/:]([\w.-]+\/[\w.-]+?)(?:\.git)?\/?$/);
+  const m = source.match(/^https:\/\/github\.com\/([\w.-]+\/[\w.-]+?)(?:\.git)?\/?$/);
   return { url: source, slug: m?.[1] ?? null };
 }
 
@@ -69,19 +70,22 @@ export function configuredCommit(dir = process.cwd()) {
   return FULL_SHA.test(c ?? '') ? c : null;
 }
 
-/** `kit.source` of the project's a11y.config.json (only in `dir` itself), or null. */
+/** `kit.source` of the project's a11y.config.json (only in `dir` itself) as written, or null when it is not set. */
 export function configuredSource(dir = process.cwd()) {
   const s = readJson(join(dir, 'a11y.config.json'))?.kit?.source;
-  return typeof s === 'string' && s ? s : null;
+  return s === undefined ? null : String(s);
 }
 
 /** The commit to pin: the project's `kit.commit`, else the skill's lock commit, else the current commit of `kit.source` (default: the public repo; a global install has no lock). */
 export async function commitToPin({ cwd = process.cwd(), lsRemote = lsRemoteHead } = {}) {
   const known = configuredCommit(cwd) ?? installedCommit(cwd);
   if (known) return { commit: known, note: null };
-  let head; try { head = await lsRemote(repoFromSource(configuredSource(cwd)).url); } catch { head = null; }
+  const raw = configuredSource(cwd);
+  const repo = raw && repoFromSource(raw);
+  const named = repo ? raw : null; // an invalid kit.source falls back to the mirror
+  let head; try { head = await lsRemote((repo ?? repoFromSource(null)).url); } catch { head = null; }
   if (!FULL_SHA.test(head ?? '')) return { commit: null, note: null };
-  return { commit: head, note: "Pinned to the public repo's current commit (global install or local-path source: no commit in a lock)." };
+  return { commit: head, note: `Pinned to ${named ? `the current commit of ${named}` : "the public repo's current commit"} (global install or local-path source: no commit in a lock).${raw && !repo ? ' kit.source is not a valid source; using the default.' : ''}` };
 }
 
 /** { local, source, ref? }: the lock's commit, else the kit folder's own git HEAD, else null. */
@@ -93,9 +97,10 @@ export function localVersion({ projectDir, skillDir, gitHead = gitHeadOf }) {
 }
 
 /** The commit at the remote's HEAD, or at `ref` (a branch or tag the kit was installed from; an annotated tag's own commit). */
+export const lsRemoteArgs = (url, ref) => ['ls-remote', '--', url, ...(ref ? [`refs/heads/${ref}`, `refs/tags/${ref}`, `refs/tags/${ref}^{}`] : ['HEAD'])];
+
 async function lsRemoteHead(url, ref) {
-  const refs = ref ? [`refs/heads/${ref}`, `refs/tags/${ref}`, `refs/tags/${ref}^{}`] : ['HEAD'];
-  const { stdout } = await run('git', ['ls-remote', url, ...refs], { timeout: 3000, env: { ...process.env, GIT_TERMINAL_PROMPT: '0' } });
+  const { stdout } = await run('git', lsRemoteArgs(url, ref), { timeout: 3000, env: { ...process.env, GIT_TERMINAL_PROMPT: '0' } });
   const lines = stdout.split('\n').filter(Boolean).map((l) => l.split(/\s+/));
   return (lines.find(([, name]) => name?.endsWith('^{}')) ?? lines[0])?.[0];
 }
@@ -124,23 +129,29 @@ export async function updateCheck({ projectDir = process.cwd(), skillDir = resol
     const { local } = lockVersion;
     const configSource = configuredSource(projectDir);
     // The source to compare with: the config's, then the lock's, then the mirror. A lock's ref belongs to the lock's source.
-    const source = configSource ?? lockVersion.source;
-    const ref = configSource ? undefined : lockVersion.ref;
+    let source = configSource ?? lockVersion.source;
+    let ref = configSource ? undefined : lockVersion.ref;
+    let note = '';
+    if (source && !repoFromSource(source)) { // never let an unchecked value reach git
+      note = configSource ? ' kit.source is not a valid source; using the default.' : " The skill's source in skills-lock.json is not a valid source; using the default.";
+      source = null; ref = undefined;
+    }
+    const say = (line) => (line && note ? line + note : line);
     const pin = configuredCommit(projectDir);
-    if (!local && !pin && isLocalSource(lockEntry(lockDir))) return "The skill was installed from a local folder, so there is no remote to compare it with; no update check.";
-    if (!local && !pin) return `Can't tell which kit version is installed (no commit in skills-lock.json). Reinstall the skill with \`npx skills add ${KIT_SLUG}\` to get update checks.`;
+    if (!local && !pin && isLocalSource(lockEntry(lockDir))) return say("The skill was installed from a local folder, so there is no remote to compare it with; no update check.");
+    if (!local && !pin) return say(`Can't tell which kit version is installed (no commit in skills-lock.json). Reinstall the skill with \`npx skills add ${KIT_SLUG}\` to get update checks.`);
     const { url, slug } = repoFromSource(source);
     const file = cachePath(projectDir, tmp);
     let cached = readJson(file);
-    if (cached && (cached.url ?? url) !== url) cached = null; // the source changed
-    if (!force && cached && cached.local === local && (cached.pin ?? null) === pin && now - cached.checkedAt < DAY && cached.remote) return message(local, pin, cached.remote, slug);
+    if (cached?.url !== url) cached = null; // the source changed
+    if (!force && cached && cached.local === local && (cached.pin ?? null) === pin && now - cached.checkedAt < DAY && cached.remote) return say(message(local, pin, cached.remote, slug));
     if (!force && cached?.failed && cached.local === local && (cached.pin ?? null) === pin && now - cached.checkedAt < DAY) return null; // already said so today
     const save = (entry) => { try { writeFileSync(file, JSON.stringify(entry) + '\n'); } catch { /* cache is optional */ } };
     let remote;
     try { remote = await lsRemote(url, ref); } catch { remote = null; }
-    if (!FULL_SHA.test(remote ?? '')) { save({ checkedAt: now, local, url, ...(pin ? { pin } : {}), remote: null, failed: true }); return FAILED; }
+    if (!FULL_SHA.test(remote ?? '')) { save({ checkedAt: now, local, url, ...(pin ? { pin } : {}), remote: null, failed: true }); return say(FAILED); }
     save({ checkedAt: now, local, url, ...(pin ? { pin } : {}), remote });
-    return message(local, pin, remote, slug);
+    return say(message(local, pin, remote, slug));
   } catch {
     return FAILED;
   }

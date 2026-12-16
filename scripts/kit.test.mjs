@@ -1,6 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { FULL_SHA, KIT_REPO, kitSource, kitCommand, expandKit } from './kit.mjs';
+import { readFileSync } from 'node:fs';
+import { FULL_SHA, KIT_SOURCE, KIT_REPO, kitSource, kitCommand, expandKit } from './kit.mjs';
 
 const sha = 'a'.repeat(40);
 
@@ -25,4 +26,12 @@ test('the source defaults to the mirror and is a parameter', () => {
   assert.equal(kitCommand(sha, src), `npx -y ${src}#${sha} a11y`);
   assert.equal(kitCommand(undefined, src), `npx -y ${src} a11y`);
   assert.equal(expandKit('<a11y> x', sha, src), `npx -y ${src}#${sha} a11y x`);
+});
+
+test('the schema pattern for kit.source is KIT_SOURCE', () => {
+  const schema = JSON.parse(readFileSync(new URL('../schema/a11y.config.schema.json', import.meta.url), 'utf8'));
+  assert.equal(new RegExp(schema.properties.kit.properties.source.pattern).source, KIT_SOURCE.source);
+  assert.ok(KIT_SOURCE.test(KIT_REPO));
+  for (const bad of ['--upload-pack=x', 'ext::sh -c id', 'git+ssh://-oProxyCommand=x@host/p.git', 'git+ssh://git@-host/p.git', 'git+https://-host/p.git', 'git+https://host/../p.git'])
+    assert.ok(!KIT_SOURCE.test(bad), bad);
 });

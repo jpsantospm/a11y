@@ -4,7 +4,7 @@ import { mkdtempSync, mkdirSync, writeFileSync, readFileSync, readdirSync } from
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { execFileSync } from 'node:child_process';
-import { updateCheck, localVersion, installedCommit, repoFromSource, DEFAULT_SOURCE } from './update-check.mjs';
+import { lsRemoteArgs, updateCheck, localVersion, installedCommit, repoFromSource, DEFAULT_SOURCE } from './update-check.mjs';
 
 // A git hook exports GIT_* variables that would point the temporary repos these tests create at the outer repo.
 for (const k of ['GIT_DIR', 'GIT_INDEX_FILE', 'GIT_WORK_TREE', 'GIT_PREFIX']) delete process.env[k];
@@ -249,4 +249,51 @@ test('commitToPin asks kit.source for the current commit', async () => {
   writeFileSync(join(d, 'a11y.config.json'), JSON.stringify({ kit: { source: 'github:someone/a11y' } }));
   const r = await commitToPin({ cwd: d, lsRemote: async (url) => { assert.equal(url, 'https://github.com/someone/a11y.git'); return A; } });
   assert.equal(r.commit, A);
+});
+
+test('repoFromSource refuses anything that is not an accepted form or a plain https URL', () => {
+  for (const bad of ['--upload-pack=touch /tmp/x', 'ext::sh -c id', 'git+ext::sh -c id', 'file:///tmp/r', '/tmp/r', '-x/y', 'git@git.example.com:team/a11y.git', 'http://git.example.com/a.git'])
+    assert.equal(repoFromSource(bad), null, bad);
+  assert.deepEqual(repoFromSource('https://git.example.com/team/a11y.git'), { url: 'https://git.example.com/team/a11y.git', slug: null });
+});
+
+test('ls-remote gets `--` before the URL', () => {
+  assert.deepEqual(lsRemoteArgs('https://git.example.com/a.git'), ['ls-remote', '--', 'https://git.example.com/a.git', 'HEAD']);
+  assert.deepEqual(lsRemoteArgs('u', 'main').slice(0, 3), ['ls-remote', '--', 'u']);
+});
+
+test('an invalid kit.source or lock source never reaches ls-remote; the mirror is used and the line says so', async () => {
+  for (const bad of ['--upload-pack=touch /tmp/x', 'ext::sh -c id']) {
+    const asked = [];
+    const lsRemote = async (url) => { asked.push(url); return B; };
+    const projectDir = dir();
+    writeFileSync(join(projectDir, 'skills-lock.json'), lock({ source: 'someone/a11y', commit: A }));
+    writeFileSync(join(projectDir, 'a11y.config.json'), JSON.stringify({ kit: { source: bad } }));
+    const out = await updateCheck(base({ projectDir, lsRemote }));
+    assert.deepEqual(asked, [DEFAULT_SOURCE]);
+    assert.match(out, /kit\.source is not a valid source; using the default/);
+    const p2 = dir(); asked.length = 0;
+    writeFileSync(join(p2, 'skills-lock.json'), lock({ source: bad, commit: A }));
+    assert.match(await updateCheck(base({ projectDir: p2, lsRemote })), /not a valid source; using the default/);
+    assert.deepEqual(asked, [DEFAULT_SOURCE]);
+  }
+});
+
+test('commitToPin with an invalid kit.source uses the mirror; the note names the source', async () => {
+  const { commitToPin } = await import('./update-check.mjs');
+  const d = dir();
+  writeFileSync(join(d, 'a11y.config.json'), JSON.stringify({ kit: { source: '--upload-pack=x' } }));
+  const urls = [];
+  await commitToPin({ cwd: d, lsRemote: async (u) => { urls.push(u); return A; } });
+  assert.deepEqual(urls, [DEFAULT_SOURCE]);
+  const g = dir();
+  writeFileSync(join(g, 'a11y.config.json'), JSON.stringify({ kit: { source: 'github:someone/a11y' } }));
+  assert.match((await commitToPin({ cwd: g, lsRemote: async () => A })).note, /github:someone\/a11y/);
+});
+
+test('a cache entry without a url is not trusted', async () => {
+  const projectDir = dir(); mkdirSync(join(projectDir, '.a11y'));
+  writeFileSync(join(projectDir, 'skills-lock.json'), lock({ source: 'jpsantospm/a11y', commit: A }));
+  writeFileSync(join(projectDir, '.a11y', 'update-check.json'), JSON.stringify({ checkedAt: 1_000_000, local: A, remote: A }));
+  assert.match(await updateCheck(base({ projectDir, lsRemote: async () => B })), /newer kit/);
 });

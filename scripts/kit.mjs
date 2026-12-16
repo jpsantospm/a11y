@@ -8,6 +8,9 @@ export const KIT_REPO = 'github:jpsantospm/a11y';
 /** `owner/repo` of the mirror. */
 export const KIT_SLUG = KIT_REPO.replace(/^github:/, '');
 
+/** The forms `kit.source` accepts (the ones npm can pin with `#<commit>`); the schema's pattern is the same. It keeps `-`, whitespace, `#` and shell characters out, because the value reaches `npx` and `git ls-remote`. */
+export const KIT_SOURCE = new RegExp(String.raw`^(?!.*\.\.)(?:github:[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+|git\+ssh://(?!-)[A-Za-z0-9_.-]+@(?!-)[A-Za-z0-9.-]+(?::[0-9]+)?/[A-Za-z0-9_./-]+|git\+https://(?!-)[A-Za-z0-9.-]+(?::[0-9]+)?/[A-Za-z0-9_./-]+)$`);
+
 /** The source of a loaded config: `kit.source`, else the mirror. */
 export const kitSource = (config) => config?.kit?.source ?? KIT_REPO;
 

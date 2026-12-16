@@ -358,6 +358,6 @@ test('kit.source: optional; accepts the git forms npm can pin, rejects the rest'
     assert.deepEqual(validateConfig(withSource(ok)), [], ok);
   assert.deepEqual(validateConfig(withSource(undefined)), []);
   for (const bad of ['https://git.example.com/team/a11y.tgz', 'someone/a11y', 'a11y', './a11y', '/tmp/a11y', 'file:../a11y', 'git+https://git.example.com/team/a11y.git#' + REAL, 'github:someone/a11y#main',
-    'github:someone/a11y x', 'github:someone/a11y;rm', 'git+https://git.example.com/a11y.git && id', 'git+ssh://git.example.com/team/a11y.git', 'github:someone/a11y$(id)', 'github:someone/a11y`id`', 'github:someone/a11y\n', ''])
+    'github:someone/a11y x', 'github:someone/a11y;rm', 'git+https://git.example.com/a11y.git && id', 'git+ssh://git.example.com/team/a11y.git', 'github:someone/a11y$(id)', 'github:someone/a11y`id`', 'github:someone/a11y\n', '', '--upload-pack=x', '-oProxyCommand=x', 'git+ssh://-oProxyCommand=x@git.example.com/a11y.git', 'git+https://git.example.com/../a11y.git'])
     has(validateConfig(withSource(bad)), '/kit/source');
 });
