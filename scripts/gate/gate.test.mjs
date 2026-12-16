@@ -62,16 +62,27 @@ test('lint findings fail the gate', async () => {
   assert.equal(r.code, 1);
 });
 
-test('stale check only covers flows that were walked', async () => {
-  const r = await runGate({ walk: walkOf([]), knownFailures: [entry('x', 'other-flow')] });
-  assert.equal(r.code, 0);
-});
-
-test('seed writes the file and exits 0', async () => {
+test('seed returns the entries, writes nothing itself, and exits 0', async () => {
   const file = join(mkdtempSync(join(tmpdir(), 'gate-')), 'kf.json');
   const r = await runGate({ walk: walkOf([f('a')]), knownFailures: [], seed: { file, reason: 'legacy', ticket: 'T', today: '2026-11-25' } });
   assert.equal(r.code, 0);
-  assert.equal(JSON.parse(readFileSync(file, 'utf8'))[0].id, 'a');
+  assert.equal(r.seedEntries[0].id, 'a');
+  assert.equal(existsSync(file), false);
+});
+
+test('main writes the seed file, and not on a dry run', async () => {
+  const { main } = await import('./gate.mjs');
+  const dir = mkdtempSync(join(tmpdir(), 'gate-seed-'));
+  const kf = join(dir, 'sub', 'kf.json');
+  const config = join(dir, 'a11y.config.json');
+  writeFileSync(config, JSON.stringify({ docs: { rawOutput: join(dir, 'raw') }, gate: { knownFailures: kf } }));
+  const report = join(dir, 'lint.json');
+  writeFileSync(report, JSON.stringify([{ filePath: '/x/a.jsx', messages: [{ ruleId: 'jsx-a11y/alt-text', severity: 2, line: 1, column: 1, message: 'm' }] }]));
+  const quiet = async (args) => { const w = process.stdout.write; process.stdout.write = () => true; try { return await main(args); } finally { process.stdout.write = w; } };
+  assert.equal(await quiet(['--lint-only', '--config', config, '--lint', report, '--seed', '--dry-run']), 0);
+  assert.equal(existsSync(kf), false);
+  assert.equal(await quiet(['--lint-only', '--config', config, '--lint', report, '--seed']), 0);
+  assert.ok(Array.isArray(JSON.parse(readFileSync(kf, 'utf8'))));
 });
 
 test('lint-only gate needs no walk', async () => {
@@ -116,7 +127,7 @@ test('seed prints a count by rule and seeds required findings only', async () =>
   const r = await runGate({ walk: walkOf(fs), knownFailures: [], seed: { file, reason: 'legacy', ticket: '', today: '2026-11-25' } });
   assert.match(r.output, /3 required finding\(s\) in 2 rule\(s\)/);
   assert.match(r.output, /2 {2}image-alt/);
-  assert.equal(JSON.parse(readFileSync(file, 'utf8')).length, 3);
+  assert.equal(r.seedEntries.length, 3);
 });
 
 test('lintMissing: a project that lints must pass --lint', () => {
@@ -156,8 +167,8 @@ test('new findings show their id and produce paste-ready entries', async () => {
 test('--seed --force keeps reason and ticket of surviving ids', async () => {
   const file = join(mkdtempSync(join(tmpdir(), 'gate-')), 'kf.json');
   const old = { ...entry('a'), reason: 'mine', ticket: 'T-1', owner: 'ana' };
-  await runGate({ walk: walkOf([f('a'), f('b')]), knownFailures: [old], seed: { file, force: true, reason: 'seeded', ticket: '', today: '2026-11-26' } });
-  const out = JSON.parse(readFileSync(file, 'utf8'));
+  const r = await runGate({ walk: walkOf([f('a'), f('b')]), knownFailures: [old], seed: { file, force: true, reason: 'seeded', ticket: '', today: '2026-11-26' } });
+  const out = r.seedEntries;
   assert.deepEqual([out[0].reason, out[0].ticket, out[0].owner], ['mine', 'T-1', 'ana']);
   assert.equal(out[1].reason, 'seeded');
 });
@@ -237,40 +248,6 @@ test('the lint hint expands <a11y> with kit.commit', () => {
 const res = (findings, flow = 'sign-in') => ({ flow, findings, checkpoints: ['cp'] });
 const walked = (results, groups) => async () => ({ results, groups });
 
-test('no difference: no second walk', async () => {
-  let calls = 0;
-  const r = await runGate({ walk: walkOf([f('a')]), confirm: async () => { calls++; return []; }, knownFailures: [entry('a')] });
-  assert.equal(calls, 0);
-  assert.equal(r.code, 0);
-});
-
-test('a new finding that the second walk does not see is unstable: listed, not failing', async () => {
-  const asked = [];
-  const r = await runGate({
-    walk: async () => [res([f('flaky'), f('ok', 'required', 'axe', 'cart')], 'sign-in'), res([], 'cart')],
-    confirm: async (ids) => { asked.push(ids); return [res([], 'sign-in')]; }, knownFailures: [entry('ok', 'cart')],
-  });
-  assert.deepEqual(asked, [['sign-in']]);
-  assert.equal(r.code, 0);
-  assert.match(r.output, /Unstable/);
-  assert.match(r.output, /flaky/);
-  assert.match(r.output, /PASS/);
-});
-
-test('a new finding confirmed by the second walk still fails', async () => {
-  const r = await runGate({ walk: walkOf([f('a')]), confirm: async () => [res([f('a')])], knownFailures: [] });
-  assert.equal(r.code, 1);
-  assert.match(r.output, /New required failures \(1\)/);
-});
-
-test('a stale entry confirmed stale fails; one that comes back is unstable', async () => {
-  const gone = await runGate({ walk: walkOf([]), confirm: async () => [res([])], knownFailures: [entry('old')] });
-  assert.equal(gone.code, 1);
-  const back = await runGate({ walk: walkOf([]), confirm: async () => [res([f('old')])], knownFailures: [entry('old')] });
-  assert.equal(back.code, 0);
-  assert.match(back.output, /Unstable[\s\S]*old/);
-});
-
 test('the confirm walk failing exits 2', async () => {
   const r = await runGate({ walk: walkOf([f('a')]), confirm: async () => { throw new Error('stack down'); }, knownFailures: [] });
   assert.equal(r.code, 2);
@@ -300,16 +277,6 @@ test('a failed group exits 2, names the state, and keeps the earlier groups find
   assert.deepEqual(r.findings.map((x) => x.id), ['a']);
 });
 
-test('seeding over an existing list drops findings the second walk does not confirm', async () => {
-  const file = join(mkdtempSync(join(tmpdir(), 'gate-')), 'kf.json');
-  const r = await runGate({
-    walk: walkOf([f('a'), f('flaky')]), confirm: async () => [res([f('a')])], knownFailures: [entry('a')],
-    seed: { file, force: true, reason: 'x', ticket: '', today: '2026-11-25' },
-  });
-  assert.equal(r.code, 0);
-  assert.deepEqual(JSON.parse(readFileSync(file, 'utf8')).map((e) => e.id), ['a']);
-});
-
 test('a real run overwrites the old result files; a dry run touches nothing under the gate folder', async () => {
   const { main } = await import('./gate.mjs');
   const dir = mkdtempSync(join(tmpdir(), 'gate-stale-'));
@@ -331,27 +298,10 @@ test('a real run overwrites the old result files; a dry run touches nothing unde
   assert.equal(existsSync(join(gateDir, 'html')), false);
 });
 
-test('seed refusal happens before any second walk', async () => {
-  let confirms = 0;
-  const r = await runGate({ walk: walkOf([f('a')]), confirm: async () => { confirms++; return [res([f('a')])]; }, knownFailures: [entry('old')], seed: { file: 'x.json', reason: '', ticket: '', today: '2026-11-25' } });
-  assert.equal(r.code, 2);
-  assert.equal(confirms, 0);
-});
-
 test('a flow missing from the second walk is a problem, never a pass', async () => {
   const r = await runGate({ walk: walkOf([f('a')]), confirm: async () => [res([f('a')], 'other')], knownFailures: [] });
   assert.equal(r.code, 2);
   assert.match(r.output, /no result for flow "sign-in"/);
-});
-
-test('seed --force keeps an entry that one walk missed and the other found', async () => {
-  const file = join(mkdtempSync(join(tmpdir(), 'gate-')), 'kf.json');
-  const r = await runGate({
-    walk: walkOf([]), confirm: async () => [res([f('a')])], knownFailures: [entry('a')],
-    seed: { file, force: true, reason: 'x', ticket: '', today: '2026-11-25' },
-  });
-  assert.equal(r.code, 0);
-  assert.deepEqual(JSON.parse(readFileSync(file, 'utf8')).map((e) => e.id), ['a']);
 });
 
 const snap = (id, flow = 'sign-in') => ({ id, flow, checkpoint: 'nav', rule: 'aria-snapshot-changed', target: 'getByRole("navigation")', severity: 'required', source: 'structure', message: 'ARIA snapshot "nav" differs\n- a\n+ b' });
@@ -364,26 +314,6 @@ test('a snapshot difference fails the gate, is not a known failure, and shows th
   assert.match(r.output, /--update-snapshots/);
   assert.equal(r.newEntries.length, 0, 'never offered as a known-failures entry');
   assert.match(r.output, /Stale entries/, 'an entry for it does not accept it');
-});
-
-test('a snapshot difference must differ in both walks; contents may differ between walks; not seen the second time it is unstable', async () => {
-  const seen = [];
-  const confirm = (second) => async (ids) => { seen.push(ids); return [{ flow: 'sign-in', findings: second, checkpoints: ['cp'] }]; };
-  const once = await runGate({ walk: walkOf([snap('s1')]), confirm: confirm([]), knownFailures: [] });
-  assert.equal(once.code, 0);
-  assert.deepEqual(seen[0], ['sign-in']);
-  assert.match(once.output, /Unstable/);
-  const twice = await runGate({ walk: walkOf([snap('s1')]), confirm: confirm([{ ...snap('s1'), message: 'ARIA snapshot "nav" differs\n- a\n+ c' }]), knownFailures: [] });
-  assert.equal(twice.code, 1, 'the id does not depend on what was seen, so a page that changes between walks still fails');
-});
-
-test('a missing snapshot fails at once, with no second walk', async () => {
-  let walked = 0;
-  const missing = { ...snap('m1'), rule: 'aria-snapshot-missing', message: 'No snapshot yet for "nav" (x.yml): run with --update-snapshots to write it.' };
-  const r = await runGate({ walk: walkOf([missing]), confirm: async () => { walked++; return []; }, knownFailures: [] });
-  assert.equal(r.code, 1);
-  assert.equal(walked, 0);
-  assert.match(r.output, /No snapshot yet/);
 });
 
 test('findings.json carries snapshot findings on a failed run and on a seed', async () => {
@@ -410,7 +340,7 @@ test('--seed does not seed snapshot differences and says so', async () => {
   const file = join(mkdtempSync(join(tmpdir(), 'gate-')), 'kf.json');
   const r = await runGate({ walk: walkOf([f('a'), snap('s1')]), knownFailures: [], seed: { file, reason: 'x', ticket: '', today: '2026-11-28' } });
   assert.equal(r.code, 0);
-  assert.deepEqual(JSON.parse(readFileSync(file, 'utf8')).map((e) => e.id), ['a']);
+  assert.deepEqual(r.seedEntries.map((e) => e.id), ['a']);
   assert.match(r.output, /1 ARIA snapshot difference\(s\) were not seeded/);
 });
 
