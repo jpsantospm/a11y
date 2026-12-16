@@ -6,7 +6,6 @@ import { SEVERITY, SOURCE, makeFinding } from '../findings.mjs';
 export const SNAPSHOT_RULES = Object.freeze({ CHANGED: 'aria-snapshot-changed', MISSING: 'aria-snapshot-missing' });
 /** What a comparison or a walk did with one file. `pruned` is an orphan deleted with --prune-snapshots. */
 export const SNAPSHOT_STATUS = Object.freeze({ SAME: 'same', CREATED: 'created', UPDATED: 'updated', CHANGED: 'changed', MISSING: 'missing', PRUNED: 'pruned' });
-export const DEFAULT_SNAPSHOTS_DIR = 'docs/accessibility/snapshots';
 export const SNAPSHOT_WCAG = Object.freeze(['1.3.1', '4.1.2']);
 
 export const isSnapshotFinding = (f) => Object.values(SNAPSHOT_RULES).includes(f?.rule);

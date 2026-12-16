@@ -12,6 +12,7 @@ import { readLintReportFiles } from './lint-readers.mjs';
 import { FULL_SHA, expandKit } from '../kit.mjs';
 import { managedStack, walkPerState } from './stack.mjs';
 import { anchored } from '../clock.mjs';
+import { loadConfig, selectFlows, lintEnabled } from '../config.mjs';
 import { SNAPSHOT_STATUS, ciRefusal, snapshotSummary } from '../walk/snapshot.mjs';
 
 export { GATE_SOURCES };
@@ -29,9 +30,8 @@ export function seedSummary(entries) {
 
 /** Exit-2 reason when the config says the project lints but no report was given. */
 export function lintMissing(config, lintPaths) {
-  const tool = config.stack?.lint?.tool;
-  if (!tool || tool === 'none' || lintPaths.length) return null;
-  const command = config.stack.lint.command ?? tool;
+  if (!lintEnabled(config) || lintPaths.length) return null;
+  const { tool, command } = config.stack.lint;
   const shown = FULL_SHA.test(config.kit?.commit ?? '') ? expandKit(command, config.kit.commit) : command; // `<a11y>` becomes the pinned command
   return `the config says the project lints with ${tool} but no --lint <report> was given (run \`${shown}\` to produce one)`;
 }
@@ -188,7 +188,8 @@ export async function main(argv = process.argv.slice(2)) {
   if (refusal) { console.error(`Gate could not run: ${refusal}`); return 2; }
   if (values['dry-run'] && !values.seed) { console.error('Gate could not run: --dry-run only works with --seed'); return 2; }
   const lintOnly = values['lint-only'];
-  const config = JSON.parse(readFileSync(values.config, 'utf8'));
+  let config;
+  try { config = loadConfig(values.config); } catch (e) { console.error(`Gate could not run: ${e.message}`); return 2; }
   if (config.stack?.clock) config.stack.clock = anchored(config.stack.clock); // one start time for the mock, the app, restarts and every browser context
   if (lintOnly && !values.lint.length) { console.error('Gate could not run: --lint-only needs --lint <report>'); return 2; }
   const missing = lintMissing(config, values.lint);
@@ -196,14 +197,13 @@ export async function main(argv = process.argv.slice(2)) {
   let flows = [];
   if (!lintOnly) {
     const sel = values.flows;
-    const all = config.flows ?? [];
-    flows = sel === 'all' ? all : sel === 'main' ? all.filter((f) => (f.priority ?? 'main') === 'main') : sel.split(',').map((id) => all.find((f) => f.id === id) ?? (() => { throw new Error(`Flow "${id}" is not in ${values.config}`); })());
+    flows = selectFlows(config, sel === 'all' || sel === 'main' ? sel : sel.split(','), values.config);
   }
-  const kfPath = config.gate?.knownFailures ?? 'docs/accessibility/known-failures.json';
+  const kfPath = config.gate.knownFailures;
   const knownFailures = existsSync(kfPath) ? JSON.parse(readFileSync(kfPath, 'utf8')) : [];
   // Managed stack: the gate starts the mock and the app per data state (stack.app.start in the config), unless --no-stack.
   const managed = !lintOnly && managedStack(config, values['no-stack']);
-  const dir = join(resolve(config.docs?.rawOutput ?? '.a11y/'), new Date().toISOString().slice(0, 10), 'gate');
+  const dir = join(resolve(config.docs.rawOutput), new Date().toISOString().slice(0, 10), 'gate');
   const updateSnapshots = values['update-snapshots']; // computed once; the confirming walk never updates
   const walkFlows = (fl, update = false) => browserWalk(config, fl, { evidence: values.evidence, updateSnapshots: update, pruneSnapshots: update && values['prune-snapshots'] });
   // A dry run writes nothing under the gate folder, not even logs. A real run clears what an earlier run left, so a stale verdict can't be misread.

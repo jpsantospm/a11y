@@ -6,7 +6,8 @@ export { withDefaults } from './static/validate-config.mjs';
 
 /** Throws one Error whose `problems` lists every problem; `unreadable` marks a file that could not be read or parsed. */
 function invalid(path, problems, unreadable = false) {
-  return Object.assign(new Error(`${path} is not valid: ${problems.join('; ')}`), { problems, unreadable });
+  const message = unreadable ? problems[0] : `${path} is not valid:\n${problems.map((p) => `  - ${p}`).join('\n')}`;
+  return Object.assign(new Error(message), { problems, unreadable });
 }
 
 /** The validated config with the schema's defaults applied. */

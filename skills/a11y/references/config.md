@@ -38,7 +38,7 @@ The computed track and whether EU consumers are involved are derived, never stor
 |---|---|
 | `stack.framework` | Detected from `package.json` dependencies and files (`detect-stack.mjs`) |
 | `stack.e2e` | Detected: Playwright, Cypress or WebdriverIO and their config files |
-| `stack.lint` | `tool` detected. `config` is the gate-only config setup writes (`eslint.a11y.config.mjs`, `.htmlvalidate.a11y.json`), not the project's own; `detect-stack` reports the project's own as detection output (`lint.mainConfig`), never stored. `command` is what CI runs to produce the report and must run `config` (`<a11y> validate` warns if it doesn't mention it). A preset counts as `present` only when the config text turns it on, not when the package is merely installed; otherwise it is recommended per stack ([stacks.md](stacks.md)) |
+| `stack.lint` | `tool` detected. `config` is the gate-only config setup writes (`eslint.a11y.config.mjs`, `.htmlvalidate.a11y.json`), not the project's own; `detect-stack` reports the project's own as detection output (`lint.mainConfig`), never stored. `command` is required when `tool` is `eslint` or `html-validate`: it is what CI runs to produce the report and must run `config` (`<a11y> validate` warns if it doesn't mention it). A preset counts as `present` only when the config text turns it on, not when the package is merely installed; otherwise it is recommended per stack ([stacks.md](stacks.md)) |
 | `stack.ci` | Detected: `.github/workflows/`, `.gitlab-ci.yml` |
 | `stack.app.start` | Detected: the `dev` or `start` script; asked if neither exists. With PHP never taken from `package.json` (those scripts build assets): always asked |
 | `stack.app.setup` | Optional. Commands the gate runs, once, after the installs and before the app starts (for Laravel: composer install, `.env`, key, migrate). Suggested per stack, confirmed in setup |
@@ -99,7 +99,7 @@ A region that shows data computed from the mock's dates, even a legend or summar
 | `docs.statement` | Deferred to `walk` (Full, or Middle when a contract or tender asks): where the page is, if one exists |
 | `docs.rawOutput` | Not asked |
 | `docs.snapshots` | Not asked. Default `docs/accessibility/snapshots`; see `ariaSnapshot` under Flows |
-| `gate.knownFailures` | Not asked. Entries match on a normalised target (no list positions or state attributes): rules in `scripts/gate/README.md` § Volatile selectors |
+| `gate.knownFailures` | Not asked. Where the file lives; default `docs/accessibility/known-failures.json`. Entries match on a normalised target (no list positions or state attributes): rules in `scripts/gate/README.md` § Volatile selectors |
 | `gate.ci` | Deferred to `gate`: "Add CI now?" |
 | `gate.lightOnPhp` | Optional. Asked on Light + PHP, where there is no lint gate: `walk` (gate on the main flows), `pest` (`assertNoAccessibilityIssues()`) or `none` |
 

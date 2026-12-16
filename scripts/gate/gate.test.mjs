@@ -5,6 +5,9 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { runGate, GATE_SOURCES, lintMissing } from './gate.mjs';
 
+// A config that loads: the kit's example with the test's paths. Lint-only runs never walk its flows.
+const configWith = (docsAndGate) => JSON.stringify({ ...JSON.parse(readFileSync(new URL('../../schema/a11y.config.example.json', import.meta.url), 'utf8')), kit: { commit: 'a'.repeat(40) }, ...docsAndGate });
+
 const f = (id, severity = 'required', source = 'axe', flow = 'sign-in') => ({ id, flow, checkpoint: 'cp', rule: 'r', target: id, severity, source });
 const walkOf = (findings, flow = 'sign-in') => async () => [{ flow, findings, checkpoints: ['cp'] }];
 const entry = (id, flow = 'sign-in') => ({ id, flow, checkpoint: 'cp', rule: 'r', target: id, severity: 'required', reason: 'x', addedOn: '2026-11-25', ticket: '' });
@@ -75,7 +78,7 @@ test('main writes the seed file, and not on a dry run', async () => {
   const dir = mkdtempSync(join(tmpdir(), 'gate-seed-'));
   const kf = join(dir, 'sub', 'kf.json');
   const config = join(dir, 'a11y.config.json');
-  writeFileSync(config, JSON.stringify({ docs: { rawOutput: join(dir, 'raw') }, gate: { knownFailures: kf } }));
+  writeFileSync(config, configWith({ docs: { rawOutput: join(dir, 'raw') }, gate: { knownFailures: kf } }));
   const report = join(dir, 'lint.json');
   writeFileSync(report, JSON.stringify([{ filePath: '/x/a.jsx', messages: [{ ruleId: 'jsx-a11y/alt-text', severity: 2, line: 1, column: 1, message: 'm' }] }]));
   const quiet = async (args) => { const w = process.stdout.write; process.stdout.write = () => true; try { return await main(args); } finally { process.stdout.write = w; } };
@@ -222,7 +225,7 @@ test('main gathers a problem per bad --lint file and exits 2', async () => {
   const { main } = await import('./gate.mjs');
   const dir = mkdtempSync(join(tmpdir(), 'gate-lint-'));
   const config = join(dir, 'a11y.config.json');
-  writeFileSync(config, JSON.stringify({ docs: { rawOutput: join(dir, 'raw') }, gate: { knownFailures: join(dir, 'none.json') } }));
+  writeFileSync(config, configWith({ docs: { rawOutput: join(dir, 'raw') }, gate: { knownFailures: join(dir, 'none.json') } }));
   const good = join(dir, 'good.json'), broken = join(dir, 'broken.json'), missing = join(dir, 'missing.json');
   writeFileSync(good, '[]');
   writeFileSync(broken, '{ not json');
@@ -316,7 +319,7 @@ test('a real run overwrites the old result files; a dry run touches nothing unde
   const dir = mkdtempSync(join(tmpdir(), 'gate-stale-'));
   const config = join(dir, 'a11y.config.json');
   const raw = join(dir, 'raw');
-  writeFileSync(config, JSON.stringify({ docs: { rawOutput: raw }, gate: { knownFailures: join(dir, 'none.json') } }));
+  writeFileSync(config, configWith({ docs: { rawOutput: raw }, gate: { knownFailures: join(dir, 'none.json') } }));
   const good = join(dir, 'good.json');
   writeFileSync(good, '[]');
   const gateDir = join(raw, new Date().toISOString().slice(0, 10), 'gate');
@@ -397,7 +400,7 @@ test('main reports every unusable lint report by path and exits 2', async () => 
   const { main } = await import('./gate.mjs');
   const dir = mkdtempSync(join(tmpdir(), 'gate-lint-'));
   const config = join(dir, 'a11y.config.json');
-  writeFileSync(config, JSON.stringify({ docs: { rawOutput: join(dir, 'raw') }, gate: { knownFailures: join(dir, 'kf.json') } }));
+  writeFileSync(config, configWith({ docs: { rawOutput: join(dir, 'raw') }, gate: { knownFailures: join(dir, 'kf.json') } }));
   const good = join(dir, 'good.json'), bad = join(dir, 'bad.json'), missing = join(dir, 'missing.json'), shape = join(dir, 'shape.json');
   writeFileSync(good, '[]');
   writeFileSync(bad, '{not json');
@@ -415,4 +418,20 @@ test('main reports every unusable lint report by path and exits 2', async () => 
   assert.ok(lines[3].startsWith(`  - ${shape}: the lint report is not a list of file results`));
   assert.ok(!out.includes(good));
   assert.match(out, /Known failures were not compared, because of the problems above\.\nNo valid result, so the gate fails\. It never passes silently\.\n$/);
+});
+
+test('main exits 2 on an invalid config, naming every problem', async () => {
+  const { main } = await import('./gate.mjs');
+  const dir = mkdtempSync(join(tmpdir(), 'gate-invalid-'));
+  const config = join(dir, 'a11y.config.json');
+  writeFileSync(config, JSON.stringify({ ...JSON.parse(configWith({})), password: 'x', stack: { framework: 'react', lint: { tool: 'eslint' } } }));
+  let err = '';
+  const write = console.error;
+  console.error = (s) => { err += `${s}\n`; };
+  let code;
+  try { code = await main(['--lint-only', '--config', config, '--lint', 'x.json']); } finally { console.error = write; }
+  assert.equal(code, 2);
+  assert.match(err, /^Gate could not run: .*is not valid:/);
+  assert.match(err, /password/);
+  assert.match(err, /\/stack\/lint.*command/);
 });
