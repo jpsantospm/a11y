@@ -67,3 +67,17 @@ test('ciRefusal: --update-snapshots is refused when CI is set', () => {
   assert.equal(ciRefusal({}), null);
   assert.equal(ciRefusal({ CI: '' }), null);
 });
+
+test('hasSnapshotFiles: false for no folder or no .yml, true for a .yml at any depth', async () => {
+  const { mkdtempSync, mkdirSync, writeFileSync } = await import('node:fs');
+  const { tmpdir } = await import('node:os');
+  const { join } = await import('node:path');
+  const { hasSnapshotFiles } = await import('./snapshot.mjs');
+  const dir = mkdtempSync(join(tmpdir(), 'snaps-'));
+  assert.equal(hasSnapshotFiles(join(dir, 'none')), false);
+  mkdirSync(join(dir, 'flow'));
+  writeFileSync(join(dir, 'flow', 'note.txt'), 'x');
+  assert.equal(hasSnapshotFiles(dir), false);
+  writeFileSync(join(dir, 'flow', 'nav.yml'), '- a');
+  assert.equal(hasSnapshotFiles(dir), true);
+});

@@ -4,14 +4,17 @@ import { dirname, join, relative } from 'node:path';
 import { SEVERITY, SOURCE, makeFinding } from '../findings.mjs';
 
 export const SNAPSHOT_RULES = Object.freeze({ CHANGED: 'aria-snapshot-changed', MISSING: 'aria-snapshot-missing' });
-/** What a comparison or a walk did with one file. `pruned` is an orphan deleted with --prune-snapshots. */
-export const SNAPSHOT_STATUS = Object.freeze({ SAME: 'same', CREATED: 'created', UPDATED: 'updated', CHANGED: 'changed', MISSING: 'missing', PRUNED: 'pruned' });
+/** What a comparison or a walk did with one file. `pruned` is an orphan deleted with --prune-snapshots; `skipped` a missing file the gate does not compare (no snapshot exists yet). */
+export const SNAPSHOT_STATUS = Object.freeze({ SAME: 'same', CREATED: 'created', UPDATED: 'updated', CHANGED: 'changed', MISSING: 'missing', PRUNED: 'pruned', SKIPPED: 'skipped' });
 export const SNAPSHOT_WCAG = Object.freeze(['1.3.1', '4.1.2']);
 
 export const isSnapshotFinding = (f) => Object.values(SNAPSHOT_RULES).includes(f?.rule);
 
 /** `<dir>/<flow>/<name>.yml`; with `width` (step has `widths`): `<name>-<width>.yml`. */
 export const snapshotPath = (dir, flow, name, width) => join(dir, flow, `${name}${width == null ? '' : `-${width}`}.yml`);
+
+/** Whether any `*.yml` snapshot file exists under `dir`. */
+export const hasSnapshotFiles = (dir) => existsSync(dir) && readdirSync(dir, { recursive: true }).some((f) => String(f).endsWith('.yml'));
 
 /** Exit-2 reason when --update-snapshots is asked for in CI (it would rewrite the baseline of the run it should judge), else null. */
 export const ciRefusal = (env = process.env) => (env.CI ? '--update-snapshots is refused when CI is set: update snapshots locally and commit the files' : null);

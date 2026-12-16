@@ -177,6 +177,22 @@ test('ariaSnapshot step: --update writes the file, unchanged passes, a rename or
   assert.ok(upd.snapshots.every((s) => s.status === 'updated'));
 });
 
+test('snapshotsOptional: with no snapshot file a missing one is skipped, not a finding; with one present it is a finding again', async (t) => {
+  if (skip) return t.skip(skip);
+  PAGES['/snap5'] = snapPage('Save');
+  const dir = mkdtempSync(join(tmpdir(), 'snaps-'));
+  const flows = [{ id: 'snap5', widths: [1280], steps: [{ goto: '/snap5' }, { ariaSnapshot: { css: 'main' }, name: 'main' }, { ariaSnapshot: { css: 'nav' }, name: 'nav' }, { scan: 'page' }] }];
+  const config = { flows, stack: { app: { baseUrl: base } }, docs: { snapshots: dir } };
+  const run = (opts) => walkWithDefaults(config, flows, { only: ['axe'], ...opts }).then((r) => r[0]);
+  const optional = await run({ snapshotsOptional: true });
+  assert.deepEqual(optional.findings.filter((f) => f.rule.startsWith('aria-snapshot')), []);
+  assert.deepEqual(optional.snapshots.map((s) => s.status), ['skipped', 'skipped']);
+  assert.equal(existsSync(join(dir, 'snap5')), false, 'nothing is written');
+  assert.equal((await run()).findings.filter((f) => f.rule === 'aria-snapshot-missing').length, 2, 'the walk on its own still reports it');
+  writeFileSync(join(dir, 'other.yml'), '- a');
+  assert.equal((await run({ snapshotsOptional: true })).findings.filter((f) => f.rule === 'aria-snapshot-missing').length, 2);
+});
+
 test('a flow that fails at its second page keeps the first scan and reports the error', async (t) => {
   if (skip) return t.skip(skip);
   const flows = [{ id: 'fail', widths: [1280], steps: [{ goto: '/start' }, { scan: 'first' }, { goto: '/boom' }, { scan: 'second' }] }];

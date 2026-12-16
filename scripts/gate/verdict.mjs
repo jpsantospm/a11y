@@ -1,6 +1,6 @@
 // The gate's verdict: what gates, and the order of the rules. Plain data in, plain data out: no text, no I/O.
 import { compare, seed as seedEntriesOf, confirm as confirmDiff, flowsToConfirm, pairUp } from './ratchet.mjs';
-import { SOURCE } from '../findings.mjs';
+import { SEVERITY, SOURCE } from '../findings.mjs';
 import { isSnapshotFinding, SNAPSHOT_RULES } from '../walk/snapshot.mjs';
 
 // Heuristic checks (focus visibility, contrast estimates, order, reflow...) are too noisy for a gate.
@@ -16,7 +16,7 @@ export const gatedFindings = (flows, lintFindings) => [...gatedOf(flows), ...lin
 export const isDifference = (f) => f.rule === SNAPSHOT_RULES.CHANGED;
 
 /** What kind of verdict: the shape of the result depends on it. */
-export const VERDICT_KINDS = Object.freeze({ REFUSED: 'refused', CONFIRM_FAILED: 'confirm-failed', SEED: 'seed', JUDGED: 'judged' });
+export const VERDICT_KINDS = Object.freeze({ REFUSED: 'refused', CONFIRM_FAILED: 'confirm-failed', SEED: 'seed', JUDGED: 'judged', REPORT: 'report' });
 
 /**
  * The rules, in order: scope, seed refusal (before any second walk), the flows to confirm, the merge of both walks,
@@ -27,9 +27,18 @@ export const VERDICT_KINDS = Object.freeze({ REFUSED: 'refused', CONFIRM_FAILED:
  *   CONFIRM_FAILED  { ids, problems }: the second walk failed
  *   SEED            { seedEntries, unstable, snapshotFails }
  *   JUDGED          { newFailures, stale, snapshotFails, unstable, confirmed, skipped, judged, acceptedCount, ignoredCount }
+ *   REPORT          { required, others, snapshotFails }: no known-failures file (knownFailures null) and not seeding; nothing is compared,
+ *                   there is no second walk. others: the count of each other severity. Code 1 when anything required was found.
  */
 export async function verdict({ flows, lintFindings = [], linted = false, knownFailures = [], seed: seedOpts, confirm }) {
   const findings = gatedFindings(flows, lintFindings);
+  if (knownFailures === null && !seedOpts) {
+    const { newFailures: required, ignored } = compare(findings, []); // every required finding is "found": there is nothing to compare with
+    const others = Object.fromEntries([SEVERITY.RECOMMENDED, SEVERITY.OPTIONAL, SEVERITY.NEEDS_HUMAN].map((s) => [s, ignored.filter((f) => f.severity === s).length]));
+    const snapshotFails = snapshotsOf(flows);
+    return { kind: VERDICT_KINDS.REPORT, code: required.length + snapshotFails.length ? 1 : 0, findings: [...findings, ...snapshotFails], required, others, snapshotFails };
+  }
+  knownFailures ??= []; // seeding with no file: the file is created
   const scope = new Set(flows.map((r) => r.flow));
   if (linted) scope.add('static'); // a partial run can only judge the entries of the flows it walked (and static, when lint ran)
   const judged = knownFailures.filter((e) => scope.has(e.flow));
