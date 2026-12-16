@@ -197,10 +197,14 @@ test('a click whose document answers 500 after the step returned is still caught
   if (skip) return t.skip(skip);
   await withStepper({}, async (stepper) => {
     await stepper.run({ goto: '/start' });
-    await assert.rejects(async () => {
-      await stepper.run({ click: { role: 'link', name: 'Break' } });
-      await stepper.run({ scan: 'never' });
-    }, /responded 500/);
+    // The document answer can land while the click waits for its navigation (the click rejects) or just after it
+    // returns (the scan rejects): either way the 500 stops the flow before the scan's checks.
+    const clicked = await stepper.run({ click: { role: 'link', name: 'Break' } }).then((ev) => ev, (e) => e);
+    if (clicked instanceof Error) assert.match(clicked.message, /responded 500/);
+    else {
+      assert.deepEqual(clicked, { kind: 'none' });
+      await assert.rejects(stepper.run({ scan: 'never' }), /responded 500/);
+    }
   });
 });
 

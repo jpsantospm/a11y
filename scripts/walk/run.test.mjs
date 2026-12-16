@@ -175,6 +175,26 @@ test('ariaSnapshot step: --update writes the file, unchanged passes, a rename or
   assert.ok(upd.snapshots.every((s) => s.status === 'updated'));
 });
 
+test('a flow that fails at its second page keeps the first scan and reports the error', async (t) => {
+  if (skip) return t.skip(skip);
+  const flows = [{ id: 'fail', widths: [1280], steps: [{ goto: '/start' }, { scan: 'first' }, { goto: '/boom' }, { scan: 'second' }] }];
+  const [r] = await walkFlows({ flows, stack: { app: { baseUrl: base } } }, flows, { only: ['axe'] });
+  assert.equal(r.errors.length, 1);
+  assert.match(r.errors[0], /responded 500/);
+  assert.deepEqual(r.checkpoints, ['first']);
+});
+
+test('ariaSnapshot on a hidden region errors the flow and writes no file', async (t) => {
+  if (skip) return t.skip(skip);
+  PAGES['/snap4'] = '<html lang="en"><head><title>s</title></head><body><main><h1>Home</h1><div class="wide" style="display:none"><p>x</p></div></main></body></html>';
+  const dir = mkdtempSync(join(tmpdir(), 'snaps-'));
+  const flows = [{ id: 'snap4', widths: [1280], steps: [{ goto: '/snap4' }, { ariaSnapshot: { css: '.wide' }, name: 'wide' }, { scan: 'page' }] }];
+  const [r] = await walkFlows({ flows, stack: { app: { baseUrl: base } }, docs: { snapshots: dir } }, flows, { only: ['axe'], updateSnapshots: true });
+  assert.match(r.errors[0], /ariaSnapshot `wide`: region not visible at 1280px/);
+  assert.deepEqual(r.snapshots, []);
+  assert.ok(!existsSync(join(dir, 'snap4', 'wide.yml')));
+});
+
 test('orphan snapshot files are listed after a walk and deleted only with pruneSnapshots', async (t) => {
   if (skip) return t.skip(skip);
   PAGES['/snap3'] = '<html lang="en"><head><title>s</title></head><body><main><h1>Home</h1></main></body></html>';
