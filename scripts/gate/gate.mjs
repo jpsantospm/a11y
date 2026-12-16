@@ -133,6 +133,7 @@ export async function runGate({ walk, confirm, lint, knownFailures = [], seed: s
     if (seedOpts.dryRun) return { code, findings, output: `${head}Dry run: nothing written. ${seedOpts.file} is unchanged.\n` };
     return { code, findings, seedEntries: entries, output: `${head}Seeded ${entries.length} known failure(s) into ${seedOpts.file}. Give each a reason and a ticket.\n${snapshotFails.length ? `${snapshotFails.length} ARIA snapshot difference(s) were not seeded: accept them with --update-snapshots.\n` : ''}` };
   }
+  if (kind !== VERDICT_KINDS.JUDGED) throw new Error(`unknown verdict kind ${kind}`);
   const { newFailures, stale, snapshotFails, unstable, confirmed, skipped, judged, acceptedCount, ignoredCount } = result;
   const out = groupText ? groupText.trimEnd().split('\n') : [];
   if (confirmed.length) out.push(`Confirmed by a second walk of: ${confirmed.join(', ')}.`);

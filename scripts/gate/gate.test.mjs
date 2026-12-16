@@ -144,7 +144,8 @@ test('seed --dry-run prints the same summary as the real seed, with the flows, a
   const dry = await runGate({ walk: walkOf(fs), knownFailures: [], seed: { ...base, file: join(dir, 'dry.json'), dryRun: true } });
   const real = await runGate({ walk: walkOf(fs), knownFailures: [], seed: { ...base, file: join(dir, 'real.json') } });
   assert.equal(dry.code, 0);
-  assert.equal(existsSync(join(dir, 'dry.json')), false);
+  assert.equal(dry.seedEntries, undefined); // a dry run returns nothing to write
+  assert.ok(real.seedEntries.length);
   assert.match(dry.output, /3 required finding\(s\) in 2 rule\(s\)/);
   assert.match(dry.output, /Flows:.*checkout 1.*home 2/s);
   assert.match(dry.output, /Dry run: nothing written/);
