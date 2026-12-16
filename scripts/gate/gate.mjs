@@ -28,7 +28,7 @@ export function seedSummary(entries) {
   return `Seed summary: ${entries.length} required finding(s) in ${counts.size} rule(s)\n${rows.join('\n')}${rows.length ? '\n' : ''}Flows: ${flowRow || 'none'}\n`;
 }
 
-/** Exit-2 reason when the config says the project lints but no report was given. */
+/** Exit-2 reason when the config says the project lints but no report was given. `config` is a loaded one (see config.mjs). */
 export function lintMissing(config, lintPaths) {
   if (!lintEnabled(config) || lintPaths.length) return null;
   const { tool, command } = config.stack.lint;

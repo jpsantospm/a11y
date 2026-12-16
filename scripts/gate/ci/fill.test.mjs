@@ -8,6 +8,7 @@ import { fileURLToPath } from 'node:url';
 import { parse } from 'yaml';
 import { fillTemplate as fillWith, parseBlocks, render, lintReportPath, detectProject } from './fill.mjs';
 import { envNames } from '../../config.mjs';
+import { exampleConfig } from '../../config.test-helper.mjs';
 
 // A git hook exports GIT_* variables that would point the temporary repos these tests create at the outer repo.
 for (const k of ['GIT_DIR', 'GIT_INDEX_FILE', 'GIT_WORK_TREE', 'GIT_PREFIX']) delete process.env[k];
@@ -31,9 +32,9 @@ const plainHtml = {
 
 // A config the CLI accepts: the kit's example with the test's commit; `stack` and `flows` are filled up to what the schema requires.
 const onDisk = (over = {}) => {
-  const example = JSON.parse(readFileSync(new URL('../../../schema/a11y.config.example.json', import.meta.url), 'utf8'));
+  const example = exampleConfig(COMMIT);
   const { stack, flows, ...rest } = over;
-  return { ...example, kit: { commit: COMMIT }, ...rest, ...(stack ? { stack: { e2e: example.stack.e2e, ci: example.stack.ci, ...stack } } : {}),
+  return { ...example, ...rest, ...(stack ? { stack: { e2e: example.stack.e2e, ci: example.stack.ci, ...stack } } : {}),
     ...(flows ? { flows: flows.map((f) => ({ story: 'a story', priority: 'main', ...f })) } : {}) };
 };
 
@@ -326,7 +327,9 @@ test('main reads kit.commit from the config; --commit is gone; a short sha is re
   assert.match(fill().stdout, new RegExp(`A11Y_COMMIT: ${COMMIT}`));
   assert.notEqual(fill('--commit', 'd'.repeat(40)).status, 0); // the pin lives only in kit.commit
   write({ commit: 'abc' });
-  assert.notEqual(fill().status, 0);
+  const short = fill();
+  assert.notEqual(short.status, 0);
+  assert.match(short.stderr, /\/kit\/commit/);
   write(null);
   assert.notEqual(fill().status, 0);
 });

@@ -344,3 +344,10 @@ test('stack.clock: a good config passes; a missing field, an extra key, a bad ti
   has(validateConfig(withClock({ time: '2026-12-02T10:00:00', timeZone: '+01:00' })), '/stack/clock: timeZone "+01:00"');
   has(validateConfig(withClock({ time: '2026-03-29T01:30:00', timeZone: 'Europe/Lisbon' })), '/stack/clock: 2026-03-29T01:30:00 does not exist in Europe/Lisbon');
 });
+
+test('a lint tool without a command gives the specific error, not "must match then schema"', () => {
+  const c = example(); c.stack.lint = { tool: 'eslint' };
+  const errors = validateConfig(c);
+  assert.ok(errors.length > 0);
+  assert.ok(!errors.some((e) => e.includes('must match "then" schema')));
+});

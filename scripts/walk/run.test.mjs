@@ -2,7 +2,9 @@ import test, { before, after } from 'node:test';
 import assert from 'node:assert/strict';
 import http from 'node:http';
 import { chromium } from '@playwright/test';
-import { walkFlows as walkValidated } from './run.mjs';
+import { mkdtempSync, readFileSync, existsSync, writeFileSync, mkdirSync } from 'node:fs';
+import { join } from 'node:path';
+import { walkFlows as walkValidated, main as walkMain } from './run.mjs';
 import { withDefaults } from '../config.mjs';
 
 // walkFlows takes a loaded config, which carries the schema's defaults; these fixtures are partial, so they get them here.
@@ -54,7 +56,7 @@ test('`after` reuses the setup flow storageState once per width; widths limit fl
   assert.equal(by.wide.checkpoints[0], 'wide only');
 });
 
-import { spotConfig, resolveRun, DEFAULT_WIDTHS } from './run.mjs';
+import { spotConfig, resolveRun } from './run.mjs';
 import { GATE_CHECKS } from './checks.mjs';
 import { tmpdir } from 'node:os';
 
@@ -79,7 +81,7 @@ test('--url with --config: --url wins, with a one-line note; the config file is 
 
 test('a url that is not http(s) is rejected; widths default to the walk defaults', () => {
   assert.throws(() => resolveRun({ url: 'not a url' }), /--url/);
-  assert.deepEqual(spotConfig('http://x.test/').widths ?? DEFAULT_WIDTHS, DEFAULT_WIDTHS);
+  assert.deepEqual(spotConfig('http://x.test/').widths, [320, 1280]);
 });
 
 import { probeReady } from './run.mjs';
@@ -142,8 +144,6 @@ test('noteScanned merges a scan whose URL differs only in the query and notes it
   assert.deepEqual([...m.values()].map((p) => [p.url, p.queryVaries ?? false]), [['https://k.test/auth', true], ['https://k.test/home', false]]);
 });
 
-import { mkdtempSync, readFileSync, existsSync, writeFileSync, mkdirSync } from 'node:fs';
-import { join } from 'node:path';
 
 const snapPage = (label, level = 2) => `<html lang="en"><head><title>s</title></head><body><main><h1>Home</h1><nav aria-label="Main"><button>${label}</button></nav><h${level}>Section</h${level}></main></body></html>`;
 
@@ -217,13 +217,10 @@ test('orphan snapshot files are listed after a walk and deleted only with pruneS
   assert.deepEqual((await run()).orphans, []);
 });
 
-import { main as walkMain } from './run.mjs';
-import { mkdtempSync as mkTmp, writeFileSync as writeTmp } from 'node:fs';
-import { join as joinPath } from 'node:path';
 
 test('main exits 1 on an invalid config, naming every problem', async () => {
-  const file = joinPath(mkTmp(joinPath(tmpdir(), 'walk-invalid-')), 'a11y.config.json');
-  writeTmp(file, JSON.stringify({ kit: { commit: 'a'.repeat(40) }, password: 'x' }));
+  const file = join(mkdtempSync(join(tmpdir(), 'walk-invalid-')), 'a11y.config.json');
+  writeFileSync(file, JSON.stringify({ kit: { commit: 'a'.repeat(40) }, password: 'x' }));
   let err = '';
   const write = console.error;
   console.error = (s) => { err += `${s}\n`; };

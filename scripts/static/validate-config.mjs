@@ -38,12 +38,14 @@ function describe(err) {
 const FIND_COMMIT = "the skill's commit from skills-lock.json, else the first field of `git ls-remote https://github.com/jpsantospm/a11y HEAD`";
 export const MISSING_KIT = `kit.commit is missing: add it with ${FIND_COMMIT} (configs written before 2026-11-28 lack it)`;
 
-export function validateConfig(config) {
+/** The problems of a config, as messages; empty when valid. Leaves `config` as it is (the schema's defaults are applied to a copy). */
+export function validateConfig(input) {
+  const config = input && typeof input === 'object' ? structuredClone(input) : input;
   const errors = [];
   if (config && typeof config === 'object' && config.kit?.commit === undefined) return [`/kit: ${MISSING_KIT}`];
   if (!validateSchema(config)) {
-    // oneOf noise: keep the specific errors, drop the generic "must match exactly one schema" ones.
-    const specific = validateSchema.errors.filter((e) => e.keyword !== 'oneOf');
+    // oneOf and if noise: keep the specific errors, drop the generic "must match exactly one schema" and "must match then schema" ones.
+    const specific = validateSchema.errors.filter((e) => e.keyword !== 'oneOf' && e.keyword !== 'if');
     for (const e of specific.length ? specific : validateSchema.errors) errors.push(describe(e));
     return errors;
   }
@@ -135,11 +137,7 @@ if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.ur
   try {
     config = loadConfig(path);
   } catch (e) {
-    if (e.unreadable) console.error(e.problems[0]);
-    else {
-      console.error(`${path} is not valid:`);
-      for (const p of e.problems ?? [e.message]) console.error(`  - ${p}`);
-    }
+    console.error(e.message);
     process.exit(1);
   }
   for (const w of configWarnings(config)) console.error(`warning: ${w}`);

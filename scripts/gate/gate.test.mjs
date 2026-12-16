@@ -4,9 +4,10 @@ import { mkdtempSync, mkdirSync, writeFileSync, readFileSync, existsSync } from 
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { runGate, GATE_SOURCES, lintMissing } from './gate.mjs';
+import { exampleConfig } from '../config.test-helper.mjs';
 
 // A config that loads: the kit's example with the test's paths. Lint-only runs never walk its flows.
-const configWith = (docsAndGate) => JSON.stringify({ ...JSON.parse(readFileSync(new URL('../../schema/a11y.config.example.json', import.meta.url), 'utf8')), kit: { commit: 'a'.repeat(40) }, ...docsAndGate });
+const configWith = (docsAndGate) => JSON.stringify({ ...exampleConfig(), ...docsAndGate });
 
 const f = (id, severity = 'required', source = 'axe', flow = 'sign-in') => ({ id, flow, checkpoint: 'cp', rule: 'r', target: id, severity, source });
 const walkOf = (findings, flow = 'sign-in') => async () => [{ flow, findings, checkpoints: ['cp'] }];

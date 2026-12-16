@@ -11,9 +11,8 @@ import { SEVERITIES, DEFAULT_TARGET } from '../findings.mjs';
 import { afterChain } from '../flows.mjs';
 import { stepperFor } from './steps.mjs';
 import { compareSnapshot, snapshotFinding, snapshotPath, orphanSnapshots, ciRefusal, snapshotSummary, SNAPSHOT_STATUS } from './snapshot.mjs';
-import { loadConfig, selectFlows, withDefaults } from '../config.mjs';
+import { loadConfig, selectFlows, withDefaults, envNames } from '../config.mjs';
 
-export const DEFAULT_WIDTHS = withDefaults({}).widths; // the schema's default
 export const viewportFor = (width) => ({ width, height: width <= 390 ? 800 : 900 });
 
 const NEVER_CHECKED = [
@@ -158,13 +157,7 @@ export function noteScanned(scanned, p) {
 }
 
 /** Names of the environment variables the flows' fill steps need (`valueEnv`) that are not set. Names only, never values. An empty value counts as unset. */
-export function missingEnv(flows, env = process.env) {
-  const names = new Set();
-  for (const f of flows) {
-    for (const s of f.steps) if (s.valueEnv) names.add(s.valueEnv);
-  }
-  return [...names].filter((n) => !env[n]).sort();
-}
+export const missingEnv = (flows, env = process.env) => envNames(flows).filter((n) => !env[n]);
 
 /** `flows` plus the setup flows they run `after`, following chains, each once. Throws on an unknown setup flow or a cycle. */
 export function withSetups(flows, known) {
