@@ -9,6 +9,7 @@ import { walkFlows, main, spotConfig, resolveRun, probeReady, withSetups, noteSc
 import { GATE_CHECKS } from './checks.mjs';
 import { withDefaults } from '../config.mjs';
 import { reporter } from '../output.mjs';
+import { fakeStream } from '../stream.test-helper.mjs';
 
 // walkFlows takes a loaded config, which carries the schema's defaults; these fixtures are partial, so they get them here.
 const walkWithDefaults = (config, ...rest) => walkFlows(withDefaults(config), ...rest);
@@ -228,15 +229,13 @@ test('main exits 1 on an invalid config, naming every problem', async () => {
   assert.match(err, /password/);
 });
 
-const sink = (tty = false) => { const s = { out: '', isTTY: tty, write(x) { s.out += x; return true; } }; return s; };
-
 test('walkFlows with a reporter writes one step per flow x width, plain when not a TTY', async (t) => {
   if (skip) return t.skip(skip);
   PAGES['/prog'] = '<html lang="en"><head><title>p</title></head><body><main><h1>P</h1></main></body></html>';
   const flows = [{ id: 'prog', widths: [320, 1280], steps: [{ goto: '/prog' }, { scan: 'page' }] }, { id: 'bad', widths: [320], steps: [{ goto: '/boom' }, { scan: 'page' }] }];
   const config = { flows, stack: { app: { baseUrl: base } } };
   const lines = async (level) => {
-    const s = sink();
+    const s = fakeStream();
     await walkWithDefaults(config, flows, { only: ['axe'], report: reporter({ stream: s, env: {}, level }) });
     return s.out;
   };
@@ -259,14 +258,34 @@ test('main: progress on stderr, result on stdout, levels and flags', async (t) =
   const flow = { id: 'mainp', story: 's', priority: 'main', steps: [{ goto: '/mainp' }, { scan: 'page' }] };
   writeFileSync(file, JSON.stringify({ ...example, kit: { commit: 'a'.repeat(40) }, widths: [320], docs: { ...example.docs, rawOutput: join(root, 'raw') }, stack: { ...example.stack, app: { ...example.stack.app, start: 'x', baseUrl: base } }, flows: [flow] }));
   const run = async (flag) => {
-    const [stdout, stderr] = [sink(), sink()];
+    const [stdout, stderr] = [fakeStream(), fakeStream()];
     const code = await main(['--config', file, '--out', join(root, 'raw'), ...flag], { stdout, stderr, env: {} });
     return { code, stdout: stdout.out, stderr: stderr.out };
   };
+  // a second config with one failing flow: the result lists why, also with --quiet, coloured by role when forced
+  const badFile = join(root, 'bad.config.json');
+  writeFileSync(badFile, JSON.stringify({ ...JSON.parse(readFileSync(file, 'utf8')), flows: [{ id: 'bad', story: 's', priority: 'main', steps: [{ goto: '/boom' }, { scan: 'page' }] }] }));
+  const runBad = async (flag, env = {}) => {
+    const [stdout, stderr] = [fakeStream(), fakeStream()];
+    const code = await main(['--config', badFile, '--out', join(root, 'raw'), ...flag], { stdout, stderr, env });
+    return { code, stdout: stdout.out, stderr: stderr.out };
+  };
+  const errLine = /^ {3}✗ bad @ 320px: .+\n$/m;
+  const bd = await runBad([]);
+  assert.equal(bd.code, 1);
+  assert.match(bd.stdout, /\(\d+ findings?, 1 error\)\n/);
+  assert.match(bd.stdout, errLine);
+  assert.doesNotMatch(bd.stdout, /\x1b/);
+  const bq = await runBad(['--quiet']);
+  assert.equal(bq.stderr, '');
+  assert.match(bq.stdout, errLine);
+  const bc = await runBad([], { FORCE_COLOR: '1' });
+  assert.match(bc.stdout, /^\x1b\[31m wrote /m);
+  assert.match(bc.stdout, /\x1b\[31m {3}✗ bad @ 320px: /);
   const d = await run([]);
   assert.equal(d.code, 0, d.stderr);
   assert.equal(d.stderr, '✓ mainp @ 320px\n');
-  assert.match(d.stdout, /^ wrote .+ \(\d+ findings\)\n$/);
+  assert.match(d.stdout, /^ wrote .+ \(\d+ findings?\)\n$/);
   const q = await run(['--quiet']);
   assert.equal(q.stderr, '');
   assert.match(q.stdout, /wrote/);

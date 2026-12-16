@@ -1,11 +1,9 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { useColor, styler, reporter, plural } from './output.mjs';
-
-const stream = (isTTY) => {
-  const s = { isTTY, out: '', write(t) { s.out += t; return true; } };
-  return s;
-};
+import { EventEmitter } from 'node:events';
+import { spawnSync } from 'node:child_process';
+import { useColor, styler, reporter, plural, LEVEL, levelOf } from './output.mjs';
+import { fakeStream as stream } from './stream.test-helper.mjs';
 
 test('useColor: TTY on, piped off', () => {
   assert.equal(useColor(stream(true), {}), true);
@@ -79,14 +77,39 @@ test('spinner step on a TTY redraws the line and resolves with ✓/✗', async (
   assert.ok(s.out.endsWith('\r\x1b[2K✗ Bad\n'));
 });
 
-test('spinner timer is unref’d so it never keeps the process alive', () => {
+test('a process with a spinner step open on a TTY can still exit', () => {
+  const code = `import { reporter } from './scripts/output.mjs';
+    const out = { isTTY: true, write() { return true; } };
+    reporter({ stream: out, env: {}, interval: 1000 }).step('open');`;
+  const r = spawnSync(process.execPath, ['--input-type=module', '-e', code], { timeout: 5000 });
+  assert.equal(r.status, 0);
+});
+
+test('exiting with a spinner open clears the line; the handler is gone once the step resolves', () => {
+  const proc = new EventEmitter();
   const s = stream(true);
-  const a = reporter({ stream: s, env: {}, interval: 1000 }).step('x');
+  const r = reporter({ stream: s, env: {}, interval: 1000, proc });
+  const a = r.step('open');
+  assert.equal(proc.listenerCount('exit'), 1);
+  const before = s.out;
+  proc.emit('exit');
+  assert.equal(s.out, `${before}\r\x1b[2K`);
   a.pass();
-  const r = reporter({ stream: s, env: {}, interval: 1000 });
-  const step = r.step('y');
-  assert.equal(step.timer.hasRef(), false);
-  step.pass();
+  assert.equal(proc.listenerCount('exit'), 0);
+  r.step('plain-less quiet').fail();
+  assert.equal(proc.listenerCount('exit'), 0);
+  const p = reporter({ stream: stream(false), env: {}, proc });
+  p.step('x');
+  assert.equal(proc.listenerCount('exit'), 0, 'no listener without a live spinner');
+});
+
+test('LEVEL is a frozen const object and levelOf maps the flags to it', () => {
+  assert.ok(Object.isFrozen(LEVEL));
+  assert.deepEqual({ ...LEVEL }, { QUIET: 'quiet', DEFAULT: 'default', VERBOSE: 'verbose' });
+  assert.equal(levelOf({ quiet: true, verbose: false }), LEVEL.QUIET);
+  assert.equal(levelOf({ quiet: false, verbose: true }), LEVEL.VERBOSE);
+  assert.equal(levelOf({ quiet: false, verbose: false }), LEVEL.DEFAULT);
+  assert.equal(levelOf({ quiet: true, verbose: true }), null);
 });
 
 test('resolving twice prints once', () => {
@@ -99,7 +122,7 @@ test('resolving twice prints once', () => {
 
 test('levels: quiet prints nothing', () => {
   const s = stream(true);
-  const r = reporter({ stream: s, env: {}, level: 'quiet' });
+  const r = reporter({ stream: s, env: {}, level: LEVEL.QUIET });
   const a = r.step('x');
   a.detail('d');
   a.verbose('v');
@@ -116,7 +139,7 @@ test('levels: verbose lines show only at verbose', () => {
   d.step('x').verbose('hidden too');
   assert.equal(def.out, '');
   const verb = stream(false);
-  const v = reporter({ stream: verb, env: {}, level: 'verbose' });
+  const v = reporter({ stream: verb, env: {}, level: LEVEL.VERBOSE });
   v.verbose('shown');
   const st = v.step('x');
   st.verbose('shown too');
