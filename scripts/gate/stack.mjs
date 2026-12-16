@@ -64,29 +64,45 @@ export async function runSetup(config, { logDir, env = {}, onEvent = () => {}, t
   const commands = config.stack?.app?.setup ?? [];
   if (!commands.length) return;
   const done = timed(onEvent, STACK_STEP.setup, { log: join(logDir, 'app-setup.log') });
-  try { await setupCommands(config, commands, { logDir, env, timeoutMs }); } catch (e) { done(STACK_STATUS.fail); throw e; }
+  const running = { child: null }; // the setup command in flight, for the signal handlers
+  let stopping = false;
+  const onSignal = (sig) => {
+    if (stopping) return; // repeats must not interrupt the exit
+    stopping = true;
+    killGroup(running.child);
+    done(STACK_STATUS.fail);
+    process.exit(signalExitCode(sig));
+  };
+  const handlers = HANDLED_SIGNALS.map((sig) => [sig, () => onSignal(sig)]);
+  for (const [sig, h] of handlers) process.on(sig, h);
+  try { await setupCommands(config, commands, { logDir, env, timeoutMs, running }); } catch (e) { done(STACK_STATUS.fail); throw e; } finally {
+    for (const [sig, h] of handlers) process.off(sig, h);
+  }
   done(STACK_STATUS.ok);
 }
 
-async function setupCommands(config, commands, { logDir, env, timeoutMs }) {
+const killGroup = (child) => { if (child?.pid) try { process.kill(-child.pid, 'SIGKILL'); } catch { /* already gone */ } };
+
+async function setupCommands(config, commands, { logDir, env, timeoutMs, running }) {
   mkdirSync(logDir, { recursive: true });
   const log = join(logDir, 'app-setup.log');
   const base = { ...process.env, ...config.stack?.mockBackend?.env, ...env };
   const fd = openSync(log, 'a');
   try {
     for (const command of commands) {
-      const r = await runCommand(command, { env: { ...base, ...clockEnv(config.stack?.clock, base) }, fd, timeoutMs });
+      const r = await runCommand(command, { env: { ...base, ...clockEnv(config.stack?.clock, base) }, fd, timeoutMs, running });
       if (r.timedOut) throw new Error(`app setup timed out (\`${command}\`, ${timeoutMs / 1000} s); log: ${log}. Open app-setup.log and run the setup command by hand`);
       if (r.code !== 0) throw new Error(`app setup failed (\`${command}\`, exit ${r.code ?? r.signal}); log: ${log}. Open app-setup.log and run the setup command by hand`);
     }
   } finally { closeSync(fd); }
 }
 
-/** Runs `sh -c command` without blocking the event loop (the spinner keeps turning); killed after `timeoutMs`. */
-const runCommand = (command, { env, fd, timeoutMs }) => new Promise((resolve) => {
-  const child = spawn('sh', ['-c', command], { env, stdio: ['ignore', fd, fd] });
+/** Runs `sh -c command` in its own process group without blocking the event loop (the spinner keeps turning); the group is killed after `timeoutMs`. */
+const runCommand = (command, { env, fd, timeoutMs, running }) => new Promise((resolve) => {
+  const child = spawn('sh', ['-c', command], { env, stdio: ['ignore', fd, fd], detached: true });
+  running.child = child;
   let timedOut = false;
-  const timer = setTimeout(() => { timedOut = true; child.kill('SIGKILL'); }, timeoutMs);
+  const timer = setTimeout(() => { timedOut = true; killGroup(child); }, timeoutMs);
   child.once('error', (e) => { clearTimeout(timer); resolve({ code: null, signal: e.code ?? e.message, timedOut }); });
   child.once('close', (code, signal) => { clearTimeout(timer); resolve({ code, signal, timedOut }); });
 });
