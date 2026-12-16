@@ -2,7 +2,7 @@
 import { realpathSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 
-const realPath = (p) => { try { return realpathSync(p); } catch { return p; } };
+export const realPath = (p) => { try { return realpathSync(p); } catch { return p; } };
 
 /**
  * Runs `main(argv)` when the file is the process entry (real paths, so symlinked installs and `npx` count), else does nothing.
@@ -13,6 +13,6 @@ export function runIfMain(metaUrl, main, { failCode = 1, prefix = '', argv1 = pr
   if (!argv1 || realPath(argv1) !== realPath(fileURLToPath(metaUrl))) return undefined;
   return (async () => {
     try { proc.exitCode = await main(proc.argv.slice(2)) ?? 0; }
-    catch (e) { proc.stderr.write(`${prefix}${e.message}\n`); proc.exitCode = failCode; }
+    catch (e) { proc.stderr.write(`${prefix}${e?.message ?? e}\n`); proc.exitCode = failCode; }
   })();
 }

@@ -38,6 +38,14 @@ test('a thrown error prints prefix and message once and sets failCode', async ()
   assert.deepEqual(proc.err, ['a11y gate: boom\n']);
   assert.equal(proc.exitCode, 2);
 });
+test('a thrown non-Error or null still prints one line', async () => {
+  for (const [thrown, line] of [['text', 'text'], [null, 'null'], [undefined, 'undefined']]) {
+    const proc = fakeProc();
+    await runIfMain(import.meta.url, () => { throw thrown; }, { argv1: here, proc, prefix: 'p: ' });
+    assert.deepEqual(proc.err, [`p: ${line}\n`]);
+    assert.equal(proc.exitCode, 1);
+  }
+});
 test('a rejected promise counts as a thrown error; failCode defaults to 1', async () => {
   const proc = fakeProc();
   await runIfMain(import.meta.url, async () => { throw new Error('late'); }, { argv1: here, proc });

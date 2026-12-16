@@ -2,9 +2,10 @@
 // The a11y CLI: one bin, subcommands dispatch to the scripts. Run with `npx -y github:jpsantospm/a11y#<commit> a11y <command>`.
 import { spawn } from 'node:child_process';
 import { createRequire } from 'node:module';
-import { readFileSync, realpathSync } from 'node:fs';
+import { readFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { realPath } from '../scripts/cli.mjs'; // node built-ins only: lint-only runs need no dependencies
 
 const root = join(dirname(fileURLToPath(import.meta.url)), '..');
 const require = createRequire(import.meta.url);
@@ -59,4 +60,4 @@ export async function main(argv = process.argv.slice(2)) {
 }
 
 // npx runs the bin through a symlink: compare real paths.
-if (process.argv[1] && realpathSync(process.argv[1]) === realpathSync(fileURLToPath(import.meta.url))) process.exit(await main());
+if (process.argv[1] && realPath(process.argv[1]) === realPath(fileURLToPath(import.meta.url))) process.exit(await main());
