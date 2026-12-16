@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { fingerprint } from '../findings.mjs';
-import { locatorSpec, describeStep, runStep } from './steps.mjs';
+import { locatorSpec, describeStep } from './steps.mjs';
 import { severityFromAxe, wcagFromTags, visualOrderJumps } from './checks.mjs';
 import { summarize, dedupe, countBySeverity, missingEnv } from './run.mjs';
 import { stableAxeTarget, stableSelector, planChecks } from './checks.mjs';
@@ -32,16 +32,6 @@ test('describeStep names the action and never shows a secret', () => {
   const d = describeStep({ fill: { label: 'Password' }, valueEnv: 'A11Y_PASSWORD' });
   assert.match(d.text, /\$A11Y_PASSWORD/);
   assert.throws(() => describeStep({ nope: 1 }), /Unknown step/);
-});
-
-test('fill with a missing env var names the variable, not a value', async () => {
-  const page = { getByLabel: () => ({ fill: async () => { throw new Error('should not fill'); } }) };
-  await assert.rejects(runStep(page, { fill: { label: 'P' }, valueEnv: 'A11Y_MISSING' }, { env: {} }), /A11Y_MISSING is not set/);
-  let filled;
-  const page2 = { getByLabel: () => ({ fill: async (v) => { filled = v; } }) };
-  await assert.rejects(runStep(page, { fill: { label: 'P' }, valueEnv: 'A11Y_EMPTY' }, { env: { A11Y_EMPTY: '' } }), /A11Y_EMPTY is not set/);
-  await runStep(page2, { fill: { label: 'P' }, valueEnv: 'S' }, { env: { S: 'secret' } });
-  assert.equal(filled, 'secret');
 });
 
 test('severity follows the target', () => {
@@ -97,15 +87,9 @@ test('summary names the checks run, the checks not run, and the final URL of eac
   assert.match(md, /^Scanned: "about" https:\/\/x.test\/about$/m);
 });
 
-test('locator nth is optional and applied; no .first() hides ambiguity', async () => {
+test('locator nth is optional; no .first() hides ambiguity', () => {
   assert.deepEqual(locatorSpec({ role: 'button', name: 'Save', nth: 1 }), { method: 'getByRole', args: ['button', { name: 'Save' }], nth: 1 });
   assert.throws(() => locatorSpec({ text: 'x', nth: -1 }), /nth/);
-  const calls = [];
-  const loc = { click: async () => calls.push('click'), nth: (n) => ({ click: async () => calls.push(`nth${n}`) }) };
-  const page = { getByText: () => loc };
-  await runStep(page, { click: { text: 'x' } });
-  await runStep(page, { click: { text: 'x', nth: 2 } });
-  assert.deepEqual(calls, ['click', 'nth2']);
 });
 
 test('severityFor follows the target', () => {
@@ -167,72 +151,4 @@ test('dedupe keeps one entry per id but lists every width; the summary shows the
   const md = summarize(out, { flow: 'f', date: '2026-01-01', widths: [320, 1280], checkpoints: ['c'] });
   assert.match(md, /at "c" \(320, 1280px\)/);
   assert.match(md, /at "c" \(1280px\)/);
-});
-
-// A cold dev server can refuse connections or answer 504 for a moment while it re-optimizes dependencies.
-const refused = () => new Error('page.goto: net::ERR_CONNECTION_REFUSED at http://localhost:3002/');
-const fakeGoto = (outcomes) => {
-  const calls = [];
-  return { calls, goto: async (url) => { calls.push(url); const o = outcomes[Math.min(calls.length - 1, outcomes.length - 1)]; if (o instanceof Error) throw o; return { status: () => o }; } };
-};
-const noWait = async () => assert.fail('waited');
-
-test('goto retries a refused connection after waiting for the checked baseUrl, and logs a warning', async () => {
-  const page = fakeGoto([refused(), 200]);
-  const waited = [], logs = [];
-  await runStep(page, { goto: '/a' }, { baseUrl: 'http://localhost:3002/app', log: (m) => logs.push(m), waitForServer: async (u, o) => waited.push([u, o?.anyStatus]) });
-  assert.equal(page.calls.length, 2);
-  assert.deepEqual(waited, [['http://localhost:3002/app', undefined]]);
-  assert.equal(logs.length, 1);
-  assert.match(logs[0], /warning.*ERR_CONNECTION_REFUSED.*retry 1 of 3/i);
-});
-
-test('goto without a baseUrl waits for the URL origin to give any HTTP answer', async () => {
-  const page = fakeGoto([refused(), 200]);
-  const waited = [];
-  await runStep(page, { goto: 'http://localhost:3002/a/b' }, { waitForServer: async (u, o) => waited.push([u, o?.anyStatus]) });
-  assert.deepEqual(waited, [['http://localhost:3002', true]]);
-});
-
-test('goto retries a 504 from the dev server', async () => {
-  const page = fakeGoto([504, 200]);
-  await runStep(page, { goto: 'http://localhost:3002/a' }, { waitForServer: async () => {} });
-  assert.equal(page.calls.length, 2);
-});
-
-test('goto fails with the original error after the retries run out', async () => {
-  const page = fakeGoto([refused()]);
-  await assert.rejects(runStep(page, { goto: '/a' }, { baseUrl: 'http://localhost:3002', waitForServer: async () => {} }), /ERR_CONNECTION_REFUSED/);
-  assert.equal(page.calls.length, 4);
-});
-
-test('goto returns the last 504 response when every attempt gets one', async () => {
-  const page = fakeGoto([504]);
-  await runStep(page, { goto: 'http://localhost:3002/a' }, { waitForServer: async () => {} });
-  assert.equal(page.calls.length, 4);
-});
-
-test('goto does not retry a 4xx/5xx from the app, an expected 504, or an error that is not a connection loss', async () => {
-  for (const status of [404, 500]) {
-    const page = fakeGoto([status]);
-    await runStep(page, { goto: 'http://localhost:3002/a' }, { waitForServer: noWait });
-    assert.equal(page.calls.length, 1);
-  }
-  const expected = fakeGoto([504]);
-  await runStep(expected, { goto: 'http://localhost:3002/a', expectStatus: 504 }, { waitForServer: noWait });
-  assert.equal(expected.calls.length, 1);
-  for (const msg of ['page.goto: Timeout 30000ms exceeded', 'page.goto: net::ERR_ABORTED at http://localhost:3002/a']) {
-    const page = fakeGoto([new Error(msg)]);
-    await assert.rejects(runStep(page, { goto: 'http://localhost:3002/a' }, { waitForServer: noWait }), new RegExp(msg.slice(10, 20)));
-    assert.equal(page.calls.length, 1);
-  }
-});
-
-test('when the server does not come back, the error names the original failure and the poller message', async () => {
-  const page = fakeGoto([refused()]);
-  await assert.rejects(
-    runStep(page, { goto: '/a' }, { baseUrl: 'http://localhost:3002', waitForServer: async () => { throw new Error('no answer at http://localhost:3002 after 30 s'); } }),
-    /ERR_CONNECTION_REFUSED at http:\/\/localhost:3002\/; server did not come back: no answer at/,
-  );
-  assert.equal(page.calls.length, 1);
 });

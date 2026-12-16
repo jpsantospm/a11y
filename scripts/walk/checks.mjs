@@ -447,12 +447,6 @@ export function planChecks(widths) {
 
 export const CHECK_NAMES = Object.freeze(['dialog', 'axe', 'rendered-html', 'structure', 'keyboard', 'labels', 'contrast', 'reflow', 'zoom', 'spacing']);
 
-/** Wait until the page has settled: network idle (best effort), then one animation frame. */
-export async function settle(page) {
-  await page.waitForLoadState('networkidle', { timeout: 5000 }).catch(() => {});
-  await page.evaluate(() => new Promise((r) => requestAnimationFrame(() => r()))).catch(() => {});
-}
-
 /**
  * Run the checks that apply at this width, in this order: dialog first (it presses Esc and re-opens, so it must run
  * before anything else looks at the page), then the rest. `only` (array of CHECK_NAMES) limits what runs. `plan` (from
@@ -466,8 +460,7 @@ export async function runChecks(page, ctx, { dialog = false, opener, maxTabs = 7
   const ran = [], skipped = [], findings = [];
   let html;
   const run = async (name, fn) => { findings.push(...await fn()); ran.push(name); };
-  await settle(page);
-  // Read the URL after settling: a redirect can land during the wait. The requested one is kept only when it differs.
+  // Read the URL now: the page is already settled (the stepper does it), so a redirect has landed. The requested one is kept only when it differs.
   const finalUrl = ctx.url ?? page.url().replace(/^https?:\/\/[^/]+/, '');
   const { requestedUrl, ...rest } = ctx;
   const c = { ...rest, width, url: finalUrl };

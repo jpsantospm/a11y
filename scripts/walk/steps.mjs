@@ -56,26 +56,97 @@ export function describeStep(step) {
 }
 
 /**
- * Run one non-scan step. `state.lastClick` keeps the last clicked locator (the dialog check's opener).
- * Returns the `scan` and `ariaSnapshot` steps untouched for the caller to handle.
+ * The stepper owns a step's whole life in one browser page (create one per flow × width): the action, the navigation
+ * (with its retry), the expected-status and error-page checks, the settle, and the browser side of an `ariaSnapshot`.
+ * Its state (the last navigation answer, the URL asked for, the last click) is private. `run(step)` returns what the
+ * walk needs from the step: `{ kind: 'scan', checkpoint, dialog, url, title, requested, opener }` (`requested` is the
+ * URL the last `goto` asked for, `opener` the last clicked locator), `{ kind: 'snapshot', name, target, actual, url }`
+ * or `{ kind: 'none' }`. A step that fails throws.
  */
-export async function runStep(page, step, { baseUrl = '', env = process.env, state = {}, log = () => {}, waitForServer = waitForApp } = {}) {
-  const { action } = describeStep(step);
-  if (action === 'scan' || action === 'ariaSnapshot') return step;
-  const arg = step[action];
-  if (action === 'goto') await gotoWithRetry(page, new URL(arg, baseUrl || undefined).toString(), { baseUrl, expectStatus: step.expectStatus, log, waitForServer });
-  else if (action === 'press') await page.keyboard.press(arg);
-  else if (action === 'waitFor') await resolveLocator(page, arg).waitFor();
-  else if (action === 'click') { const l = resolveLocator(page, arg); await l.click(); state.lastClick = l; }
-  else if (action === 'fill') {
-    let value = step.value;
-    if (step.valueEnv !== undefined) {
-      value = env[step.valueEnv];
-      if (value === undefined || value === '') throw new Error(`Environment variable ${step.valueEnv} is not set (needed by a fill step)`);
-    }
-    await resolveLocator(page, arg).fill(String(value ?? ''));
+export function stepperFor(page, { baseUrl = '', env = process.env, errorText = [], log = () => {}, waitForServer = waitForApp } = {}) {
+  let response, expectStatus, requested, lastClick;
+  // The app's own error page can look fine to a waitFor (it has an h1): a main document answered ≥ 400 is an error.
+  // The listener is async, so the check runs after the page has settled. A client-side route change has no HTTP status.
+  page.on('response', (res) => {
+    if (res.request().isNavigationRequest() && res.frame() === page.mainFrame()) response = { status: res.status(), url: res.url() };
+  });
+
+  async function snapshot(step) {
+    log(`  ${describeStep(step).text} as ${step.name}`);
+    await settle(page);
+    const target = describeLocator(step.ariaSnapshot);
+    const locator = resolveLocator(page, step.ariaSnapshot);
+    const matches = await locator.count(); // not left to ariaSnapshot(): a miss would wait 30 s, a double match throws a raw strict-mode error
+    if (matches !== 1) throw new Error(`ariaSnapshot \`${step.name}\`: ${matches} elements match ${target}`);
+    const actual = await locator.ariaSnapshot();
+    if (!actual.trim()) throw new Error(`ariaSnapshot \`${step.name}\`: region not visible at ${page.viewportSize().width}px; set \`widths\``);
+    return { kind: 'snapshot', name: step.name, target, actual, url: page.url() };
   }
-  return null;
+
+  async function act(step, action) {
+    const arg = step[action];
+    if (action === 'goto') await gotoWithRetry(page, new URL(arg, baseUrl || undefined).toString(), { baseUrl, expectStatus: step.expectStatus, log, waitForServer });
+    else if (action === 'press') await page.keyboard.press(arg);
+    else if (action === 'waitFor') await resolveLocator(page, arg).waitFor();
+    else if (action === 'click') { const l = resolveLocator(page, arg); await l.click(); lastClick = l; }
+    else if (action === 'fill') {
+      let value = step.value;
+      if (step.valueEnv !== undefined) {
+        value = env[step.valueEnv];
+        if (value === undefined || value === '') throw new Error(`Environment variable ${step.valueEnv} is not set (needed by a fill step)`);
+      }
+      await resolveLocator(page, arg).fill(String(value ?? ''));
+    }
+  }
+
+  return {
+    async run(step) {
+      const { action } = describeStep(step);
+      if (action === 'ariaSnapshot') return snapshot(step);
+      log(`  ${describeStep(step).text}`);
+      if (action === 'goto' || action === 'click') { response = undefined; expectStatus = step.expectStatus; }
+      await act(step, action);
+      const isScan = action === 'scan';
+      const checkpoint = isScan || action === 'waitFor';
+      if (checkpoint) await settle(page);
+      checkResponse(response, expectStatus);
+      if (checkpoint && expectStatus === undefined) {
+        const seen = await errorTextVisible(page, errorText);
+        if (seen) throw new Error(`landed on the app's error page (saw "${seen}"): the app or its backend is not in the state this flow needs`);
+      }
+      if (action === 'goto') requested = new URL(step.goto, baseUrl || undefined).href;
+      else if (action === 'click') requested = undefined;
+      if (!isScan) return { kind: 'none' };
+      const asked = requested;
+      requested = undefined;
+      return { kind: 'scan', checkpoint: step.scan, dialog: !!step.dialog, url: page.url(), title: await page.title(), requested: asked, opener: lastClick };
+    },
+  };
+}
+
+/** Wait until the page has settled: loaded, network idle (best effort, 5 s), then one animation frame. */
+async function settle(page) {
+  await page.waitForLoadState('load');
+  await page.waitForLoadState('networkidle', { timeout: 5000 }).catch(() => {});
+  await page.evaluate(() => new Promise((r) => requestAnimationFrame(() => r()))).catch(() => {});
+}
+
+/** Throws when the last main-document answer is not the one this step expects (≥ 400 unless `expectStatus` says otherwise). */
+function checkResponse(response, expectStatus) {
+  if (!response) {
+    if (expectStatus !== undefined) throw new Error('expectStatus set but the step made no document request');
+    return;
+  }
+  const { status, url } = response;
+  if (expectStatus !== undefined) {
+    if (status !== expectStatus) throw new Error(`${url} responded ${status}, but this step expects ${expectStatus} (expectStatus)`);
+  } else if (status >= 400) throw new Error(`${url} responded ${status}: the app returned an error, not the page this flow expects`);
+}
+
+/** The first of `texts` that is the whole text of a visible element, else undefined. */
+export async function errorTextVisible(page, texts = []) {
+  for (const t of texts) if (await page.getByText(t, { exact: true }).filter({ visible: true }).count() > 0) return t;
+  return undefined;
 }
 
 const GOTO_RETRIES = 3;

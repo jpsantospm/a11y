@@ -1,0 +1,244 @@
+import test, { before, after } from 'node:test';
+import assert from 'node:assert/strict';
+import http from 'node:http';
+import { chromium } from '@playwright/test';
+import { stepperFor } from './steps.mjs';
+
+let server, base, browser, skip = false;
+const html = (title, body) => `<html lang="en"><head><title>${title}</title></head><body><main>${body}</main></body></html>`;
+const PAGES = {
+  '/login': html('l', '<h1>Login</h1>'),
+  '/err': html('e', '<h1>Oops</h1><p>Problem connecting to server. Try again.</p>'),
+  '/dev504': html('d', '<h1>Gateway timeout</h1>'),
+  '/boom': html('b', '<h1>Server error</h1>'),
+  '/hid': html('h', '<h1>Fine</h1><p style="display:none">Problem connecting to server. Try again.</p><p>Problem connecting to server. Try again. Please wait, we are loading your data.</p>'),
+  '/start': html('Start', '<h1>Start</h1><a href="/slow200">Go</a><a href="/slow500">Break</a>'),
+  '/slow200': html('Slow page', '<h1>Hello, Ana</h1>'),
+  '/slow500': html('x', '<h1>Oops</h1>'),
+  '/spa': html('s', '<h1>Spa</h1><button onclick="history.pushState({},\'\',\'/spa2\')">Go</button>'),
+  '/snap': html('s', '<h1>Home</h1><div class="wide" style="display:none"><p>x</p></div><nav aria-label="Main"><button>A</button><button>B</button></nav>'),
+};
+before(async () => {
+  try { browser = await chromium.launch(); } catch (e) { skip = `headless Chromium not available: ${e.message.split('\n')[0]}`; return; }
+  server = http.createServer((req, res) => {
+    const body = PAGES[req.url];
+    const send = () => { res.writeHead(req.url === '/dev504' ? 504 : req.url === '/boom' || req.url === '/slow500' ? 500 : body ? 200 : 404, { 'content-type': 'text/html' }); res.end(body ?? 'no'); };
+    if (req.url.startsWith('/slow')) setTimeout(send, 400); else send();
+  });
+  await new Promise((r) => server.listen(0, '127.0.0.1', r));
+  base = `http://127.0.0.1:${server.address().port}`;
+});
+after(async () => { await browser?.close(); server?.close(); });
+
+/** A stepper on a fresh 1280px page against the local server. */
+async function withStepper(opts, fn) {
+  const page = await browser.newPage({ viewport: { width: 1280, height: 900 } });
+  try { return await fn(stepperFor(page, { baseUrl: base, waitForServer: async () => {}, ...opts }), page); } finally { await page.close(); }
+}
+const h1 = { waitFor: { role: 'heading', level: 1 } };
+
+// Fake pages: the stepper registers a response listener and acts; navigation outcomes are scripted.
+const fakePage = (extra) => ({ on() {}, ...extra });
+
+test('fill with a missing env var names the variable, not a value', async () => {
+  const page = fakePage({ getByLabel: () => ({ fill: async () => { throw new Error('should not fill'); } }) });
+  await assert.rejects(stepperFor(page, { env: {} }).run({ fill: { label: 'P' }, valueEnv: 'A11Y_MISSING' }), /A11Y_MISSING is not set/);
+  await assert.rejects(stepperFor(page, { env: { A11Y_EMPTY: '' } }).run({ fill: { label: 'P' }, valueEnv: 'A11Y_EMPTY' }), /A11Y_EMPTY is not set/);
+  let filled;
+  const page2 = fakePage({ getByLabel: () => ({ fill: async (v) => { filled = v; } }) });
+  assert.deepEqual(await stepperFor(page2, { env: { S: 'secret' } }).run({ fill: { label: 'P' }, valueEnv: 'S' }), { kind: 'none' });
+  assert.equal(filled, 'secret');
+});
+
+test('click applies nth only when the step has one', async () => {
+  const calls = [];
+  const loc = { click: async () => calls.push('click'), nth: (n) => ({ click: async () => calls.push(`nth${n}`) }) };
+  const stepper = stepperFor(fakePage({ getByText: () => loc }));
+  await stepper.run({ click: { text: 'x' } });
+  await stepper.run({ click: { text: 'x', nth: 2 } });
+  assert.deepEqual(calls, ['click', 'nth2']);
+});
+
+// A cold dev server can refuse connections or answer 504 for a moment while it re-optimizes dependencies.
+const refused = () => new Error('page.goto: net::ERR_CONNECTION_REFUSED at http://localhost:3002/');
+const fakeGoto = (outcomes) => {
+  const calls = [];
+  let listener;
+  const main = {};
+  return {
+    calls, mainFrame: () => main, on: (_, fn) => { listener = fn; },
+    goto: async (url) => {
+      calls.push(url);
+      const o = outcomes[Math.min(calls.length - 1, outcomes.length - 1)];
+      if (o instanceof Error) throw o;
+      listener({ request: () => ({ isNavigationRequest: () => true }), frame: () => main, status: () => o, url: () => url }); // what the browser reports for a main-document answer
+      return { status: () => o };
+    },
+  };
+};
+const noWait = async () => assert.fail('waited');
+
+test('goto retries a refused connection after waiting for the checked baseUrl, and logs a warning', async () => {
+  const page = fakeGoto([refused(), 200]);
+  const waited = [], logs = [];
+  await stepperFor(page, { baseUrl: 'http://localhost:3002/app', log: (m) => logs.push(m), waitForServer: async (u, o) => waited.push([u, o?.anyStatus]) }).run({ goto: '/a' });
+  assert.equal(page.calls.length, 2);
+  assert.deepEqual(waited, [['http://localhost:3002/app', undefined]]);
+  assert.equal(logs.filter((m) => /warning/.test(m)).length, 1);
+  assert.match(logs.find((m) => /warning/.test(m)), /warning.*ERR_CONNECTION_REFUSED.*retry 1 of 3/i);
+});
+
+test('goto without a baseUrl waits for the URL origin to give any HTTP answer', async () => {
+  const page = fakeGoto([refused(), 200]);
+  const waited = [];
+  await stepperFor(page, { waitForServer: async (u, o) => waited.push([u, o?.anyStatus]) }).run({ goto: 'http://localhost:3002/a/b' });
+  assert.deepEqual(waited, [['http://localhost:3002', true]]);
+});
+
+test('goto retries a 504 from the dev server', async () => {
+  const page = fakeGoto([504, 200]);
+  await stepperFor(page, { waitForServer: async () => {} }).run({ goto: 'http://localhost:3002/a' });
+  assert.equal(page.calls.length, 2);
+});
+
+test('goto fails with the original error after the retries run out', async () => {
+  const page = fakeGoto([refused()]);
+  await assert.rejects(stepperFor(page, { baseUrl: 'http://localhost:3002', waitForServer: async () => {} }).run({ goto: '/a' }), /ERR_CONNECTION_REFUSED/);
+  assert.equal(page.calls.length, 4);
+});
+
+test('goto returns the last 504 response when every attempt gets one', async () => {
+  const page = fakeGoto([504]);
+  await assert.rejects(stepperFor(page, { waitForServer: async () => {} }).run({ goto: 'http://localhost:3002/a' }), /responded 504/);
+  assert.equal(page.calls.length, 4);
+});
+
+test('goto does not retry a 4xx/5xx from the app, an expected 504, or an error that is not a connection loss', async () => {
+  for (const status of [404, 500]) {
+    const page = fakeGoto([status]);
+    await assert.rejects(stepperFor(page, { waitForServer: noWait }).run({ goto: 'http://localhost:3002/a' }), new RegExp(`responded ${status}`));
+    assert.equal(page.calls.length, 1);
+  }
+  const expected = fakeGoto([504]);
+  await stepperFor(expected, { waitForServer: noWait }).run({ goto: 'http://localhost:3002/a', expectStatus: 504 });
+  assert.equal(expected.calls.length, 1);
+  for (const msg of ['page.goto: Timeout 30000ms exceeded', 'page.goto: net::ERR_ABORTED at http://localhost:3002/a']) {
+    const page = fakeGoto([new Error(msg)]);
+    await assert.rejects(stepperFor(page, { waitForServer: noWait }).run({ goto: 'http://localhost:3002/a' }), new RegExp(msg.slice(10, 20)));
+    assert.equal(page.calls.length, 1);
+  }
+});
+
+test('when the server does not come back, the error names the original failure and the poller message', async () => {
+  const page = fakeGoto([refused()]);
+  await assert.rejects(
+    stepperFor(page, { baseUrl: 'http://localhost:3002', waitForServer: async () => { throw new Error('no answer at http://localhost:3002 after 30 s'); } }).run({ goto: '/a' }),
+    /ERR_CONNECTION_REFUSED at http:\/\/localhost:3002\/; server did not come back: no answer at/,
+  );
+  assert.equal(page.calls.length, 1);
+});
+
+test('a navigation answered with 4xx/5xx is an error, not a scan', async (t) => {
+  if (skip) return t.skip(skip);
+  await withStepper({}, async (stepper) => {
+    await assert.rejects(stepper.run({ goto: '/boom' }), /responded 500/);
+    await assert.rejects(stepper.run(h1), /responded 500/);
+  });
+});
+
+test('a 504 on every attempt is retried, then still fails the step', async (t) => {
+  if (skip) return t.skip(skip);
+  const logs = [];
+  await withStepper({ log: (m) => logs.push(m) }, async (stepper) => {
+    await assert.rejects(stepper.run({ goto: '/dev504' }), /responded 504/);
+  });
+  assert.equal(logs.filter((m) => /warning:/.test(m)).length, 3);
+});
+
+test('app.errorText: visible after waitFor or at a scan → "landed on the app\'s error page"', async (t) => {
+  if (skip) return t.skip(skip);
+  const errorText = ['Problem connecting to server. Try again.'];
+  await withStepper({ errorText }, async (stepper) => {
+    await stepper.run({ goto: '/err' });
+    await assert.rejects(stepper.run(h1), /landed on the app's error page/);
+  });
+  await withStepper({ errorText }, async (stepper) => {
+    await stepper.run({ goto: '/err' });
+    await assert.rejects(stepper.run({ scan: 'x' }), /landed on the app's error page/);
+  });
+  await withStepper({ errorText }, async (stepper) => {
+    await stepper.run({ goto: '/login' });
+    await stepper.run({ waitFor: { role: 'heading', name: 'Login' } });
+    assert.equal((await stepper.run({ scan: 'x' })).kind, 'scan');
+  });
+});
+
+test('errorText is the whole text of a visible element: a hidden copy or a longer sentence is not an error', async (t) => {
+  if (skip) return t.skip(skip);
+  await withStepper({ errorText: ['Problem connecting to server. Try again.', 'Please wait'] }, async (stepper) => {
+    await stepper.run({ goto: '/hid' });
+    await stepper.run({ waitFor: { role: 'heading', name: 'Fine' } });
+    assert.equal((await stepper.run({ scan: 'x' })).kind, 'scan');
+  });
+});
+
+test('expectStatus: scan a 404 page on purpose; another status is an error', async (t) => {
+  if (skip) return t.skip(skip);
+  const run = (expectStatus) => withStepper({}, async (stepper) => {
+    await stepper.run({ goto: '/nope', ...(expectStatus ? { expectStatus } : {}) });
+    return stepper.run({ scan: 'not found' });
+  });
+  assert.equal((await run(404)).kind, 'scan');
+  await assert.rejects(run(), /responded 404/);
+  await assert.rejects(run(410), /responded 404, but this step expects 410/);
+});
+
+test('a click whose document answers 500 after the step returned is still caught before the scan', async (t) => {
+  if (skip) return t.skip(skip);
+  await withStepper({}, async (stepper) => {
+    await stepper.run({ goto: '/start' });
+    await assert.rejects(async () => {
+      await stepper.run({ click: { role: 'link', name: 'Break' } });
+      await stepper.run({ scan: 'never' });
+    }, /responded 500/);
+  });
+});
+
+test('expectStatus on a step that makes no document request is an error', async (t) => {
+  if (skip) return t.skip(skip);
+  await withStepper({}, async (stepper) => {
+    await stepper.run({ goto: '/spa' });
+    await assert.rejects(stepper.run({ click: { role: 'button', name: 'Go' }, expectStatus: 404 }), /expectStatus set but the step made no document request/);
+  });
+});
+
+test('a scan event has the checkpoint, the dialog flag, the settled URL and title, the URL asked for and the last click', async (t) => {
+  if (skip) return t.skip(skip);
+  await withStepper({}, async (stepper) => {
+    assert.deepEqual(await stepper.run({ goto: '/start' }), { kind: 'none' });
+    const first = await stepper.run({ scan: 'first', dialog: true });
+    assert.deepEqual([first.kind, first.checkpoint, first.dialog, first.url, first.title, first.requested, first.opener], ['scan', 'first', true, `${base}/start`, 'Start', `${base}/start`, undefined]);
+    const again = await stepper.run({ scan: 'again' });
+    assert.deepEqual([again.dialog, again.requested], [false, undefined], 'the requested URL is reported once');
+    await stepper.run({ click: { role: 'link', name: 'Go' } });
+    const home = await stepper.run({ scan: 'home' });
+    assert.deepEqual([home.url, home.title, home.requested], [`${base}/slow200`, 'Slow page', undefined]);
+    assert.ok(home.opener, 'the last clicked locator');
+  });
+});
+
+test('ariaSnapshot: returns the snapshot text; a hidden region, 0 or 2 matches are errors, checked before waiting', async (t) => {
+  if (skip) return t.skip(skip);
+  await withStepper({}, async (stepper) => {
+    await stepper.run({ goto: '/snap' });
+    const ev = await stepper.run({ ariaSnapshot: { role: 'navigation', name: 'Main' }, name: 'nav' });
+    assert.deepEqual([ev.kind, ev.name, ev.url], ['snapshot', 'nav', `${base}/snap`]);
+    assert.match(ev.target, /getByRole\("navigation"/);
+    assert.match(ev.actual, /navigation "Main"[\s\S]*button "A"/);
+    await assert.rejects(stepper.run({ ariaSnapshot: { css: '.wide' }, name: 'wide' }), /ariaSnapshot `wide`: region not visible at 1280px; set `widths`/);
+    const t0 = Date.now();
+    await assert.rejects(stepper.run({ ariaSnapshot: { css: '.nope' }, name: 'nope' }), /ariaSnapshot `nope`: 0 elements match/);
+    assert.ok(Date.now() - t0 < 10000, 'no 30 s wait');
+    await assert.rejects(stepper.run({ ariaSnapshot: { role: 'button' }, name: 'btns' }), /ariaSnapshot `btns`: 2 elements match/);
+  });
+});
