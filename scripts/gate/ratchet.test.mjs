@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { compare, seed, confirm, flowsToConfirm, normaliseTarget, isVolatileTarget, pairUp, volatileWarnings } from './ratchet.mjs';
+import { compare, seed, confirm, flowsToConfirm, normaliseTarget, isVolatileTarget, pairUp, volatileEntries } from './ratchet.mjs';
 
 const f = (id, severity = 'required', extra = {}) => ({ id, flow: 'sign-in', checkpoint: 'login form', rule: 'color-contrast', target: `t-${id}`, severity, ...extra });
 const k = (id) => ({ id, flow: 'sign-in', checkpoint: 'login form', rule: 'color-contrast', target: `t-${id}`, severity: 'required', reason: 'r', addedOn: '2026-11-25', ticket: 'A11Y-1' });
@@ -147,7 +147,7 @@ test('escaped classes and look-alike attributes are left alone', () => {
 });
 
 test('a warning is given once per entry', () => {
-  assert.equal(volatileWarnings([v('abc', DAY1), v('abc', DAY1)]).length, 1);
+  assert.equal(volatileEntries([v('abc', DAY1), v('abc', DAY1)]).length, 1);
 });
 
 test('an entry written by the old code (old id, raw target) matches', () => {
@@ -173,10 +173,11 @@ test('seed keeps distinct ids, keeps the raw target, and keeps human fields of a
   assert.deepEqual(out.map((e) => e.reason), ['kept2', '']);
 });
 
-test('volatileWarnings names the entry and the normalised target', () => {
-  const w = volatileWarnings([v('abc', DAY1), v('def', 'button.x')]);
+test('volatileEntries keeps the volatile entries, with the normalised target', () => {
+  const w = volatileEntries([v('abc', DAY1), v('def', 'button.x')]);
   assert.equal(w.length, 1);
-  assert.match(w[0], /known failure abc .* uses a position\/state selector; it now matches on li > /);
+  assert.equal(w[0].id, 'abc');
+  assert.match(w[0].target, /^li > /);
 });
 
 test('pairUp finds both pairs whichever side is volatile (plain items first, plain entries first)', () => {

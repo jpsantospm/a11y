@@ -28,14 +28,24 @@ export function styler(on) {
 /** The role of a result line, set where the line is built. Colour only adds to the words and marks the text already has. */
 export const ROLES = Object.freeze({ PASS: 'pass', FAIL: 'fail', WARN: 'warn', HEADING: 'bold', DIM: 'dim', PLAIN: 'plain' });
 
-/** A result line tagged with its role (text may span lines). */
-export const resultLine = (role, text) => ({ role, text });
+/**
+ * A result line tagged with its role (text may span lines). Options: `gap` puts a blank line before it (not at the start);
+ * `view` 'full' shows it only in the full detail (--verbose, result.txt), 'brief' only in the default detail.
+ */
+export const resultLine = (role, text, opts) => ({ role, text, ...opts });
 
-/** The plain text of result lines: what result.txt and a piped stdout hold. */
-export const linesText = (lines) => lines.map((l) => l.text).join('\n') + '\n';
+/** The lines of one section of a result: a blank line goes before the first. */
+export const section = (lines) => (lines.length ? [{ ...lines[0], gap: true }, ...lines.slice(1)] : []);
 
-/** The result lines as text, each physical line styled by its role with a `style` from styler(). A plain `style` gives linesText. */
-export const colorLines = (lines, style) => lines.flatMap(({ role, text }) => text.split('\n').map((l) => (role === ROLES.PLAIN ? l : style[role](l)))).join('\n') + '\n';
+/** The physical lines of the result lines in `view` ('full' or 'brief'), with the blank lines between sections, each line passed through `fmt`. */
+const rendered = (lines, view, fmt) => lines.filter((l) => !l.view || l.view === view)
+  .flatMap((l, i) => [...(l.gap && i ? [''] : []), ...l.text.split('\n').map((t) => fmt(l, t))]).join('\n') + '\n';
+
+/** The plain text of result lines in `view`: what result.txt (full) and a piped stdout hold. */
+export const linesText = (lines, view = 'full') => rendered(lines, view, (_, t) => t);
+
+/** The result lines in `view` as text, each physical line styled by its role with a `style` from styler(). A plain `style` gives linesText. */
+export const colorLines = (lines, style, view = 'full') => rendered(lines, view, ({ role }, t) => (role === ROLES.PLAIN ? t : style[role](t)));
 
 /**
  * Progress reporter. `step(text)` returns { pass(text?), fail(text?), detail(line), verbose(line) }: a spinner on a TTY, plain lines otherwise.

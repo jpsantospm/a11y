@@ -109,9 +109,8 @@ export function confirm(first, second) {
   };
 }
 
-/** One warning per known-failures entry whose target leans on a list position or state attribute. Never fails. */
-export function volatileWarnings(knownFailures) {
+/** The known-failures entries whose target leans on a list position or state attribute, once per id, with the target normalised. Never fails. */
+export function volatileEntries(knownFailures) {
   const seen = new Set();
-  return knownFailures.filter((e) => isVolatileTarget(e.target) && !seen.has(e.id) && seen.add(e.id)).map((e) =>
-    `Warning: known failure ${e.id} (${e.rule} at ${e.flow} / ${e.checkpoint}) uses a position/state selector; it now matches on ${normaliseTarget(e.target)}`);
+  return knownFailures.filter((e) => isVolatileTarget(e.target) && !seen.has(e.id) && seen.add(e.id)).map((e) => ({ ...e, target: normaliseTarget(e.target) }));
 }
