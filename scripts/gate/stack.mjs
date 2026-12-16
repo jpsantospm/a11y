@@ -10,6 +10,7 @@ import { waitForUrl, answers, STACK_TIMEOUT_MS } from '../http.mjs';
 
 export { waitForUrl, STACK_TIMEOUT_MS };
 const BASE = 'base';
+const SIGNALS = { SIGHUP: 1, SIGINT: 2, SIGTERM: 15 };
 
 /** The app's baseUrl, or a throw: a managed stack needs it to know when the app is up. */
 export function requireBaseUrl(config) {
@@ -63,7 +64,7 @@ export function runSetup(config, { logDir, env = {} }) {
 
 /**
  * Starts the mock (when there is a start command) and the app for `state`, waits for `mockBackend.ready` and the app's
- * baseUrl, runs fn(), and stops both whatever happens (also on SIGINT and SIGTERM). Failures name the state and the log.
+ * baseUrl, runs fn(), and stops both whatever happens (also on SIGINT, SIGTERM and SIGHUP, a closed terminal). Failures name the state and the log.
  * Refuses to start when something already answers on those URLs (it would walk the wrong server). A failed stop throws
  * too, with the result of fn() on `error.results`.
  */
@@ -94,10 +95,10 @@ async function runStack(config, state, label, fn, { logDir, timeoutMs = STACK_TI
   const onSignal = (sig) => {
     if (stopping) return; // a terminal's Ctrl-C and the bin's forward both arrive: the second must not interrupt the stop
     stopping = true;
-    Promise.resolve(starting).catch(() => {}).then(stopAll).finally(() => process.exit(128 + (sig === 'SIGINT' ? 2 : 15)));
+    Promise.resolve(starting).catch(() => {}).then(stopAll).finally(() => process.exit(128 + SIGNALS[sig]));
   };
-  const sigint = () => onSignal('SIGINT'), sigterm = () => onSignal('SIGTERM');
-  process.on('SIGINT', sigint); process.on('SIGTERM', sigterm);
+  const handlers = Object.keys(SIGNALS).map((sig) => [sig, () => onSignal(sig)]);
+  for (const [sig, h] of handlers) process.on(sig, h);
   let result, failure;
   try {
     const up = async (what, command, env, url) => {
@@ -116,7 +117,7 @@ async function runStack(config, state, label, fn, { logDir, timeoutMs = STACK_TI
     result = await fn();
   } catch (e) { failure = e; } finally {
     await stopAll();
-    if (!stopping) { process.off('SIGINT', sigint); process.off('SIGTERM', sigterm); } // when stopping, the handler exits and keeps swallowing repeats
+    if (!stopping) for (const [sig, h] of handlers) process.off(sig, h); // when stopping, the handler exits and keeps swallowing repeats
   }
   if (failure) { if (stopErrors.length) failure.message += `; also could not stop: ${stopErrors.join('; ')}`; throw failure; }
   if (stopErrors.length) throw Object.assign(new Error(`could not stop the stack: ${stopErrors.join('; ')}`), { results: result });

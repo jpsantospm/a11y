@@ -204,3 +204,28 @@ test('with stack.clock the mock and the app are pinned, the app keeps its own NO
   assert.match(read('setup.json').NODE_OPTIONS, /^--max-old-space-size=256 --import file:/);
   assert.match(read('mock.json').NODE_OPTIONS, /--import file:/);
 });
+
+// Closing the terminal sends SIGHUP; the mock is detached, so it would not get it and would outlive the gate.
+for (const [sig, code, when] of [['SIGHUP', 129, 'starts'], ['SIGHUP', 129, 'is walked']]) {
+  test(`${sig} while the stack ${when} stops everything that was started`, async () => {
+    const { dir, config, urls } = await setup();
+    const script = join(dir, 'run3.mjs');
+    writeFileSync(script, `import { walkPerState } from ${JSON.stringify(new URL('./stack.mjs', import.meta.url).href)};
+const config = JSON.parse(process.argv[2]);
+await walkPerState(config, [{ id: 'x', steps: [] }], async () => new Promise(() => {}), { logDir: process.argv[3], timeoutMs: 30000 });`);
+    const child = spawn(process.execPath, [script, JSON.stringify(config), join(dir, 'logs')], { stdio: 'ignore' });
+    const exited = new Promise((r) => child.once('close', r));
+    for (let i = 0; i < 100 && !(await up(urls[when === 'starts' ? 0 : 1])); i++) await new Promise((r) => setTimeout(r, 100));
+    child.kill(sig);
+    assert.equal(await exited, code);
+    for (const u of urls) assert.equal(await up(u), false, `${u} still answers`);
+  });
+}
+
+test('a start that fails stops what was already started', async () => {
+  const { dir, config, urls } = await setup();
+  config.stack.app.start = 'exit 3';
+  const { groups } = await walkPerState(config, [flow('one')], async () => [], { logDir: join(dir, 'logs'), timeoutMs: 5000 });
+  assert.match(groups[0].error, /app did not come up/);
+  for (const u of urls) assert.equal(await up(u), false, `${u} still answers`);
+});

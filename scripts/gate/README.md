@@ -54,9 +54,9 @@ Managed mode, in order:
    With `stack.clock`, the mock and the app (and `stack.app.setup`) also start pinned to that time and zone (`TZ`, `A11Y_CLOCK` and a `--import` preload in `NODE_OPTIONS`), and the walk's browser contexts are pinned the same way. The time is measured from one start time shared by every process and context. The browser is pinned on every walk, also with `--no-stack`; then pin the server's dates yourself, or the two disagree.
 4. Logs: `<docs.rawOutput>/<date>/gate/logs/<state|base>-<mock|app>.log` (and `app-setup.log`), so the CI artifact has them.
 
-A command that fails to start, a mock or app that never answers, a failing setup command or an unknown state: exit `2`, naming the state and the log file. Whatever was started is stopped, also on errors and on SIGINT/SIGTERM. The commands are the project's own, run as given (`sh -c`), with the gate's environment (so a login's `valueEnv` secrets reach the app). macOS and Linux only.
+A command that fails to start, a mock or app that never answers, a failing setup command or an unknown state: exit `2`, naming the state and the log file. Whatever was started is stopped, also on errors and on SIGINT/SIGTERM/SIGHUP (a closed terminal). SIGKILL cannot be caught: a mock or app left behind by it keeps its port, and the next run refuses to start ("something is already serving"); stop it with `a11y stop <group id>` (the process whose `ps` command ends in `a11y-kit-proc`). The commands are the project's own, run as given (`sh -c`), with the gate's environment (so a login's `valueEnv` secrets reach the app). macOS and Linux only.
 
-To stop a gate run, signal the gate process (SIGINT or SIGTERM): the CLI forwards the signal and the stack is stopped. CI cancellation signals the process group, which does the same.
+To stop a gate run, signal the gate process (SIGINT, SIGTERM or SIGHUP): the CLI forwards the signal and the stack is stopped. CI cancellation signals the process group, which does the same.
 
 ## What it checks
 
