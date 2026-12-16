@@ -1,0 +1,65 @@
+// Terminal output: colour roles and a progress reporter. Colour never carries meaning alone: callers keep the words and ✓/✗.
+const LEVELS = ['quiet', 'default', 'verbose'];
+const FRAMES = ['⠋', '⠙', '⠹', '⠸', '⠼', '⠴', '⠦', '⠧', '⠇', '⠏'];
+const CLEAR_LINE = '\r\x1b[2K';
+
+/** Whether to colour `stream`: FORCE_COLOR (non-empty, not "0") wins, then NO_COLOR (non-empty), then whether the stream is a TTY. */
+export function useColor(stream, env = process.env) {
+  if (env.FORCE_COLOR) return env.FORCE_COLOR !== '0';
+  if (env.NO_COLOR) return false;
+  return Boolean(stream.isTTY);
+}
+
+/** Role functions (pass, fail, warn, dim, bold) that wrap text in 16-colour ANSI when `on`, else return it unchanged. */
+export function styler(on) {
+  const wrap = (open, close) => (text) => (on ? `\x1b[${open}m${text}\x1b[${close}m` : text);
+  return { pass: wrap(32, 39), fail: wrap(31, 39), warn: wrap(33, 39), dim: wrap(2, 22), bold: wrap(1, 22) };
+}
+
+/**
+ * Progress reporter. `step(text)` returns { pass(text?), fail(text?), detail(line), verbose(line) }: a spinner on a TTY, plain lines otherwise.
+ * Also info(line) and verbose(line). Level: "quiet" prints nothing, "default", "verbose" (also prints verbose lines).
+ */
+export function reporter({ stream = process.stderr, env = process.env, level = 'default', interval = 80 } = {}) {
+  if (!LEVELS.includes(level)) throw new Error(`level "${level}" is not one of ${LEVELS.join(', ')}`);
+  const style = styler(useColor(stream, env));
+  const live = Boolean(stream.isTTY);
+  const show = level !== 'quiet';
+  const line = (text) => show && stream.write(`${text}\n`);
+  const verbose = (text) => level === 'verbose' && line(style.dim(`  ${text}`));
+
+  const step = (text) => {
+    let timer;
+    let done = false;
+    let frame = 0;
+    const draw = () => stream.write(`${CLEAR_LINE}${style.dim(FRAMES[frame++ % FRAMES.length])} ${text}`);
+    if (show && live) {
+      draw();
+      timer = setInterval(draw, interval);
+      timer.unref();
+    }
+    // Print above the spinner line, then redraw it.
+    const above = (out) => {
+      if (done || !show) return;
+      if (timer) stream.write(CLEAR_LINE);
+      out();
+      if (timer) draw();
+    };
+    const resolve = (mark, label) => (end) => {
+      if (done) return;
+      clearInterval(timer);
+      if (timer) stream.write(CLEAR_LINE);
+      done = true;
+      line(`${mark} ${end ?? label}`);
+    };
+    return {
+      timer,
+      detail: (t) => above(() => line(style.dim(`  ${t}`))),
+      verbose: (t) => above(() => verbose(t)),
+      pass: resolve(style.pass('✓'), text),
+      fail: resolve(style.fail('✗'), text),
+    };
+  };
+
+  return { step, info: line, verbose, style };
+}

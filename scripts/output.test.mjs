@@ -1,0 +1,135 @@
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import { useColor, styler, reporter } from './output.mjs';
+
+const stream = (isTTY) => {
+  const s = { isTTY, out: '', write(t) { s.out += t; return true; } };
+  return s;
+};
+
+test('useColor: TTY on, piped off', () => {
+  assert.equal(useColor(stream(true), {}), true);
+  assert.equal(useColor(stream(false), {}), false);
+  assert.equal(useColor({ write() {} }, {}), false);
+});
+
+test('useColor: NO_COLOR turns a TTY off, empty value does not', () => {
+  assert.equal(useColor(stream(true), { NO_COLOR: '1' }), false);
+  assert.equal(useColor(stream(true), { NO_COLOR: '' }), true);
+});
+
+test('useColor: FORCE_COLOR turns piped on, 0 and empty do not', () => {
+  assert.equal(useColor(stream(false), { FORCE_COLOR: '1' }), true);
+  assert.equal(useColor(stream(false), { FORCE_COLOR: 'true' }), true);
+  assert.equal(useColor(stream(false), { FORCE_COLOR: '0' }), false);
+  assert.equal(useColor(stream(false), { FORCE_COLOR: '' }), false);
+});
+
+test('useColor: FORCE_COLOR wins over NO_COLOR, FORCE_COLOR=0 turns a TTY off', () => {
+  assert.equal(useColor(stream(false), { FORCE_COLOR: '1', NO_COLOR: '1' }), true);
+  assert.equal(useColor(stream(true), { FORCE_COLOR: '1', NO_COLOR: '1' }), true);
+  assert.equal(useColor(stream(true), { FORCE_COLOR: '0' }), false);
+  assert.equal(useColor(stream(true), { FORCE_COLOR: '0', NO_COLOR: '' }), false);
+});
+
+test('styler wraps with 16-colour codes when on, returns the text when off', () => {
+  const on = styler(true);
+  assert.equal(on.pass('ok'), '\x1b[32mok\x1b[39m');
+  assert.equal(on.fail('no'), '\x1b[31mno\x1b[39m');
+  assert.equal(on.warn('hm'), '\x1b[33mhm\x1b[39m');
+  assert.equal(on.dim('d'), '\x1b[2md\x1b[22m');
+  assert.equal(on.bold('b'), '\x1b[1mb\x1b[22m');
+  const off = styler(false);
+  for (const role of ['pass', 'fail', 'warn', 'dim', 'bold']) assert.equal(off[role]('x'), 'x');
+});
+
+test('plain step (not a TTY): lines only, no escape codes', () => {
+  const s = stream(false);
+  const r = reporter({ stream: s, env: {} });
+  const a = r.step('Start');
+  a.detail('extra');
+  a.pass();
+  r.step('Other').fail('Other failed');
+  assert.equal(s.out, '  extra\n✓ Start\n✗ Other failed\n');
+  assert.ok(!s.out.includes('\x1b'));
+  assert.ok(!s.out.includes('\r'));
+});
+
+test('plain step with FORCE_COLOR is coloured but still has no cursor movement', () => {
+  const s = stream(false);
+  reporter({ stream: s, env: { FORCE_COLOR: '1' } }).step('Go').pass();
+  assert.equal(s.out, '\x1b[32m✓\x1b[39m Go\n');
+});
+
+test('spinner step on a TTY redraws the line and resolves with ✓/✗', async () => {
+  const s = stream(true);
+  const r = reporter({ stream: s, env: { NO_COLOR: '1' }, interval: 5 });
+  const a = r.step('Working');
+  await new Promise((res) => setTimeout(res, 40));
+  assert.match(s.out, /\r\x1b\[2K. Working/);
+  a.detail('note');
+  a.pass();
+  const after = s.out;
+  assert.ok(after.endsWith('\r\x1b[2K✓ Working\n'));
+  assert.ok(after.includes('\r\x1b[2K  note\n'));
+  await new Promise((res) => setTimeout(res, 30));
+  assert.equal(s.out, after, 'timer stopped after resolve');
+  const b = r.step('Bad');
+  b.fail();
+  assert.ok(s.out.endsWith('\r\x1b[2K✗ Bad\n'));
+});
+
+test('spinner timer is unref’d so it never keeps the process alive', () => {
+  const s = stream(true);
+  const a = reporter({ stream: s, env: {}, interval: 1000 }).step('x');
+  a.pass();
+  const r = reporter({ stream: s, env: {}, interval: 1000 });
+  const step = r.step('y');
+  assert.equal(step.timer.hasRef(), false);
+  step.pass();
+});
+
+test('resolving twice prints once', () => {
+  const s = stream(false);
+  const a = reporter({ stream: s, env: {} }).step('x');
+  a.pass();
+  a.fail();
+  assert.equal(s.out, '✓ x\n');
+});
+
+test('levels: quiet prints nothing', () => {
+  const s = stream(true);
+  const r = reporter({ stream: s, env: {}, level: 'quiet' });
+  const a = r.step('x');
+  a.detail('d');
+  a.verbose('v');
+  a.fail();
+  r.verbose('v');
+  r.info('i');
+  assert.equal(s.out, '');
+});
+
+test('levels: verbose lines show only at verbose', () => {
+  const def = stream(false);
+  const d = reporter({ stream: def, env: {} });
+  d.verbose('hidden');
+  d.step('x').verbose('hidden too');
+  assert.equal(def.out, '');
+  const verb = stream(false);
+  const v = reporter({ stream: verb, env: {}, level: 'verbose' });
+  v.verbose('shown');
+  const st = v.step('x');
+  st.verbose('shown too');
+  st.pass();
+  assert.equal(verb.out, '  shown\n  shown too\n✓ x\n');
+});
+
+test('info prints a plain line at default and verbose', () => {
+  const s = stream(false);
+  reporter({ stream: s, env: {} }).info('hello');
+  assert.equal(s.out, 'hello\n');
+});
+
+test('unknown level throws', () => {
+  assert.throws(() => reporter({ stream: stream(false), env: {}, level: 'loud' }), /level/);
+});
