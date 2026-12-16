@@ -260,9 +260,15 @@
             "command": {
               "type": "string",
               "minLength": 1,
-              "description": "What CI runs to produce the lint report. It must run stack.lint.config (validate-config warns if it does not mention it)."
+              "description": "What CI runs to produce the lint report. Required for eslint and html-validate. It must run stack.lint.config (validate-config warns if it does not mention it)."
             }
-          }
+          },
+          "allOf": [
+            {
+              "if": { "properties": { "tool": { "enum": ["eslint", "html-validate"] } }, "required": ["tool"] },
+              "then": { "required": ["command"] }
+            }
+          ]
         },
         "ci": {
           "enum": [
@@ -426,6 +432,7 @@
     },
     "docs": {
       "type": "object",
+      "default": {},
       "additionalProperties": false,
       "properties": {
         "accessibilityMd": {
@@ -452,10 +459,13 @@
     },
     "gate": {
       "type": "object",
+      "default": {},
       "additionalProperties": false,
       "properties": {
         "knownFailures": {
-          "type": "string"
+          "type": "string",
+          "default": "docs/accessibility/known-failures.json",
+          "description": "Where the known failures are stored. Committed."
         },
         "ci": {
           "type": "boolean"

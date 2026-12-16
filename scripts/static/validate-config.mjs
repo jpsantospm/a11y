@@ -8,13 +8,21 @@ import addFormats from 'ajv-formats';
 import { afterChain } from '../flows.mjs';
 import { instantIn } from '../clock.mjs';
 import { decideTrack, EU_MEMBERS } from './triage.mjs';
+import { loadConfig } from '../config.mjs'; // a cycle: config.mjs calls validateConfig, and this file's command-line code calls loadConfig; neither runs at import time
 
 const here = dirname(fileURLToPath(import.meta.url));
 const schema = JSON.parse(readFileSync(resolve(here, '../../schema/a11y.config.schema.json'), 'utf8'));
 
-const ajv = new Ajv2020({ allErrors: true, strict: false });
+const ajv = new Ajv2020({ allErrors: true, strict: false, useDefaults: true });
 addFormats(ajv);
 const validateSchema = ajv.compile(schema);
+
+/** A copy of the config with the schema's defaults applied; nothing is validated. */
+export function withDefaults(config) {
+  const copy = structuredClone(config);
+  validateSchema(copy);
+  return copy;
+}
 
 const LEVELS = { A: 1, AA: 2, AAA: 3 };
 // The kit's working floor per market. EU: EN 301 549 v3.2.1 = WCAG 2.1 AA.
@@ -125,15 +133,13 @@ if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.ur
   const path = resolve(process.argv[2] ?? 'a11y.config.json');
   let config;
   try {
-    config = JSON.parse(readFileSync(path, 'utf8'));
+    config = loadConfig(path);
   } catch (e) {
-    console.error(`Cannot read ${path}: ${e.message}`);
-    process.exit(1);
-  }
-  const errors = validateConfig(config);
-  if (errors.length) {
-    console.error(`${path} is not valid:`);
-    for (const e of errors) console.error(`  - ${e}`);
+    if (e.unreadable) console.error(e.problems[0]);
+    else {
+      console.error(`${path} is not valid:`);
+      for (const p of e.problems ?? [e.message]) console.error(`  - ${p}`);
+    }
     process.exit(1);
   }
   for (const w of configWarnings(config)) console.error(`warning: ${w}`);
