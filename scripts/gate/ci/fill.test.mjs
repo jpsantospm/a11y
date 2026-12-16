@@ -8,6 +8,9 @@ import { fileURLToPath } from 'node:url';
 import { parse } from 'yaml';
 import { fillTemplate as fillWith, parseBlocks, render, lintReportPath, envNames, detectProject } from './fill.mjs';
 
+// A git hook exports GIT_* variables that would point the temporary repos these tests create at the outer repo.
+for (const k of ['GIT_DIR', 'GIT_INDEX_FILE', 'GIT_WORK_TREE', 'GIT_PREFIX']) delete process.env[k];
+
 const COMMIT = 'c'.repeat(40);
 const A11Y = 'npx -y github:jpsantospm/a11y#$A11Y_COMMIT a11y';
 const fillTemplate = (t, c, o = {}) => fillWith(t, c, { commit: COMMIT, ...o });
