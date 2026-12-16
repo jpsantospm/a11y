@@ -58,6 +58,7 @@ test('html-validate and install-browser resolve their bins', () => {
 
 test('--help shows the canonical npx form', () => {
   assert.match(a11y('--help').stdout, /npx -y github:jpsantospm\/a11y#<commit> a11y <cmd>/);
+  assert.match(a11y('--help').stdout, /kit\.source/);
 });
 
 test('a leading "a11y" argument is tolerated', () => {

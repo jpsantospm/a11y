@@ -351,3 +351,13 @@ test('a lint tool without a command gives the specific error, not "must match th
   assert.ok(errors.length > 0);
   assert.ok(!errors.some((e) => e.includes('must match "then" schema')));
 });
+
+test('kit.source: optional; accepts the git forms npm can pin, rejects the rest', () => {
+  const withSource = (source) => ({ ...exampleConfig(), kit: { commit: REAL, ...(source === undefined ? {} : { source }) } });
+  for (const ok of ['github:someone/a11y', 'git+ssh://git@git.example.com/team/a11y.git', 'git+ssh://git@git.example.com:2222/team/a11y.git', 'git+https://git.example.com/team/a11y.git'])
+    assert.deepEqual(validateConfig(withSource(ok)), [], ok);
+  assert.deepEqual(validateConfig(withSource(undefined)), []);
+  for (const bad of ['https://git.example.com/team/a11y.tgz', 'someone/a11y', 'a11y', './a11y', '/tmp/a11y', 'file:../a11y', 'git+https://git.example.com/team/a11y.git#' + REAL, 'github:someone/a11y#main',
+    'github:someone/a11y x', 'github:someone/a11y;rm', 'git+https://git.example.com/a11y.git && id', 'git+ssh://git.example.com/team/a11y.git', 'github:someone/a11y$(id)', 'github:someone/a11y`id`', 'github:someone/a11y\n', ''])
+    has(validateConfig(withSource(bad)), '/kit/source');
+});
