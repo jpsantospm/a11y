@@ -12,7 +12,8 @@ import { readLintReportFiles } from './lint-readers.mjs';
 import { FULL_SHA, expandKit } from '../kit.mjs';
 import { managedStack, walkPerState } from './stack.mjs';
 import { anchored } from '../clock.mjs';
-import { plural } from '../output.mjs';
+import { plural, reporter, styler, useColor, LEVEL_OPTIONS, levelOf } from '../output.mjs';
+import { stackProgress, colorResult } from './progress.mjs';
 import { loadConfig, selectFlows, lintEnabled } from '../config.mjs';
 import { SNAPSHOT_STATUS, ciRefusal, snapshotSummary } from '../walk/snapshot.mjs';
 
@@ -125,7 +126,7 @@ export async function runGate({ walk, confirm, lint, knownFailures = [], seed: s
   const result = await verdict({ flows, lintFindings, linted: Boolean(lint), knownFailures, seed: seedOpts, confirm: secondWalk });
   const { kind, code, findings } = result;
   if (kind === VERDICT_KINDS.REFUSED) {
-    return { code, findings, output: `Not seeding: ${result.file} already has ${result.entries} entr${result.entries === 1 ? 'y' : 'ies'}. Use --force to overwrite them (their reasons and tickets are lost).\nCOULD NOT FINISH: not seeding, nothing was written.\n` };
+    return { code, findings, output: `Not seeding: ${result.file} already has ${plural(result.entries, 'entry', 'entries')}. Use --force to overwrite them (their reasons and tickets are lost).\nCOULD NOT FINISH: not seeding, nothing was written.\n` };
   }
   if (kind === VERDICT_KINDS.CONFIRM_FAILED) {
     const { ids, problems: secondProblems } = result;
@@ -175,19 +176,23 @@ export function unstableLines(unstable) {
 }
 
 /** Real walk through the shared walkFlows: only axe, the dialog check and rendered-html run. */
-export async function browserWalk(config, flows, { evidence, updateSnapshots = false, pruneSnapshots = false }) {
+export async function browserWalk(config, flows, { evidence, updateSnapshots = false, pruneSnapshots = false, report }) {
   const { GATE_CHECKS } = await import('../walk/checks.mjs'); // the gate's checks live with the walk
   const { walkFlows } = await import('../walk/run.mjs'); // loaded only when walking: a lint-only gate needs none of the kit's dependencies
-  return walkFlows(config, flows, { evidence, only: GATE_CHECKS, updateSnapshots, pruneSnapshots });
+  return walkFlows(config, flows, { evidence, only: GATE_CHECKS, updateSnapshots, pruneSnapshots, report });
 }
 
-export async function main(argv = process.argv.slice(2)) {
+/** `io` is for tests: { stdout, stderr, env }. Progress goes to stderr, the result to stdout, each coloured by its own stream; result.txt is always plain. */
+export async function main(argv = process.argv.slice(2), { stdout = process.stdout, stderr = process.stderr, env = process.env } = {}) {
   const { values } = parseArgs({ args: argv, options: {
     config: { type: 'string', default: 'a11y.config.json' }, flows: { type: 'string', default: 'main' }, lint: { type: 'string', multiple: true, default: [] },
     'lint-only': { type: 'boolean', default: false }, 'dry-run': { type: 'boolean', default: false },
     evidence: { type: 'string', default: 'browser' }, 'base-ref': { type: 'string' }, seed: { type: 'boolean', default: false }, force: { type: 'boolean', default: false },
-    'no-stack': { type: 'boolean', default: false }, 'update-snapshots': { type: 'boolean', default: false }, 'prune-snapshots': { type: 'boolean', default: false },
+    'no-stack': { type: 'boolean', default: false }, 'update-snapshots': { type: 'boolean', default: false }, 'prune-snapshots': { type: 'boolean', default: false }, ...LEVEL_OPTIONS,
   } });
+  const level = levelOf(values);
+  if (!level) { console.error('Gate could not run: --quiet and --verbose cannot be used together'); return 2; }
+  const report = reporter({ stream: stderr, env, level });
   const refusal = values['update-snapshots'] ? ciRefusal() : values['prune-snapshots'] ? '--prune-snapshots needs --update-snapshots' : null;
   if (refusal) { console.error(`Gate could not run: ${refusal}`); return 2; }
   if (values['dry-run'] && !values.seed) { console.error('Gate could not run: --dry-run only works with --seed'); return 2; }
@@ -209,18 +214,18 @@ export async function main(argv = process.argv.slice(2)) {
   const managed = !lintOnly && managedStack(config, values['no-stack']);
   const dir = join(resolve(config.docs.rawOutput), new Date().toISOString().slice(0, 10), 'gate');
   const updateSnapshots = values['update-snapshots']; // computed once; the confirming walk never updates
-  const walkFlows = (fl, update = false) => browserWalk(config, fl, { evidence: values.evidence, updateSnapshots: update, pruneSnapshots: update && values['prune-snapshots'] });
+  const walkFlows = (fl, update = false) => browserWalk(config, fl, { evidence: values.evidence, updateSnapshots: update, pruneSnapshots: update && values['prune-snapshots'], report });
   // A dry run writes nothing under the gate folder, not even logs. A real run clears what an earlier run left, so a stale verdict can't be misread.
   const logDir = values['dry-run'] ? mkdtempSync(join(tmpdir(), 'a11y-gate-')) : join(dir, 'logs');
   if (!values['dry-run']) {
     for (const name of ['result.txt', 'findings.json', 'new-entries.json']) rmSync(join(dir, name), { force: true });
     rmSync(join(dir, 'html'), { recursive: true, force: true });
   }
-  const walkIn = (fl, sub) => (managed ? walkPerState(config, fl, (g) => walkFlows(g, updateSnapshots && sub !== 'confirm'), { logDir: sub ? join(logDir, sub) : logDir, setup: sub !== 'confirm' }) : walkFlows(fl, updateSnapshots && sub !== 'confirm'));
+  const walkIn = (fl, sub) => (managed ? walkPerState(config, fl, (g) => walkFlows(g, updateSnapshots && sub !== 'confirm'), { logDir: sub ? join(logDir, sub) : logDir, setup: sub !== 'confirm', onEvent: stackProgress(report) }) : walkFlows(fl, updateSnapshots && sub !== 'confirm'));
   let walked = [];
   const res = await runGate({
     walk: lintOnly ? undefined : async () => { const w = await walkIn(flows); walked = asWalk(w).results ?? []; return w; },
-    confirm: lintOnly ? undefined : (ids) => walkIn(flows.filter((f) => ids.includes(f.id)), 'confirm'),
+    confirm: lintOnly ? undefined : (ids) => { report.info(`Walking again to confirm: ${ids.join(', ')}`); return walkIn(flows.filter((f) => ids.includes(f.id)), 'confirm'); },
     lint: values.lint.length ? () => readLintReportFiles(values.lint) : undefined,
     knownFailures, updateSnapshots, baseRef: values['base-ref'], configFlows: (config.flows ?? []).map((f) => f.id),
     baseKnown: values['base-ref'] ? knownFailuresAt(values['base-ref'], kfPath) : undefined,
@@ -230,7 +235,7 @@ export async function main(argv = process.argv.slice(2)) {
     mkdirSync(dirname(resolve(kfPath)), { recursive: true });
     writeFileSync(kfPath, JSON.stringify(res.seedEntries, null, 2) + '\n');
   }
-  process.stdout.write(res.output);
+  stdout.write(colorResult(res.output, styler(useColor(stdout, env))));
   if (values['dry-run']) { rmSync(logDir, { recursive: true, force: true }); return res.code; } // a dry run writes nothing, not even the CI artifact
   // Leave something for the CI artifact: the findings, the verdict and the rendered HTML.
   mkdirSync(dir, { recursive: true });
@@ -239,7 +244,7 @@ export async function main(argv = process.argv.slice(2)) {
   if (res.newEntries?.length) {
     const p = join(dir, 'new-entries.json');
     writeFileSync(p, JSON.stringify(res.newEntries, null, 2) + '\n');
-    console.log(`Paste-ready entries for the new findings (fill in each reason): ${p}`);
+    stdout.write(`Paste-ready entries for the new findings (fill in each reason): ${p}\n`);
   }
   if (walked.some((r) => r.html?.length)) {
     const { writeRenderedHtml } = await import('../walk/run.mjs');

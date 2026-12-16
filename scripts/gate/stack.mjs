@@ -45,10 +45,26 @@ export function stackFor(config, state) {
   return { mockStart: s.start ?? mock.start, appEnv: { ...mock.env, ...s.env } };
 }
 
+/**
+ * Progress callback shared by runSetup, withStack and walkPerState: `onEvent({ step, status, state?, url?, log?, ms? })`.
+ * step: 'setup' | 'mock' | 'app' | 'ready' | 'stop'; status: 'start' | 'ok' | 'fail'. This module never prints.
+ */
+const timed = (onEvent, step, extra = {}) => {
+  const t0 = Date.now();
+  onEvent({ step, status: 'start', ...extra });
+  return (status) => onEvent({ step, status, ms: Date.now() - t0, ...extra });
+};
+
 /** Runs `stack.app.setup` once, in order; a failing command throws with the log path. */
-export function runSetup(config, { logDir, env = {} }) {
+export function runSetup(config, { logDir, env = {}, onEvent = () => {} }) {
   const commands = config.stack?.app?.setup ?? [];
   if (!commands.length) return;
+  const done = timed(onEvent, 'setup', { log: join(logDir, 'app-setup.log') });
+  try { setupCommands(config, commands, { logDir, env }); } catch (e) { done('fail'); throw e; }
+  done('ok');
+}
+
+function setupCommands(config, commands, { logDir, env }) {
   mkdirSync(logDir, { recursive: true });
   const log = join(logDir, 'app-setup.log');
   const base = { ...process.env, ...config.stack?.mockBackend?.env, ...env };
@@ -76,7 +92,7 @@ export async function withStack(config, state, fn, opts = {}) {
   }
 }
 
-async function runStack(config, state, label, fn, { logDir, timeoutMs = STACK_TIMEOUT_MS, stopMs = 5000 }) {
+async function runStack(config, state, label, fn, { logDir, timeoutMs = STACK_TIMEOUT_MS, stopMs = 5000, onEvent = () => {} }) {
   const safe = label.replace(/[^a-z0-9._-]/gi, '-');
   const { mockStart, appEnv } = stackFor(config, state);
   const ready = config.stack?.mockBackend?.ready;
@@ -88,9 +104,14 @@ async function runStack(config, state, label, fn, { logDir, timeoutMs = STACK_TI
   const stopErrors = [];
   let stopping = false, starting = null;
   const stopAll = async () => {
-    for (const id of started.splice(0).reverse()) {
+    const ids = started.splice(0).reverse();
+    if (!ids.length) return; // nothing was started, so nothing to say was stopped
+    const done = timed(onEvent, 'stop', { state: label });
+    const before = stopErrors.length;
+    for (const id of ids) {
       try { await stopProc(id, { timeoutMs: stopMs }); } catch (e) { stopErrors.push(e.message); }
     }
+    done(stopErrors.length > before ? 'fail' : 'ok');
   };
   const onSignal = (sig) => {
     if (stopping) return; // a terminal's Ctrl-C and the bin's forward both arrive: the second must not interrupt the stop
@@ -103,17 +124,20 @@ async function runStack(config, state, label, fn, { logDir, timeoutMs = STACK_TI
   try {
     const up = async (what, command, env, url) => {
       const log = join(logDir, `${safe}-${what}.log`);
+      const done = timed(onEvent, what, { state: label, log, url });
       try {
         starting = startProc({ command, log, env });
         const id = await starting;
         started.push(id);
         if (stopping) throw new Error('stopped by a signal');
         if (url) await waitForUrl(url, { timeoutMs, abortIf: () => (gone(id) ? `the process exited before ${url} answered` : null) });
-      } catch (e) { throw new Error(`the ${what} did not come up: ${e.message}; log: ${log}. Open the log and check ${what === 'mock' ? 'stack.mockBackend' : 'stack.app.start'} in the config`); }
+        done('ok');
+      } catch (e) { done('fail'); throw new Error(`the ${what} did not come up: ${e.message}; log: ${log}. Open the log and check ${what === 'mock' ? 'stack.mockBackend' : 'stack.app.start'} in the config`); }
     };
     const clock = config.stack.clock;
     if (mockStart) await up('mock', mockStart, clockEnv(clock), ready);
     await up('app', config.stack.app.start, { ...appEnv, ...clockEnv(clock, { ...process.env, ...appEnv }) }, baseUrl);
+    onEvent({ step: 'ready', status: 'ok', state: label });
     result = await fn();
   } catch (e) { failure = e; } finally {
     await stopAll();
@@ -138,7 +162,7 @@ export async function walkPerState(config, flows, walk, { logDir, setup = true, 
   const plan = groupByState(flows);
   if (plan.length) requireBaseUrl(config);
   for (const g of plan) stackFor(config, g.state); // an unknown state stops the run before anything starts
-  if (plan.length && setup) runSetup(config, { logDir });
+  if (plan.length && setup) runSetup(config, { logDir, onEvent: opts.onEvent });
   const results = [], groups = [];
   for (const [i, g] of plan.entries()) {
     const entry = { state: g.state, flows: g.flows.map((f) => f.id), count: 0 };

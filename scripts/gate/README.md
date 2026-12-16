@@ -8,7 +8,7 @@ The gate starts the stack itself (see **The stack** below); nothing needs to be 
 
 ```sh
 npx eslint -c eslint.a11y.config.mjs -f json -o .a11y/eslint-report.json .   # your lint run (the config's stack.lint.command); the gate-only config is in references/stacks.md
-a11y gate --config a11y.config.json [--flows main|all|id1,id2] [--lint <report>]... [--evidence mock-data] [--base-ref <ref>] [--no-stack]
+a11y gate --config a11y.config.json [--flows main|all|id1,id2] [--lint <report>]... [--evidence mock-data] [--base-ref <ref>] [--no-stack] [--quiet|--verbose]
 a11y gate --config a11y.config.json --lint-only --lint <report>...   # no walk, no flows, no browser
 ```
 
@@ -17,6 +17,8 @@ a11y gate --config a11y.config.json --lint-only --lint <report>...   # no walk, 
 `--base-ref <ref>` compares the known-failures file with the one at that git ref and prints `Added to known failures since <ref>: <n>` with each new id and its reason. It never changes the exit code. If the file is absent at the ref, every entry counts as added. If git can't read it for another reason, the gate prints `Couldn't compare known failures with <ref>.` and carries on.
 
 A new finding is printed with its `id`, and the gate writes `new-entries.json` (paste-ready entries with an empty `reason`) to the output folder and prints its path. When a run judges fewer entries than the file holds, the summary says so: `Not judged in this run: <n> entries (<a> from flows not walked, <b> from flows not in the config).`
+
+**Progress and colour.** Progress goes to stderr (a spinner on a terminal, plain lines otherwise): app setup, starting the mock and the app per data state, ready, each flow at each width, the confirming second walk, and stopping the stack. The result goes to stdout, coloured by role (`PASSED` green, `FAILED` and `COULD NOT FINISH` red, warnings yellow); the words and ✓/✗ stay, so colour is never the only signal. `--quiet` prints only the result; `--verbose` also prints URLs, log paths and timings; both together is exit `2`. Colour is decided per stream: `NO_COLOR` turns it off, `FORCE_COLOR=1` turns it on (also when piped). `result.txt` is always plain text.
 
 Exit codes:
 
