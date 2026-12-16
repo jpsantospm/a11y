@@ -7,21 +7,20 @@ import { loadConfig, selectFlows, envNames, lintEnabled } from './config.mjs';
 import { validateConfig } from './static/validate-config.mjs';
 import { exampleConfig } from './config.test-helper.mjs';
 
-const example = exampleConfig;
 const dir = mkdtempSync(join(tmpdir(), 'config-'));
 let n = 0;
 const write = (config) => { const p = join(dir, `c${n++}.json`); writeFileSync(p, typeof config === 'string' ? config : JSON.stringify(config)); return p; };
 const failure = (path) => { try { loadConfig(path); } catch (e) { return e; } assert.fail('expected loadConfig to throw'); };
 
 test('a valid config loads with what it sets left alone', () => {
-  const c = example();
+  const c = exampleConfig();
   const got = loadConfig(write(c));
   assert.deepEqual({ ...got, docs: undefined, gate: undefined }, { ...c, docs: undefined, gate: undefined });
   assert.equal(got.docs.rawOutput, c.docs.rawOutput);
 });
 
 test('defaults come from the schema, also when docs and gate are absent', () => {
-  const c = example(); delete c.docs; delete c.gate; delete c.widths;
+  const c = exampleConfig(); delete c.docs; delete c.gate; delete c.widths;
   const got = loadConfig(write(c));
   assert.equal(got.docs.rawOutput, '.a11y/');
   assert.equal(got.docs.snapshots, 'docs/accessibility/snapshots');
@@ -30,7 +29,7 @@ test('defaults come from the schema, also when docs and gate are absent', () => 
 });
 
 test('a value in the config wins over the default', () => {
-  const c = example(); c.docs = { rawOutput: 'out/' }; c.gate = { knownFailures: 'kf.json' }; c.widths = [400];
+  const c = exampleConfig(); c.docs = { rawOutput: 'out/' }; c.gate = { knownFailures: 'kf.json' }; c.widths = [400];
   const got = loadConfig(write(c));
   assert.deepEqual([got.docs.rawOutput, got.docs.snapshots, got.gate.knownFailures, got.widths], ['out/', 'docs/accessibility/snapshots', 'kf.json', [400]]);
 });
@@ -48,19 +47,19 @@ test('a missing file is reported as unreadable too', () => {
 });
 
 test('a schema error is reported', () => {
-  const c = example(); c.password = 'x';
+  const c = exampleConfig(); c.password = 'x';
   const e = failure(write(c));
   assert.match(e.message, / is not valid:/);
   assert.ok(e.problems.some((p) => p.includes('password')));
 });
 
 test('a semantic error is reported', () => {
-  const c = example(); c.flows.push({ ...c.flows[0] });
+  const c = exampleConfig(); c.flows.push({ ...c.flows[0] });
   assert.ok(failure(write(c)).problems.some((p) => p.includes('duplicate flow id')));
 });
 
 test('every problem is collected into one error', () => {
-  const c = example(); c.password = 'x'; c.flows[0].priority = 'urgent';
+  const c = exampleConfig(); c.password = 'x'; c.flows[0].priority = 'urgent';
   const e = failure(write(c));
   assert.ok(e.problems.length >= 2);
   for (const p of e.problems) assert.ok(e.message.includes(p));
@@ -68,10 +67,10 @@ test('every problem is collected into one error', () => {
 
 test('stack.lint.command is required for eslint and html-validate, not for none', () => {
   for (const tool of ['eslint', 'html-validate']) {
-    const c = example(); c.stack.lint = { tool };
+    const c = exampleConfig(); c.stack.lint = { tool };
     assert.ok(failure(write(c)).problems.some((p) => p.includes('/stack/lint') && p.includes('command')), tool);
   }
-  const ok = example(); ok.stack.lint = { tool: 'none' };
+  const ok = exampleConfig(); ok.stack.lint = { tool: 'none' };
   assert.equal(loadConfig(write(ok)).stack.lint.tool, 'none');
 });
 
@@ -98,7 +97,7 @@ test('lintEnabled: false for none or unset, true for a tool', () => {
 });
 
 test('the config is validated without being changed, and loading adds the defaults', () => {
-  const c = example(); delete c.docs;
+  const c = exampleConfig(); delete c.docs;
   const before = structuredClone(c);
   assert.deepEqual(validateConfig(c), []);
   assert.deepEqual(c, before);

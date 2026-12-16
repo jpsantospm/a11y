@@ -3,12 +3,14 @@ import assert from 'node:assert/strict';
 import http from 'node:http';
 import { chromium } from '@playwright/test';
 import { mkdtempSync, readFileSync, existsSync, writeFileSync, mkdirSync } from 'node:fs';
+import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { walkFlows as walkValidated, main as walkMain } from './run.mjs';
+import { walkFlows, main, spotConfig, resolveRun, probeReady, withSetups, noteScanned } from './run.mjs';
+import { GATE_CHECKS } from './checks.mjs';
 import { withDefaults } from '../config.mjs';
 
 // walkFlows takes a loaded config, which carries the schema's defaults; these fixtures are partial, so they get them here.
-const walkFlows = (config, ...rest) => walkValidated(withDefaults(config), ...rest);
+const walkWithDefaults = (config, ...rest) => walkFlows(withDefaults(config), ...rest);
 
 let server, base, skip = false;
 const PAGES = {
@@ -44,7 +46,7 @@ test('`after` reuses the setup flow storageState once per width; widths limit fl
     { id: 'broken', widths: [1280], steps: [{ goto: 'http://127.0.0.1:1/' }, { scan: 'never' }] },
     { id: 'wide', widths: [1280], steps: [{ goto: '/login' }, { scan: 'wide only' }] },
   ];
-  const results = await walkFlows({ flows, stack: { app: { baseUrl: base } } }, flows.slice(1), { widths: [320, 1280], only: ['axe'] });
+  const results = await walkWithDefaults({ flows, stack: { app: { baseUrl: base } } }, flows.slice(1), { widths: [320, 1280], only: ['axe'] });
   const by = Object.fromEntries(results.map((r) => [r.flow, r]));
   assert.ok(!by.app.findings.some((f) => f.rule === 'image-alt'), 'signed in through the setup flow');
   assert.ok(by.anon.findings.some((f) => f.rule === 'image-alt'));
@@ -56,9 +58,6 @@ test('`after` reuses the setup flow storageState once per width; widths limit fl
   assert.equal(by.wide.checkpoints[0], 'wide only');
 });
 
-import { spotConfig, resolveRun } from './run.mjs';
-import { GATE_CHECKS } from './checks.mjs';
-import { tmpdir } from 'node:os';
 
 test('--url builds a one-page config: one flow, one scan, default widths, raw output in tmp', () => {
   const c = spotConfig('http://localhost:3000/settings');
@@ -84,7 +83,6 @@ test('a url that is not http(s) is rejected; widths default to the walk defaults
   assert.deepEqual(spotConfig('http://x.test/').widths, [320, 1280]);
 });
 
-import { probeReady } from './run.mjs';
 
 test('probeReady: a 2xx passes; a refused connection, a 4xx or a 5xx stops with a clear message', async (t) => {
   if (skip) return t.skip(skip);
@@ -95,18 +93,17 @@ test('probeReady: a 2xx passes; a refused connection, a 4xx or a 5xx stops with 
 });
 
 test('walkFlows stops early when mockBackend.ready does not answer', async () => {
-  await assert.rejects(walkFlows({ flows: [login], stack: { app: { baseUrl: 'http://x.test' }, mockBackend: { start: 'x', ready: 'http://127.0.0.1:1/health' } } }, [login]), /Mock backend is not answering/);
+  await assert.rejects(walkWithDefaults({ flows: [login], stack: { app: { baseUrl: 'http://x.test' }, mockBackend: { start: 'x', ready: 'http://127.0.0.1:1/health' } } }, [login]), /Mock backend is not answering/);
 });
 
 test('each scan has its own entry with name, url and title read when it ran', async (t) => {
   if (skip) return t.skip(skip);
   const flows = [{ id: 'sc', widths: [1280], steps: [{ goto: '/start' }, { scan: 'first' }, { scan: 'again' }, { click: { role: 'link', name: 'Go' } }, { scan: 'home' }] }];
-  const [r] = await walkFlows({ flows, stack: { app: { baseUrl: base } } }, flows, { only: ['axe'] });
+  const [r] = await walkWithDefaults({ flows, stack: { app: { baseUrl: base } } }, flows, { only: ['axe'] });
   assert.deepEqual(r.errors, []);
   assert.deepEqual(r.scanned.map((s) => [s.checkpoint, new URL(s.url).pathname, s.title]), [['first', '/start', 'Start'], ['again', '/start', 'Start'], ['home', '/slow200', 'Slow page']]);
 });
 
-import { withSetups } from './run.mjs';
 
 test('withSetups follows after chains once each and rejects unknown setups and cycles', () => {
   const a = { id: 'a', steps: [] }, b = { id: 'b', after: 'a', steps: [] }, c = { id: 'c', after: 'b', steps: [] };
@@ -118,7 +115,7 @@ test('withSetups follows after chains once each and rejects unknown setups and c
 
 test('a flow with a todo step is refused before the browser starts, naming the flow and step', async () => {
   const flows = [{ id: 'sign-in', steps: [{ goto: '/login' }, { fill: { label: 'Email' }, value: 'x', todo: 'check the label on the real page' }, { scan: 's' }] }];
-  await assert.rejects(walkFlows({ flows, stack: { app: { baseUrl: 'http://x.test' } } }, flows), /sign-in.*todo.*check the label on the real page/s);
+  await assert.rejects(walkWithDefaults({ flows, stack: { app: { baseUrl: 'http://x.test' } } }, flows), /sign-in.*todo.*check the label on the real page/s);
 });
 
 test('a chain of three flows carries each login into the next', async (t) => {
@@ -128,12 +125,11 @@ test('a chain of three flows carries each login into the next', async (t) => {
     { id: 'mid', after: 'login', steps: [{ goto: '/mid' }] },
     { id: 'top', after: 'mid', widths: [1280], steps: [{ goto: '/top' }, { scan: 'top' }] },
   ];
-  const [r] = await walkFlows({ flows, stack: { app: { baseUrl: base } } }, [flows[2]], { only: ['axe'] });
+  const [r] = await walkWithDefaults({ flows, stack: { app: { baseUrl: base } } }, [flows[2]], { only: ['axe'] });
   assert.deepEqual(r.errors, []);
   assert.ok(!r.findings.some((f) => f.rule === 'image-alt'), 'the cookie set in the middle flow reached the last one');
 });
 
-import { noteScanned } from './run.mjs';
 
 test('noteScanned merges a scan whose URL differs only in the query and notes it', () => {
   const m = new Map();
@@ -156,7 +152,7 @@ test('ariaSnapshot step: --update writes the file, unchanged passes, a rename or
     { ariaSnapshot: { css: 'main' }, name: 'region', widths: [320, 1280] }, { scan: 'page' },
   ] }];
   const config = { flows, stack: { app: { baseUrl: base } }, docs: { snapshots: dir } };
-  const run = (opts) => walkFlows(config, flows, { only: ['axe'], ...opts }).then((r) => r[0]);
+  const run = (opts) => walkWithDefaults(config, flows, { only: ['axe'], ...opts }).then((r) => r[0]);
   const none = await run();
   assert.deepEqual(none.findings.filter((f) => f.rule.startsWith('aria-snapshot')).map((f) => f.rule), ['aria-snapshot-missing', 'aria-snapshot-missing', 'aria-snapshot-missing']);
   assert.match(none.findings.find((f) => f.rule === 'aria-snapshot-missing').message, /--update-snapshots/);
@@ -182,7 +178,7 @@ test('ariaSnapshot step: --update writes the file, unchanged passes, a rename or
 test('a flow that fails at its second page keeps the first scan and reports the error', async (t) => {
   if (skip) return t.skip(skip);
   const flows = [{ id: 'fail', widths: [1280], steps: [{ goto: '/start' }, { scan: 'first' }, { goto: '/boom' }, { scan: 'second' }] }];
-  const [r] = await walkFlows({ flows, stack: { app: { baseUrl: base } } }, flows, { only: ['axe'] });
+  const [r] = await walkWithDefaults({ flows, stack: { app: { baseUrl: base } } }, flows, { only: ['axe'] });
   assert.equal(r.errors.length, 1);
   assert.match(r.errors[0], /responded 500/);
   assert.deepEqual(r.checkpoints, ['first']);
@@ -193,7 +189,7 @@ test('ariaSnapshot on a hidden region errors the flow and writes no file', async
   PAGES['/snap4'] = '<html lang="en"><head><title>s</title></head><body><main><h1>Home</h1><div class="wide" style="display:none"><p>x</p></div></main></body></html>';
   const dir = mkdtempSync(join(tmpdir(), 'snaps-'));
   const flows = [{ id: 'snap4', widths: [1280], steps: [{ goto: '/snap4' }, { ariaSnapshot: { css: '.wide' }, name: 'wide' }, { scan: 'page' }] }];
-  const [r] = await walkFlows({ flows, stack: { app: { baseUrl: base } }, docs: { snapshots: dir } }, flows, { only: ['axe'], updateSnapshots: true });
+  const [r] = await walkWithDefaults({ flows, stack: { app: { baseUrl: base } }, docs: { snapshots: dir } }, flows, { only: ['axe'], updateSnapshots: true });
   assert.match(r.errors[0], /ariaSnapshot `wide`: region not visible at 1280px/);
   assert.deepEqual(r.snapshots, []);
   assert.ok(!existsSync(join(dir, 'snap4', 'wide.yml')));
@@ -207,7 +203,7 @@ test('orphan snapshot files are listed after a walk and deleted only with pruneS
   writeFileSync(join(dir, 'snap3', 'old.yml'), '- a\n');
   const flows = [{ id: 'snap3', widths: [1280], steps: [{ goto: '/snap3' }, { ariaSnapshot: { css: 'main' }, name: 'main' }, { scan: 'page' }] }];
   const config = { flows, stack: { app: { baseUrl: base } }, docs: { snapshots: dir } };
-  const run = (opts) => walkFlows(config, flows, { only: ['axe'], ...opts }).then((r) => r[0]);
+  const run = (opts) => walkWithDefaults(config, flows, { only: ['axe'], ...opts }).then((r) => r[0]);
   const listed = await run({ updateSnapshots: true });
   assert.deepEqual(listed.orphans.map((f) => f.slice(-7)), ['old.yml']);
   assert.ok(existsSync(join(dir, 'snap3', 'old.yml')), 'update alone keeps it');
@@ -225,7 +221,7 @@ test('main exits 1 on an invalid config, naming every problem', async () => {
   const write = console.error;
   console.error = (s) => { err += `${s}\n`; };
   let code;
-  try { code = await walkMain(['--config', file]); } finally { console.error = write; }
+  try { code = await main(['--config', file]); } finally { console.error = write; }
   assert.equal(code, 1);
   assert.match(err, /is not valid:/);
   assert.match(err, /password/);
