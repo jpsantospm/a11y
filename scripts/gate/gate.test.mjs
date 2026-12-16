@@ -4,6 +4,7 @@ import { mkdtempSync, mkdirSync, writeFileSync, readFileSync, existsSync } from 
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { runGate, GATE_SOURCES, lintMissing } from './gate.mjs';
+import { ROLES, colorLines } from './progress.mjs';
 import { exampleConfig } from '../config.test-helper.mjs';
 
 // A config that loads: the kit's example with the test's paths. Lint-only runs never walk its flows.
@@ -152,7 +153,8 @@ test('seed --dry-run prints the same summary as the real seed, with the flows, a
   assert.ok(real.seedEntries.length);
   assert.match(dry.output, /3 required findings in 2 rules/);
   assert.match(dry.output, /Flows:.*checkout 1.*home 2/s);
-  assert.match(dry.output, /Dry run: nothing written/);
+  assert.match(dry.output, /\nDRY RUN: 3 known failures would be seeded, nothing written\. .*dry\.json is unchanged\.\n$/);
+  assert.match(real.output, /\nSEEDED: 3 known failures\.\n$/);
   const summary = (o) => o.split('\n').slice(0, 4).join('\n');
   assert.equal(summary(dry.output), summary(real.output));
 });
@@ -445,9 +447,9 @@ test('the last line says PASSED, FAILED or COULD NOT FINISH, with the counts', a
   assert.doesNotMatch(failed.output, /PASS:|FAIL:/);
   assert.match(last(await runGate({ walk: walkOf([]), knownFailures: [] })), /^PASSED: 0 new/);
   const stuck = await runGate({ walk: walkOf([f('a')]), confirm: async () => [res([f('a')], 'other')], knownFailures: [] });
-  assert.match(last(stuck), /^COULD NOT FINISH: the second walk failed\.$/);
+  assert.match(last(stuck), /^COULD NOT FINISH: the second walk failed \(1 problem\)\.$/);
   const refused = await runGate({ walk: walkOf([f('a')]), knownFailures: [entry('a')], seed: { file: 'kf.json', reason: '', ticket: '', today: '2026-11-26' } });
-  assert.match(last(refused), /^COULD NOT FINISH: not seeding/);
+  assert.match(last(refused), /^COULD NOT FINISH: not seeding, nothing was written \(1 existing entry\)\.$/);
 });
 
 test('a state that was not walked is one line, not a list of flows', async () => {
@@ -465,4 +467,40 @@ test('a flow with errors or no scan checkpoint says how to see it', async () => 
   const r = await runGate({ walk, knownFailures: [] });
   assert.match(r.output, /help: 375px: click timeout\n.*a11y walk --flow help.*evidence/);
   assert.match(r.output, /"cart" reached no scan checkpoint.*a11y walk --flow cart/);
+});
+
+test('every line carries a role set where it is built, and output is their plain text', async () => {
+  const role = (r, start) => r.lines.find((l) => l.text.startsWith(start))?.role;
+  const failed = await runGate({ walk: walkOf([f('a')]), knownFailures: [entry('gone')] });
+  assert.equal(failed.output, failed.lines.map((l) => l.text).join('\n') + '\n');
+  assert.equal(role(failed, 'New required failures'), ROLES.FAIL);
+  assert.equal(role(failed, '  - '), ROLES.PLAIN); // the problem under a fail heading is not the faintest text
+  assert.equal(role(failed, 'Stale entries'), ROLES.FAIL);
+  assert.equal(role(failed, 'Automated checks'), ROLES.DIM);
+  assert.equal(role(failed, 'FAILED'), ROLES.FAIL);
+  assert.equal(role(await runGate({ walk: walkOf([]), knownFailures: [] }), 'PASSED'), ROLES.PASS);
+  const stuck = await runGate({ walk: walked([res([], 'x')], [{ state: 's', flows: ['x'], count: 0, error: 'boom' }]), knownFailures: [] });
+  assert.equal(role(stuck, 'State s'), ROLES.HEADING);
+  assert.equal(role(stuck, '  error: boom'), ROLES.FAIL);
+  assert.equal(role(stuck, 'COULD NOT FINISH'), ROLES.FAIL);
+  assert.equal(role(stuck, 'Known failures were not compared'), ROLES.PLAIN);
+});
+
+test('the colour of a line does not depend on its wording', () => {
+  const style = { pass: (t) => `<p>${t}</p>`, fail: (t) => `<f>${t}</f>`, warn: (t) => `<w>${t}</w>`, dim: (t) => `<d>${t}</d>`, bold: (t) => `<b>${t}</b>` };
+  const lines = [{ role: ROLES.PASS, text: 'anything' }, { role: ROLES.PLAIN, text: 'x\n  y' }, { role: ROLES.DIM, text: 'PASSED' }, { role: ROLES.HEADING, text: 'h' }];
+  assert.equal(colorLines(lines, style), '<p>anything</p>\nx\n  y\n<d>PASSED</d>\n<b>h</b>\n');
+  assert.ok(Object.isFrozen(ROLES));
+});
+
+test('a seed run and a dry run end with a verdict line; a refused seed and a failed second walk carry counts', async () => {
+  const last = (r) => r.lines.at(-1);
+  const seeded = await runGate({ walk: walkOf([f('a'), f('b')]), knownFailures: [], seed: { file: 'kf.json', reason: '', ticket: '', today: '2026-12-16' } });
+  assert.deepEqual(last(seeded), { role: ROLES.PASS, text: 'SEEDED: 2 known failures.' });
+  const dry = await runGate({ walk: walkOf([f('a')]), knownFailures: [], seed: { file: 'kf.json', dryRun: true, reason: '', ticket: '', today: '2026-12-16' } });
+  assert.deepEqual(last(dry), { role: ROLES.PASS, text: 'DRY RUN: 1 known failure would be seeded, nothing written. kf.json is unchanged.' });
+  const refused = await runGate({ walk: walkOf([f('a')]), knownFailures: [entry('a'), entry('b')], seed: { file: 'kf.json', reason: '', ticket: '', today: '2026-12-16' } });
+  assert.equal(last(refused).text, 'COULD NOT FINISH: not seeding, nothing was written (2 existing entries).');
+  const stuck = await runGate({ walk: walkOf([f('a')]), confirm: async () => [res([f('a')], 'other')], knownFailures: [] });
+  assert.equal(last(stuck).text, 'COULD NOT FINISH: the second walk failed (1 problem).');
 });

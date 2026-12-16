@@ -1,4 +1,4 @@
-// The gate's terminal output: stack events become progress steps (stderr), the result text gets colour roles (stdout).
+// The gate's terminal output: stack events become progress steps (stderr), the result lines carry colour roles (stdout).
 const LABELS = { setup: () => 'run app setup', mock: (s) => `start mock (${s})`, app: (s) => `start app (${s})`, ready: (s) => `stack ready (${s})`, stop: (s) => `stop stack (${s})` };
 
 /** An `onEvent` for stack.mjs that draws each event on `report` (see output.mjs). */
@@ -20,15 +20,8 @@ export function stackProgress(report) {
   };
 }
 
-// First match wins: [pattern, role]. Colour only adds to the words and marks the text already has.
-const ROLES = [
-  [/^PASSED/, 'pass'],
-  [/^(FAILED|COULD NOT FINISH)/, 'fail'],
-  [/^(New required failures|Stale entries|ARIA snapshot differences|Gate could not finish|Not seeding)/, 'fail'],
-  [/^(Warning|Unstable|Orphan|Couldn't compare)/, 'warn'],
-  [/^(State |Seed summary|Seeded )/, 'bold'],
-  [/^ /, 'dim'],
-];
+/** The role of a result line, set where the line is built (gate.mjs). Colour only adds to the words and marks the text already has. */
+export const ROLES = Object.freeze({ PASS: 'pass', FAIL: 'fail', WARN: 'warn', HEADING: 'bold', DIM: 'dim', PLAIN: 'plain' });
 
-/** The result text with a role per line, using `style` from output.mjs. A plain `style` returns the text unchanged. */
-export const colorResult = (text, style) => text.split('\n').map((l) => { const role = ROLES.find(([re]) => re.test(l))?.[1]; return role ? style[role](l) : l; }).join('\n');
+/** The result as text, each physical line styled by its role with `style` from output.mjs. A plain `style` returns the plain text. */
+export const colorLines = (lines, style) => lines.flatMap(({ role, text }) => text.split('\n').map((l) => (role === ROLES.PLAIN ? l : style[role](l)))).join('\n') + '\n';
