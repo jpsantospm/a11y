@@ -11,6 +11,7 @@ import { SEVERITIES, DEFAULT_TARGET } from '../findings.mjs';
 import { afterChain } from '../flows.mjs';
 import { stepperFor } from './steps.mjs';
 import { compareSnapshot, snapshotFinding, snapshotPath, orphanSnapshots, ciRefusal, snapshotSummary, SNAPSHOT_STATUS } from './snapshot.mjs';
+import { reporter, styler, useColor } from '../output.mjs';
 import { loadConfig, selectFlows, withDefaults, envNames } from '../config.mjs';
 
 export const viewportFor = (width) => ({ width, height: width <= 390 ? 800 : 900 });
@@ -172,10 +173,11 @@ export function withSetups(flows, known) {
 /**
  * Walk flows at every width, narrowest first, one fresh browser context per flow x width. A flow with `after` starts
  * from the Playwright storageState of that setup flow, run once per width. `widths` on a flow or step limits where it runs.
+ * `report` (a reporter from scripts/output.mjs) shows one step per flow x width; without it, `log` gets the plain lines.
  * A flow that fails records its error and keeps its findings; the run goes on.
  * Returns [{ flow, findings (one per id), checkpoints, skipped, widths, html, errors }]. `skipped` = skipped at every width.
  */
-export async function walkFlows(config, flows, { widths, baseUrl, evidence = 'browser', env = process.env, log = () => {}, only, updateSnapshots = false, pruneSnapshots = false } = {}) {
+export async function walkFlows(config, flows, { widths, baseUrl, evidence = 'browser', env = process.env, log = () => {}, report, only, updateSnapshots = false, pruneSnapshots = false } = {}) {
   const defaults = [...(widths ?? config.widths)].sort((a, b) => a - b);
   baseUrl ??= config.stack?.app?.baseUrl ?? '';
   const known = config.flows ?? flows;
@@ -214,7 +216,7 @@ export async function walkFlows(config, flows, { widths, baseUrl, evidence = 'br
   try {
     const results = [];
     for (const flow of flows) {
-      log(`Flow ${flow.id}`);
+      if (!report) log(`Flow ${flow.id}`);
       const flowWidths = (flow.widths ?? defaults).slice().sort((a, b) => a - b);
       const plan = planChecks(flowWidths);
       const all = [], html = [], snapshots = [], errors = [], checkpoints = new Set(), ran = new Set(), scanned = new Map();
@@ -224,19 +226,27 @@ export async function walkFlows(config, flows, { widths, baseUrl, evidence = 'br
         r.checkpoints.forEach((c) => checkpoints.add(c)); r.ran.forEach((x) => ran.add(x)); r.scanned.forEach((p) => noteScanned(scanned, p));
       };
       for (const width of flowWidths) {
-        log(` ${width}px`);
+        if (!report) log(` ${width}px`);
+        const label = `${flow.id} @ ${width}px`;
+        const stepOf = report?.step(label);
+        const walkLog = stepOf ? (m) => (/^\s*warning:/.test(m) ? stepOf.detail(m.trim()) : stepOf.verbose(m.trim())) : log; // retries show by default, each step's line only in verbose
+        const started = Date.now();
         let context;
         try {
           const storageState = flow.after ? await storageFor(flow.after, width) : undefined;
           context = await newContext(browser, { viewport: viewportFor(width), ...(storageState ? { storageState } : {}) }, clock);
           const page = await context.newPage();
-          const r = await walkFlow(page, flow, { baseUrl, width, target, evidence, env, plan, only, errorText, snapshotsDir, updateSnapshots, widest: flowWidths.at(-1), log });
+          const r = await walkFlow(page, flow, { baseUrl, width, target, evidence, env, plan, only, errorText, snapshotsDir, updateSnapshots, widest: flowWidths.at(-1), log: walkLog });
           merge(r);
           skippedEverywhere = skippedEverywhere ? skippedEverywhere.filter((x) => r.skipped.includes(x)) : r.skipped;
+          stepOf?.verbose(`${Date.now() - started} ms`);
+          for (const p of r.scanned) stepOf?.verbose(`"${p.checkpoint}" ${p.url}`);
+          stepOf?.pass();
         } catch (e) {
           errors.push(`${width}px: ${String(e.message).split('\n')[0]}`);
           if (e.partial) merge(e.partial);
-          log(`  failed: ${String(e.message).split('\n')[0]}`);
+          const reason = String(e.message).split('\n')[0];
+          if (stepOf) { stepOf.verbose(`${Date.now() - started} ms`); stepOf.fail(`${label}: ${reason}`); } else log(`  failed: ${reason}`);
         } finally { await context?.close(); }
       }
       const orphans = orphanSnapshots(snapshotsDir, flow);
@@ -273,26 +283,33 @@ export function resolveRun(values) {
   return { config, flows, only: undefined, raw: resolve(values.out ?? config.docs.rawOutput), widths: values.widths ? values.widths.split(',').map(Number) : undefined };
 }
 
-export async function main(argv = process.argv.slice(2)) {
-  const { values } = parseArgs({ args: argv, options: { config: { type: 'string' }, url: { type: 'string' }, out: { type: 'string' }, flow: { type: 'string' }, widths: { type: 'string' }, evidence: { type: 'string', default: 'browser' }, 'update-snapshots': { type: 'boolean', default: false }, 'prune-snapshots': { type: 'boolean', default: false } } });
+/** `io` is for tests: { stdout, stderr, env }. Progress goes to stderr (a spinner on a TTY), the result to stdout, each coloured by its own stream. */
+export async function main(argv = process.argv.slice(2), { stdout = process.stdout, stderr = process.stderr, env = process.env } = {}) {
+  const { values } = parseArgs({ args: argv, options: { config: { type: 'string' }, url: { type: 'string' }, out: { type: 'string' }, flow: { type: 'string' }, widths: { type: 'string' }, evidence: { type: 'string', default: 'browser' }, 'update-snapshots': { type: 'boolean', default: false }, 'prune-snapshots': { type: 'boolean', default: false }, quiet: { type: 'boolean', default: false }, verbose: { type: 'boolean', default: false } } });
+  if (values.quiet && values.verbose) { console.error('--quiet and --verbose cannot be used together'); return 2; }
+  const level = values.quiet ? 'quiet' : values.verbose ? 'verbose' : 'default';
+  const report = reporter({ stream: stderr, env, level });
+  const style = styler(useColor(stdout, env));
+  const out = (line) => stdout.write(`${line}\n`);
   const refusal = values['update-snapshots'] ? ciRefusal() : values['prune-snapshots'] ? '--prune-snapshots needs --update-snapshots' : null;
   if (refusal) { console.error(refusal); return 2; }
   let run;
   try { run = resolveRun({ ...values, config: values.config ?? 'a11y.config.json', configGiven: values.config !== undefined }); } catch (e) { console.error(e.message); return 1; }
   const { config, flows, only, raw, widths, note } = run;
-  if (note) console.log(note);
+  if (note) out(note);
   const date = new Date().toISOString().slice(0, 10);
-  const results = await walkFlows(config, flows, { widths, evidence: values.evidence, log: console.log, only, updateSnapshots: values['update-snapshots'], pruneSnapshots: values['prune-snapshots'] });
+  const results = await walkFlows(config, flows, { widths, evidence: values.evidence, report, only, updateSnapshots: values['update-snapshots'], pruneSnapshots: values['prune-snapshots'] });
   for (const r of results) {
     const dir = join(raw, date, r.flow);
     mkdirSync(dir, { recursive: true });
     writeFileSync(join(dir, 'findings.json'), JSON.stringify(r.findings, null, 2) + '\n');
     writeFileSync(join(dir, 'summary.md'), summarize(r.findings, { flow: r.flow, date, widths: r.widths, checkpoints: r.checkpoints, skipped: r.skipped, evidence: values.evidence, errors: r.errors, ran: r.ran, scanned: r.scanned }));
     writeRenderedHtml(dir, r.html);
-    for (const x of r.snapshots.filter((s) => s.status !== SNAPSHOT_STATUS.SAME)) console.log(` snapshot ${x.status}: ${x.file}`);
-    if (values['update-snapshots']) console.log(` ${snapshotSummary(r.snapshots)}`);
-    if (r.orphans.length) console.log(` orphan snapshot file(s), no step produces them (--update-snapshots --prune-snapshots deletes them):\n${r.orphans.map((f) => `   ${f}`).join('\n')}`);
-    console.log(` wrote ${dir} (${r.findings.length} findings${r.errors.length ? `, ${r.errors.length} error(s)` : ''})`);
+    for (const x of r.snapshots.filter((s) => s.status !== SNAPSHOT_STATUS.SAME)) out(` snapshot ${x.status}: ${x.file}`);
+    if (values['update-snapshots']) out(` ${snapshotSummary(r.snapshots)}`);
+    if (r.orphans.length) out(` orphan snapshot file(s), no step produces them (--update-snapshots --prune-snapshots deletes them):\n${r.orphans.map((f) => `   ${f}`).join('\n')}`);
+    report.verbose(`evidence: ${dir}`);
+    out(` wrote ${dir} (${r.findings.length} findings${r.errors.length ? `, ${style.fail(`${r.errors.length} error(s)`)}` : ''})`);
   }
   return results.some((r) => r.errors.length) ? 1 : 0;
 }

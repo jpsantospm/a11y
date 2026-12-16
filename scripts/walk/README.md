@@ -6,6 +6,8 @@ Walks the flows in `a11y.config.json` in a real browser and writes findings in t
 a11y walk --config a11y.config.json --flow sign-in[,other] [--widths 320,1280] [--evidence mock-data]
 ```
 
+`--quiet` prints only the result; the default adds one progress step per flow × width (`sign-in @ 320px`, ending ✓ or ✗ with the reason); `--verbose` adds the scanned URLs, the evidence folder and each step's time (`--quiet` with `--verbose` is refused). Progress goes to stderr (a spinner on a terminal, plain lines otherwise); the result goes to stdout, so `a11y walk > result.txt` keeps only the result. Colour is decided per stream (`FORCE_COLOR`, `NO_COLOR`, TTY) and never carries meaning alone: the words and ✓/✗ stay.
+
 Spot check, no config: `a11y walk --url <url> [--widths 320,1280] [--out <dir>]` builds a one-page config in memory (one flow, one `scan` on that URL, the gate's checks `dialog`, `axe`, `rendered-html`) and writes to a temp folder (`<os tmp>/a11y-spot-check`) unless `--out` is given; it writes nothing into the project. With `--config` as well, `--url` wins and one line says so.
 
 Output: `<docs.rawOutput>/<YYYY-MM-DD>/<flow>/findings.json`, `summary.md` (counts by severity, top items, errors, what was not checked, plus `Checks run:`, `Not run:` and a `Scanned:` line with the final URL of each page, noting a redirect) and `html/` (the rendered HTML of each scan, which the `rendered-html` findings point into). Widths default to `[320, 1280]` and run narrowest first; a finding seen at several widths is kept once (the narrowest). Values for `fill` come from `valueEnv` and are never printed; before walking, every `valueEnv` of the flows (and of their `after` setup flows) must be set (the names are listed if not). An empty value counts as unset.
