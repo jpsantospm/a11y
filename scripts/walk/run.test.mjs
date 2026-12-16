@@ -2,7 +2,11 @@ import test, { before, after } from 'node:test';
 import assert from 'node:assert/strict';
 import http from 'node:http';
 import { chromium } from '@playwright/test';
-import { walkFlows } from './run.mjs';
+import { walkFlows as walkValidated } from './run.mjs';
+import { withDefaults } from '../config.mjs';
+
+// walkFlows takes a loaded config, which carries the schema's defaults; these fixtures are partial, so they get them here.
+const walkFlows = (config, ...rest) => walkValidated(withDefaults(config), ...rest);
 
 let server, base, skip = false;
 const PAGES = {
@@ -211,4 +215,21 @@ test('orphan snapshot files are listed after a walk and deleted only with pruneS
   assert.ok(!existsSync(join(dir, 'snap3', 'old.yml')));
   assert.deepEqual(pruned.snapshots.filter((x) => x.status === 'pruned').map((x) => x.file.slice(-7)), ['old.yml']);
   assert.deepEqual((await run()).orphans, []);
+});
+
+import { main as walkMain } from './run.mjs';
+import { mkdtempSync as mkTmp, writeFileSync as writeTmp } from 'node:fs';
+import { join as joinPath } from 'node:path';
+
+test('main exits 1 on an invalid config, naming every problem', async () => {
+  const file = joinPath(mkTmp(joinPath(tmpdir(), 'walk-invalid-')), 'a11y.config.json');
+  writeTmp(file, JSON.stringify({ kit: { commit: 'a'.repeat(40) }, password: 'x' }));
+  let err = '';
+  const write = console.error;
+  console.error = (s) => { err += `${s}\n`; };
+  let code;
+  try { code = await walkMain(['--config', file]); } finally { console.error = write; }
+  assert.equal(code, 1);
+  assert.match(err, /is not valid:/);
+  assert.match(err, /password/);
 });

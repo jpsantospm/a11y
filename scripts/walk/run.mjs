@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 // Walk config flows in a real browser. Usage: see README.md in this folder.
-import { readFileSync, mkdirSync, writeFileSync, rmSync } from 'node:fs';
+import { mkdirSync, writeFileSync, rmSync } from 'node:fs';
 import { join, resolve } from 'node:path';
 import { tmpdir } from 'node:os';
 import { parseArgs } from 'node:util';
@@ -10,9 +10,10 @@ import { runChecks, stripOrigin, checkTitles, planChecks, GATE_CHECKS, CHECK_NAM
 import { SEVERITIES, DEFAULT_TARGET } from '../findings.mjs';
 import { afterChain } from '../flows.mjs';
 import { stepperFor } from './steps.mjs';
-import { compareSnapshot, snapshotFinding, snapshotPath, orphanSnapshots, ciRefusal, snapshotSummary, SNAPSHOT_STATUS, DEFAULT_SNAPSHOTS_DIR } from './snapshot.mjs';
+import { compareSnapshot, snapshotFinding, snapshotPath, orphanSnapshots, ciRefusal, snapshotSummary, SNAPSHOT_STATUS } from './snapshot.mjs';
+import { loadConfig, selectFlows, withDefaults } from '../config.mjs';
 
-export const DEFAULT_WIDTHS = [320, 1280];
+export const DEFAULT_WIDTHS = withDefaults({}).widths; // the schema's default
 export const viewportFor = (width) => ({ width, height: width <= 390 ? 800 : 900 });
 
 const NEVER_CHECKED = [
@@ -33,7 +34,7 @@ const runsAt = (item, width) => !item.widths || item.widths.includes(width);
  * the files in `snapshotsDir`, or write them with `updateSnapshots`. Returns { findings, checkpoints, ran, skipped, html: [{ name, content }], snapshots: [{ file, status }] (every file that matched or was written; a difference is a finding). A failing step throws an
  * error that carries what was found so far in `partial`.
  */
-export async function walkFlow(page, flow, { baseUrl = '', width, target, evidence = 'browser', env = process.env, plan, only, scan = true, errorText = [], snapshotsDir = DEFAULT_SNAPSHOTS_DIR, updateSnapshots = false, widest, log = () => {} } = {}) {
+export async function walkFlow(page, flow, { baseUrl = '', width, target, evidence = 'browser', env = process.env, plan, only, scan = true, errorText = [], snapshotsDir, updateSnapshots = false, widest, log = () => {} } = {}) {
   if (width) await page.setViewportSize(viewportFor(width));
   const w = page.viewportSize().width;
   const stepper = stepperFor(page, { baseUrl, env, errorText, log });
@@ -182,7 +183,7 @@ export function withSetups(flows, known) {
  * Returns [{ flow, findings (one per id), checkpoints, skipped, widths, html, errors }]. `skipped` = skipped at every width.
  */
 export async function walkFlows(config, flows, { widths, baseUrl, evidence = 'browser', env = process.env, log = () => {}, only, updateSnapshots = false, pruneSnapshots = false } = {}) {
-  const defaults = [...(widths ?? config.widths ?? DEFAULT_WIDTHS)].sort((a, b) => a - b);
+  const defaults = [...(widths ?? config.widths)].sort((a, b) => a - b);
   baseUrl ??= config.stack?.app?.baseUrl ?? '';
   const known = config.flows ?? flows;
   const setups = new Map();
@@ -196,7 +197,7 @@ export async function walkFlows(config, flows, { widths, baseUrl, evidence = 'br
   const target = config.target ?? DEFAULT_TARGET;
   const clock = anchored(config.stack?.clock); // the gate anchors it at its start; a walk on its own, here
   const errorText = config.stack?.app?.errorText ?? [];
-  const snapshotsDir = resolve(config.docs?.snapshots ?? DEFAULT_SNAPSHOTS_DIR);
+  const snapshotsDir = resolve(config.docs.snapshots);
   if (config.stack?.mockBackend?.ready) await probeReady(config.stack.mockBackend.ready);
   const { chromium } = await import('@playwright/test');
   const browser = await chromium.launch();
@@ -255,13 +256,9 @@ export async function walkFlows(config, flows, { widths, baseUrl, evidence = 'br
   } finally { await browser.close(); }
 }
 
-export function loadConfig(path) {
-  return JSON.parse(readFileSync(path, 'utf8'));
-}
-
-/** A one-page config for a spot check: one flow, one scan on the URL, the walk's default widths. */
+/** A one-page config for a spot check: one flow, one scan on the URL, the schema's defaults for the rest. It does not go through loadConfig. */
 export function spotConfig(url) {
-  return { flows: [{ id: 'spot-check', steps: [{ goto: url }, { scan: 'page' }] }] };
+  return withDefaults({ flows: [{ id: 'spot-check', steps: [{ goto: url }, { scan: 'page' }] }] });
 }
 
 /**
@@ -279,16 +276,17 @@ export function resolveRun(values) {
     };
   }
   const config = loadConfig(values.config);
-  const ids = values.flow ? values.flow.split(',') : config.flows.map((f) => f.id);
-  const flows = ids.map((id) => config.flows.find((f) => f.id === id) ?? (() => { throw new Error(`Flow "${id}" is not in ${values.config}`); })());
-  return { config, flows, only: undefined, raw: resolve(values.out ?? config.docs?.rawOutput ?? '.a11y/'), widths: values.widths ? values.widths.split(',').map(Number) : undefined };
+  const flows = selectFlows(config, values.flow ? values.flow.split(',') : 'all', values.config);
+  return { config, flows, only: undefined, raw: resolve(values.out ?? config.docs.rawOutput), widths: values.widths ? values.widths.split(',').map(Number) : undefined };
 }
 
 export async function main(argv = process.argv.slice(2)) {
   const { values } = parseArgs({ args: argv, options: { config: { type: 'string' }, url: { type: 'string' }, out: { type: 'string' }, flow: { type: 'string' }, widths: { type: 'string' }, evidence: { type: 'string', default: 'browser' }, 'update-snapshots': { type: 'boolean', default: false }, 'prune-snapshots': { type: 'boolean', default: false } } });
   const refusal = values['update-snapshots'] ? ciRefusal() : values['prune-snapshots'] ? '--prune-snapshots needs --update-snapshots' : null;
   if (refusal) { console.error(refusal); return 2; }
-  const { config, flows, only, raw, widths, note } = resolveRun({ ...values, config: values.config ?? 'a11y.config.json', configGiven: values.config !== undefined });
+  let run;
+  try { run = resolveRun({ ...values, config: values.config ?? 'a11y.config.json', configGiven: values.config !== undefined }); } catch (e) { console.error(e.message); return 1; }
+  const { config, flows, only, raw, widths, note } = run;
   if (note) console.log(note);
   const date = new Date().toISOString().slice(0, 10);
   const results = await walkFlows(config, flows, { widths, evidence: values.evidence, log: console.log, only, updateSnapshots: values['update-snapshots'], pruneSnapshots: values['prune-snapshots'] });

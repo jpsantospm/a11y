@@ -6,7 +6,8 @@ import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { parse } from 'yaml';
-import { fillTemplate as fillWith, parseBlocks, render, lintReportPath, envNames, detectProject } from './fill.mjs';
+import { fillTemplate as fillWith, parseBlocks, render, lintReportPath, detectProject } from './fill.mjs';
+import { envNames } from '../../config.mjs';
 
 // A git hook exports GIT_* variables that would point the temporary repos these tests create at the outer repo.
 for (const k of ['GIT_DIR', 'GIT_INDEX_FILE', 'GIT_WORK_TREE', 'GIT_PREFIX']) delete process.env[k];
@@ -26,6 +27,14 @@ const reactPw = {
 const plainHtml = {
   stack: { framework: 'html', lint: { tool: 'none' }, app: { start: 'npx --yes serve . -l 4173', baseUrl: 'http://localhost:4173' } },
   flows: [{ id: 'home', steps: [{ goto: '/index.html' }, { scan: 'home' }] }],
+};
+
+// A config the CLI accepts: the kit's example with the test's commit; `stack` and `flows` are filled up to what the schema requires.
+const onDisk = (over = {}) => {
+  const example = JSON.parse(readFileSync(new URL('../../../schema/a11y.config.example.json', import.meta.url), 'utf8'));
+  const { stack, flows, ...rest } = over;
+  return { ...example, kit: { commit: COMMIT }, ...rest, ...(stack ? { stack: { e2e: example.stack.e2e, ci: example.stack.ci, ...stack } } : {}),
+    ...(flows ? { flows: flows.map((f) => ({ story: 'a story', priority: 'main', ...f })) } : {}) };
 };
 
 const stepsOf = (text) => parse(text).jobs.gate.steps;
@@ -78,7 +87,6 @@ test('no flows: the lint-only gate stays, the browser parts go', () => {
 
 test('missing pieces are named instead of leaving placeholders', () => {
   assert.throws(() => fillTemplate(template, { stack: { lint: { tool: 'none' } }, flows: [] }), /nothing to gate/);
-  assert.throws(() => fillTemplate(template, { stack: { lint: { tool: 'eslint' } }, flows: [] }), /lint\.command/);
   assert.throws(() => fillTemplate(template, { stack: { app: {} }, flows: reactPw.flows }), /app\.start/);
 });
 
@@ -95,7 +103,7 @@ test('report path and env names are read from the config', () => {
   assert.equal(lintReportPath('npx html-validate -f json . > hv.json'), 'hv.json');
   assert.equal(lintReportPath('npx html-validate -f json=.a11y/hv.json .'), '.a11y/hv.json');
   assert.equal(lintReportPath('npx eslint .'), 'a11y-lint-report.json');
-  assert.deepEqual(envNames(reactPw), ['A11Y_PASSWORD', 'A11Y_USER']);
+  assert.deepEqual(envNames(reactPw.flows), ['A11Y_PASSWORD', 'A11Y_USER']);
 });
 
 const tmp = (files = {}) => {
@@ -237,7 +245,7 @@ test('pull requests fetch the base branch and the gate gets --base-ref origin/<b
 });
 
 test('CLI: prints by default, --write saves, an existing file needs --force', () => {
-  const dir = tmp({ 'a11y.config.json': JSON.stringify({ ...plainHtml, kit: { commit: COMMIT } }) });
+  const dir = tmp({ 'a11y.config.json': JSON.stringify(onDisk(plainHtml)) });
   const run = (...a) => spawnSync(process.execPath, [join(dirname(fileURLToPath(import.meta.url)), 'fill.mjs'), '--config', join(dir, 'a11y.config.json'), ...a], { encoding: 'utf8' });
   const out = join(dir, '.github', 'workflows', 'a11y.yml');
   const shown = run();
@@ -291,14 +299,14 @@ test('CLI in a monorepo: writes <git root>/.github/workflows/a11y-<folder>.yml; 
   spawnSync('git', ['init', '-q', root]);
   const proj = join(root, 'apps', 'web');
   mkdirSync(proj, { recursive: true });
-  writeFileSync(join(proj, 'a11y.config.json'), JSON.stringify({ ...plainHtml, kit: { commit: COMMIT } }));
+  writeFileSync(join(proj, 'a11y.config.json'), JSON.stringify(onDisk(plainHtml)));
   const fill = join(dirname(fileURLToPath(import.meta.url)), 'fill.mjs');
   const run = (cwd, ...a) => spawnSync(process.execPath, [fill, '--config', join(cwd, 'a11y.config.json'), '--write', ...a], { encoding: 'utf8', cwd });
   assert.equal(run(proj).status, 0);
   const file = join(root, '.github', 'workflows', 'a11y-apps-web.yml');
   assert.equal(parse(readFileSync(file, 'utf8')).defaults.run['working-directory'], 'apps/web');
   assert.equal(existsSync(join(proj, '.github')), false);
-  writeFileSync(join(root, 'a11y.config.json'), JSON.stringify({ ...plainHtml, kit: { commit: COMMIT } }));
+  writeFileSync(join(root, 'a11y.config.json'), JSON.stringify(onDisk(plainHtml)));
   assert.equal(run(root).status, 0);
   assert.equal(existsSync(join(root, '.github', 'workflows', 'a11y.yml')), true);
 });
@@ -312,7 +320,7 @@ test('the commit is written once: the job env; cache key, <a11y> and the lint co
 test('main reads kit.commit from the config; --commit is gone; a short sha is refused', () => {
   const d = mkdtempSync(join(tmpdir(), 'a11y-fill-'));
   const cfg = join(d, 'a11y.config.json');
-  const write = (kit) => writeFileSync(cfg, JSON.stringify({ ...(kit ? { kit } : {}), stack: { lint: { tool: 'eslint', command: 'npx eslint -f json -o r.json .' } }, flows: [] }));
+  const write = (kit) => writeFileSync(cfg, JSON.stringify(kit ? onDisk({ kit }) : (({ kit: _, ...rest }) => rest)(onDisk())));
   const fill = (...a) => spawnSync(process.execPath, [join(dirname(fileURLToPath(import.meta.url)), 'fill.mjs'), '--config', cfg, ...a], { encoding: 'utf8' });
   write({ commit: COMMIT });
   assert.match(fill().stdout, new RegExp(`A11Y_COMMIT: ${COMMIT}`));
@@ -321,4 +329,15 @@ test('main reads kit.commit from the config; --commit is gone; a short sha is re
   assert.notEqual(fill().status, 0);
   write(null);
   assert.notEqual(fill().status, 0);
+});
+
+test('main stops with exit 1 on an invalid config and lists every problem', () => {
+  const d = mkdtempSync(join(tmpdir(), 'a11y-fill-'));
+  const cfg = join(d, 'a11y.config.json');
+  writeFileSync(cfg, JSON.stringify(onDisk({ password: 'x', stack: { framework: 'react', lint: { tool: 'eslint' } } })));
+  const r = spawnSync(process.execPath, [join(dirname(fileURLToPath(import.meta.url)), 'fill.mjs'), '--config', cfg], { encoding: 'utf8' });
+  assert.equal(r.status, 1);
+  assert.equal(r.stdout, '');
+  assert.match(r.stderr, /password/);
+  assert.match(r.stderr, /command/);
 });

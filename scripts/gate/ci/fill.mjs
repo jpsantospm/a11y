@@ -11,6 +11,7 @@ import { parseArgs } from 'node:util';
 import { spawnSync } from 'node:child_process';
 import { realpathSync } from 'node:fs';
 import { FULL_SHA, kitCommand, expandKit } from '../../kit.mjs';
+import { loadConfig, envNames, lintEnabled } from '../../config.mjs';
 
 const TEMPLATE = resolve(dirname(fileURLToPath(import.meta.url)), 'github-actions.yml');
 const MARK = /^\s*# a11y:(block (\S+)|else|end)\s*$/;
@@ -63,11 +64,6 @@ export function lintReportPath(command = '') {
   return pick ? pick.slice(1).join('=') : 'a11y-lint-report.json';
 }
 
-/** Environment variable names the flows need: the `valueEnv` of fill steps (also in setup flows). */
-export function envNames(config) {
-  return unique((config.flows ?? []).flatMap((f) => f.steps.map((s) => s.valueEnv).filter(Boolean))).sort();
-}
-
 const LOCKFILES = [['package-lock.json', 'npm'], ['npm-shrinkwrap.json', 'npm'], ['pnpm-lock.yaml', 'pnpm'], ['yarn.lock', 'yarn']];
 const INSTALL = { npm: 'npm ci', pnpm: 'pnpm install --frozen-lockfile', yarn: 'yarn install --immutable', 'yarn-classic': 'yarn install --frozen-lockfile' };
 
@@ -90,15 +86,14 @@ export function detectProject(dir) {
 export function fillTemplate(template, config, { commit, project = { nodeVersionFile: null, packageManager: null }, projectPath = '' } = {}) {
   if (!FULL_SHA.test(commit ?? '')) throw new Error('the kit commit is missing or not a full 40-character sha: set kit.commit in a11y.config.json');
   const lint = config.stack?.lint ?? {};
-  const hasLint = !!lint.tool && lint.tool !== 'none' && !!lint.command;
+  const hasLint = lintEnabled(config);
   // Light is lint-only, unless the person chose the walk gate on a PHP project (gate.lightOnPhp: "walk").
   const walkAllowed = config.triage?.track !== 'Light' || config.gate?.lightOnPhp === 'walk';
   const hasWalk = (config.flows ?? []).length > 0 && walkAllowed;
-  if (lint.tool && lint.tool !== 'none' && !lint.command) throw new Error('stack.lint.command is missing: it is what CI runs to produce the lint report');
   if (!hasLint && !hasWalk) throw new Error('nothing to gate: the config has no lint command, and no flows to walk (Light only walks when gate.lightOnPhp is "walk")');
   const app = config.stack?.app ?? {};
   if (hasWalk && (!app.start || !app.baseUrl)) throw new Error('stack.app.start and stack.app.baseUrl are needed to walk the flows in CI: the gate starts the app (and the mock) itself');
-  const env = envNames(config);
+  const env = envNames(config.flows);
   const pmName = project.packageManager;
   const used = new Set();
   if (project.nodeVersionFile) used.add('node-from-nvmrc');
@@ -140,7 +135,7 @@ export function main(argv = process.argv.slice(2)) {
   const { values } = parseArgs({ args: argv, options: {
     config: { type: 'string', default: 'a11y.config.json' },     out: { type: 'string' }, write: { type: 'boolean', default: false }, force: { type: 'boolean', default: false },
   } });
-  const config = JSON.parse(readFileSync(values.config, 'utf8'));
+  const config = loadConfig(values.config);
   const dir = dirname(resolve(values.config));
   const { root, projectPath } = gitLocation(dir);
   const text = fillTemplate(readFileSync(TEMPLATE, 'utf8'), config, { commit: config.kit?.commit, project: detectProject(dir), projectPath });
