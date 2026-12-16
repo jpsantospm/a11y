@@ -344,3 +344,11 @@ test('main stops with exit 1 on an invalid config and lists every problem', () =
   assert.match(r.stderr, /password/);
   assert.match(r.stderr, /command/);
 });
+
+test('kit.source is used for <A11Y> and <a11y> in the lint command', () => {
+  const source = 'git+ssh://git@git.example.com/team/a11y.git';
+  const config = { ...reactPw, kit: { source }, stack: { ...reactPw.stack, lint: { ...reactPw.stack.lint, command: '<a11y> html-validate -f json=r.json .' } } };
+  const out = fillTemplate(template, { ...exampleConfig(), ...config });
+  assert.ok(out.includes(`npx -y ${source}#$A11Y_COMMIT a11y`));
+  assert.ok(!out.includes('github:jpsantospm/a11y'));
+});

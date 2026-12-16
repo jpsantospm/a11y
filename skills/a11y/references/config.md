@@ -8,6 +8,7 @@ One file at the project root. It never holds secrets, only the names of environm
 
 | Field | How it gets filled |
 |---|---|
+| `kit.source` | Optional, never asked: only a person who runs the kit from their own fork sets it. One of `github:owner/repo`, `git+ssh://user@host/path.git`, `git+https://host/path.git` (the forms npm can pin with `#<commit>`; no `#` fragment, the commit is `kit.commit`). Example: `"source": "git+ssh://git@git.example.com/team/a11y.git"`. Default when missing: `github:jpsantospm/a11y`. `<a11y>`, the CI workflow, hints and `update-check` all use it. **It decides whose code runs**: a value that differs from the base branch's (or from the default) is shown, old and new, and confirmed before anything runs; the CLI itself does not ask |
 | `kit.commit` | Set by setup (full 40-character sha): the commit the skill was installed at, else the public repo's current commit. The only place the pin lives: `<a11y>`, the CI workflow (`env: A11Y_COMMIT`, filled by `<a11y> ci`) and `ACCESSIBILITY.md` all use it. To bump: change it, then `<a11y> ci --write --force`. `<a11y> update-check` tells when it is behind. `stack.lint.command` may start with `<a11y>` (for example html-validate); `ci` expands it, so it needs no sha |
 
 ## Project

@@ -9,7 +9,7 @@ import { runIfMain } from '../cli.mjs';
 import { seed, addedSince, volatileEntries } from './ratchet.mjs';
 import { GATE_SOURCES, VERDICT_KINDS, gatedOf, gatedFindings, snapshotsOf, verdict } from './verdict.mjs';
 import { readLintReportFiles } from './lint-readers.mjs';
-import { FULL_SHA, expandKit } from '../kit.mjs';
+import { FULL_SHA, expandKit, kitSource } from '../kit.mjs';
 import { managedStack, walkPerState } from './stack.mjs';
 import { anchored } from '../clock.mjs';
 import { plural, reporter, styler, useColor, LEVEL, LEVEL_OPTIONS, levelOf, ROLES, resultLine, section, colorLines, linesText } from '../output.mjs';
@@ -34,7 +34,7 @@ export function seedSummary(entries) {
 export function lintMissing(config, lintPaths) {
   if (!lintEnabled(config) || lintPaths.length) return null;
   const { tool, command } = config.stack.lint;
-  const shown = FULL_SHA.test(config.kit?.commit ?? '') ? expandKit(command, config.kit.commit) : command; // `<a11y>` becomes the pinned command
+  const shown = FULL_SHA.test(config.kit?.commit ?? '') ? expandKit(command, config.kit.commit, kitSource(config)) : command; // `<a11y>` becomes the pinned command
   return `the config says the project lints with ${tool} but no --lint <report> was given (run \`${shown}\` to produce one)`;
 }
 

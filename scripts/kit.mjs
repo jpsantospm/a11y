@@ -3,12 +3,16 @@
 /** A full, lower-case git commit sha: the only form `kit.commit` accepts. */
 export const FULL_SHA = /^[0-9a-f]{40}$/;
 
+/** The public mirror: the kit's source when a project's `kit.source` is not set. */
 export const KIT_REPO = 'github:jpsantospm/a11y';
-/** `owner/repo` of the kit. */
+/** `owner/repo` of the mirror. */
 export const KIT_SLUG = KIT_REPO.replace(/^github:/, '');
 
-/** The CLI command: pinned (`npx -y github:jpsantospm/a11y#<commit> a11y`), or without a commit the unpinned bootstrap (`npx -y github:jpsantospm/a11y a11y`). */
-export const kitCommand = (commit) => `npx -y ${KIT_REPO}${commit ? `#${commit}` : ''} a11y`;
+/** The source of a loaded config: `kit.source`, else the mirror. */
+export const kitSource = (config) => config?.kit?.source ?? KIT_REPO;
+
+/** The CLI command: pinned (`npx -y <source>#<commit> a11y`), or without a commit the unpinned bootstrap. `source` is `kit.source`, default the mirror. */
+export const kitCommand = (commit, source = KIT_REPO) => `npx -y ${source}${commit ? `#${commit}` : ''} a11y`;
 
 /** Replaces the `<a11y>` placeholder in a config command with the pinned CLI command. */
-export const expandKit = (command, commit) => (command ?? '').replaceAll('<a11y>', kitCommand(commit));
+export const expandKit = (command, commit, source = KIT_REPO) => (command ?? '').replaceAll('<a11y>', kitCommand(commit, source));

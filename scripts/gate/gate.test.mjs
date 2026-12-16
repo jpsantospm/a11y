@@ -576,3 +576,9 @@ test('main: stdout follows the level, result.txt always has the full detail and 
   assert.doesNotMatch(out, /Run with --verbose/);
   assert.match(file, /a1 at static \/ cp: li > a/);
 });
+
+test('the lint hint uses kit.source when set', () => {
+  const sha = 'a'.repeat(40), source = 'git+https://git.example.com/team/a11y.git';
+  const hint = lintMissing({ kit: { commit: sha, source }, stack: { lint: { tool: 'html-validate', command: '<a11y> html-validate .' } } }, []);
+  assert.ok(hint.includes(`npx -y ${source}#${sha} a11y html-validate`));
+});

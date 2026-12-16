@@ -117,7 +117,7 @@ test('a failed check is cached for the day: the failure line shows once, --force
   const o = (over) => base({ projectDir, gitHead: () => A, ...over });
   assert.match(await updateCheck(o({ lsRemote: fail })), /Couldn't check/);
   const cached = JSON.parse(readFileSync(join(projectDir, '.a11y', 'update-check.json'), 'utf8'));
-  assert.deepEqual(cached, { checkedAt: 1_000_000, local: A, remote: null, failed: true });
+  assert.deepEqual(cached, { checkedAt: 1_000_000, local: A, url: DEFAULT_SOURCE, remote: null, failed: true });
   let called = false;
   assert.equal(await updateCheck(o({ now: 1_000_000 + 1000, lsRemote: async () => { called = true; return B; } })), null);
   assert.equal(called, false);
@@ -216,4 +216,37 @@ test('a local-path lock without a commit: says it cannot compare, does not ask t
   const out = await updateCheck({ projectDir, skillDir: dir(), env: {}, tmp: dir(), gitHead: () => null, lsRemote: async () => { throw new Error('no network'); } });
   assert.match(out, /local folder/);
   assert.doesNotMatch(out, /[Rr]einstall/);
+});
+
+test('repoFromSource: github: and git+ forms; other hosts have no compare slug', () => {
+  assert.deepEqual(repoFromSource('github:someone/a11y'), { url: 'https://github.com/someone/a11y.git', slug: 'someone/a11y' });
+  assert.deepEqual(repoFromSource('git+ssh://git@git.example.com/team/a11y.git'), { url: 'ssh://git@git.example.com/team/a11y.git', slug: null });
+  assert.deepEqual(repoFromSource('git+https://git.example.com/team/a11y.git'), { url: 'https://git.example.com/team/a11y.git', slug: null });
+});
+
+test('the source to compare with: kit.source, then the lock, then the mirror; no link off GitHub', async () => {
+  const asked = [];
+  const lsRemote = async (url) => { asked.push(url); return B; };
+  const projectDir = dir();
+  writeFileSync(join(projectDir, 'skills-lock.json'), lock({ source: 'someone/a11y', commit: A }));
+  await updateCheck(base({ projectDir, lsRemote }));
+  writeFileSync(join(projectDir, 'a11y.config.json'), JSON.stringify({ kit: { source: 'git+https://git.example.com/team/a11y.git' } }));
+  const out = await updateCheck(base({ projectDir, lsRemote }));
+  assert.deepEqual(asked, ['https://github.com/someone/a11y.git', 'https://git.example.com/team/a11y.git']);
+  assert.match(out, /newer kit is available/);
+  assert.ok(out.includes(`Installed ${A}, latest ${B}.`));
+  assert.doesNotMatch(out, /compare/);
+  const bare = dir();
+  writeFileSync(join(bare, 'a11y.config.json'), JSON.stringify({ kit: { commit: A } }));
+  asked.length = 0;
+  await updateCheck(base({ projectDir: bare, lsRemote }));
+  assert.deepEqual(asked, [DEFAULT_SOURCE]);
+});
+
+test('commitToPin asks kit.source for the current commit', async () => {
+  const { commitToPin } = await import('./update-check.mjs');
+  const d = dir();
+  writeFileSync(join(d, 'a11y.config.json'), JSON.stringify({ kit: { source: 'github:someone/a11y' } }));
+  const r = await commitToPin({ cwd: d, lsRemote: async (url) => { assert.equal(url, 'https://github.com/someone/a11y.git'); return A; } });
+  assert.equal(r.commit, A);
 });

@@ -11,7 +11,7 @@ import { runIfMain } from '../../cli.mjs';
 import { parseArgs } from 'node:util';
 import { spawnSync } from 'node:child_process';
 import { realpathSync } from 'node:fs';
-import { FULL_SHA, kitCommand, expandKit } from '../../kit.mjs';
+import { FULL_SHA, kitCommand, expandKit, kitSource } from '../../kit.mjs';
 import { loadConfig, envNames, lintEnabled } from '../../config.mjs';
 
 const TEMPLATE = resolve(dirname(fileURLToPath(import.meta.url)), 'github-actions.yml');
@@ -48,7 +48,6 @@ export function render(nodes, used) {
 
 // The CLI as the workflow runs it: the commit comes from the job's A11Y_COMMIT env, so it is written in one place.
 const COMMIT_VAR = '$A11Y_COMMIT';
-const NPX_KIT = kitCommand(COMMIT_VAR);
 
 const unique = (xs) => [...new Set(xs)];
 
@@ -109,7 +108,7 @@ export function fillTemplate(template, config, { commit, project = { nodeVersion
   const lockfile = { npm: 'package-lock.json', pnpm: 'pnpm-lock.yaml', yarn: 'yarn.lock', 'yarn-classic': 'yarn.lock' }[pmName];
   const map = {
     '<PROJECT_PATH>': projectPath, '<PROJECT_PREFIX>': projectPath ? `${projectPath}/` : '', '<LOCKFILE>': lockfile,
-    '<A11Y>': NPX_KIT, '<COMMIT>': commit, '<LINT_COMMAND>': expandKit(lint.command, COMMIT_VAR).replace(/\n/g, '\n          '), '<LINT_ARGS>': report ? `--lint ${/\s/.test(report) ? `"${report}"` : report}` : '', '<LINT_REPORT>': report,
+    '<A11Y>': kitCommand(COMMIT_VAR, kitSource(config)), '<COMMIT>': commit, '<LINT_COMMAND>': expandKit(lint.command, COMMIT_VAR, kitSource(config)).replace(/\n/g, '\n          '), '<LINT_ARGS>': report ? `--lint ${/\s/.test(report) ? `"${report}"` : report}` : '', '<LINT_REPORT>': report,
     '<NODE_VERSION_FILE>': project.nodeVersionFile, '<PM_CACHE>': pmName === 'yarn-classic' ? 'yarn' : pmName, '<INSTALL_COMMAND>': INSTALL[pmName],
   };
   const lines = render(parseBlocks(body), used).flatMap((line) => {

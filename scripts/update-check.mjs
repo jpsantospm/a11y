@@ -17,9 +17,11 @@ const DAY = 24 * 3600 * 1000;
 const FAILED = "Couldn't check for kit updates (offline or no access).";
 const run = promisify(execFile);
 
-/** `owner/repo` or a git URL → the URL to ls-remote and the `owner/repo` slug for the compare link. */
+/** `owner/repo`, `github:owner/repo` or a git URL (`git+ssh://`, `git+https://`) → the URL to ls-remote and the GitHub `owner/repo` slug for the compare link (null on other hosts). */
 export function repoFromSource(source) {
   if (!source) return { url: DEFAULT_SOURCE, slug: KIT_SLUG };
+  source = source.replace(/^git\+/, '');
+  if (source.startsWith('github:')) source = source.slice(7);
   if (/^[\w.-]+\/[\w.-]+$/.test(source)) return { url: `https://github.com/${source}.git`, slug: source };
   const m = source.match(/github\.com[/:]([\w.-]+\/[\w.-]+?)(?:\.git)?\/?$/);
   return { url: source, slug: m?.[1] ?? null };
@@ -67,11 +69,17 @@ export function configuredCommit(dir = process.cwd()) {
   return FULL_SHA.test(c ?? '') ? c : null;
 }
 
-/** The commit to pin: the project's `kit.commit`, else the skill's lock commit, else the public repo's current commit (a global install has no lock). */
+/** `kit.source` of the project's a11y.config.json (only in `dir` itself), or null. */
+export function configuredSource(dir = process.cwd()) {
+  const s = readJson(join(dir, 'a11y.config.json'))?.kit?.source;
+  return typeof s === 'string' && s ? s : null;
+}
+
+/** The commit to pin: the project's `kit.commit`, else the skill's lock commit, else the current commit of `kit.source` (default: the public repo; a global install has no lock). */
 export async function commitToPin({ cwd = process.cwd(), lsRemote = lsRemoteHead } = {}) {
   const known = configuredCommit(cwd) ?? installedCommit(cwd);
   if (known) return { commit: known, note: null };
-  let head; try { head = await lsRemote(DEFAULT_SOURCE); } catch { head = null; }
+  let head; try { head = await lsRemote(repoFromSource(configuredSource(cwd)).url); } catch { head = null; }
   if (!FULL_SHA.test(head ?? '')) return { commit: null, note: null };
   return { commit: head, note: "Pinned to the public repo's current commit (global install or local-path source: no commit in a lock)." };
 }
@@ -102,7 +110,7 @@ function message(local, pin, remote, slug) {
   const behind = [['the installed skill', local], ['the pin (`kit.commit`)', pin]].filter(([, c]) => c && c !== remote);
   if (!behind.length) return 'Kit is up to date.';
   const from = local ?? pin;
-  const compare = slug && from ? ` See what changed: https://github.com/${slug}/compare/${from}...${remote}` : '';
+  const compare = !from ? '' : slug ? ` See what changed: https://github.com/${slug}/compare/${from}...${remote}` : ` Installed ${from}, latest ${remote}.`;
   return `A newer kit is available (${behind.map(([n]) => n).join(' and ')} behind): update the skill with \`npx skills update a11y\` and re-pin: change \`kit.commit\` in a11y.config.json, then run \`<a11y> ci --write --force\`.${compare}`;
 }
 
@@ -112,20 +120,26 @@ export async function updateCheck({ projectDir = process.cwd(), skillDir = resol
     if (env.CI) return null;
     // The lock is searched walking up from the working folder only (never from the kit's own folder: under npx that is a cache, and a lock found there would be unrelated).
     const lockDir = findProjectDir(projectDir) ?? projectDir;
-    const { local, source, ref } = localVersion({ projectDir: lockDir, skillDir, gitHead });
+    const lockVersion = localVersion({ projectDir: lockDir, skillDir, gitHead });
+    const { local } = lockVersion;
+    const configSource = configuredSource(projectDir);
+    // The source to compare with: the config's, then the lock's, then the mirror. A lock's ref belongs to the lock's source.
+    const source = configSource ?? lockVersion.source;
+    const ref = configSource ? undefined : lockVersion.ref;
     const pin = configuredCommit(projectDir);
     if (!local && !pin && isLocalSource(lockEntry(lockDir))) return "The skill was installed from a local folder, so there is no remote to compare it with; no update check.";
     if (!local && !pin) return `Can't tell which kit version is installed (no commit in skills-lock.json). Reinstall the skill with \`npx skills add ${KIT_SLUG}\` to get update checks.`;
     const { url, slug } = repoFromSource(source);
     const file = cachePath(projectDir, tmp);
-    const cached = readJson(file);
+    let cached = readJson(file);
+    if (cached && (cached.url ?? url) !== url) cached = null; // the source changed
     if (!force && cached && cached.local === local && (cached.pin ?? null) === pin && now - cached.checkedAt < DAY && cached.remote) return message(local, pin, cached.remote, slug);
     if (!force && cached?.failed && cached.local === local && (cached.pin ?? null) === pin && now - cached.checkedAt < DAY) return null; // already said so today
     const save = (entry) => { try { writeFileSync(file, JSON.stringify(entry) + '\n'); } catch { /* cache is optional */ } };
     let remote;
     try { remote = await lsRemote(url, ref); } catch { remote = null; }
-    if (!FULL_SHA.test(remote ?? '')) { save({ checkedAt: now, local, ...(pin ? { pin } : {}), remote: null, failed: true }); return FAILED; }
-    save({ checkedAt: now, local, ...(pin ? { pin } : {}), remote });
+    if (!FULL_SHA.test(remote ?? '')) { save({ checkedAt: now, local, url, ...(pin ? { pin } : {}), remote: null, failed: true }); return FAILED; }
+    save({ checkedAt: now, local, url, ...(pin ? { pin } : {}), remote });
     return message(local, pin, remote, slug);
   } catch {
     return FAILED;
