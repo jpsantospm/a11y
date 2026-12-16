@@ -4,7 +4,7 @@ import { mkdtempSync, mkdirSync, writeFileSync, readFileSync, existsSync } from 
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { runGate, GATE_SOURCES, lintMissing } from './gate.mjs';
-import { ROLES } from '../output.mjs';
+import { ROLES, linesText } from '../output.mjs';
 import { exampleConfig } from '../config.test-helper.mjs';
 
 // A config that loads: the kit's example with the test's paths. Lint-only runs never walk its flows.
@@ -396,7 +396,8 @@ test('a known failure with a position/state selector matches across days and war
   const known = { ...entry('day1'), target: t('[aria-current="date"]') };
   const r = await runGate({ walk: walkOf([fnd]), knownFailures: [known] });
   assert.equal(r.code, 0);
-  assert.match(r.output, /Warning: known failure day1 .*position\/state selector; it now matches on li > \.tile/);
+  assert.match(r.output, /1 known failure uses a position or state selector/);
+  assert.match(r.output, /day1 at sign-in \/ cp: li > \.tile/);
 });
 
 test('main reports every unusable lint report by path and exits 2', async () => {
@@ -472,7 +473,7 @@ test('a flow with errors or no scan checkpoint says how to see it', async () => 
 test('every line carries a role set where it is built, and output is their plain text', async () => {
   const role = (r, start) => r.lines.find((l) => l.text.startsWith(start))?.role;
   const failed = await runGate({ walk: walkOf([f('a')]), knownFailures: [entry('gone')] });
-  assert.equal(failed.output, failed.lines.map((l) => l.text).join('\n') + '\n');
+  assert.equal(failed.output, linesText(failed.lines));
   assert.equal(role(failed, 'New required failures'), ROLES.FAIL);
   assert.equal(role(failed, '  - '), ROLES.PLAIN); // the problem under a fail heading is not the faintest text
   assert.equal(role(failed, 'Stale entries'), ROLES.FAIL);
@@ -487,7 +488,7 @@ test('every line carries a role set where it is built, and output is their plain
 });
 
 test('a seed run and a dry run end with a verdict line; a refused seed and a failed second walk carry counts', async () => {
-  const last = (r) => r.lines.at(-1);
+  const last = (r) => { const { gap, ...l } = r.lines.at(-1); return l; };
   const seeded = await runGate({ walk: walkOf([f('a'), f('b')]), knownFailures: [], seed: { file: 'kf.json', reason: '', ticket: '', today: '2026-12-16' } });
   assert.deepEqual(last(seeded), { role: ROLES.PASS, text: 'SEEDED: 2 known failures.' });
   const dry = await runGate({ walk: walkOf([f('a')]), knownFailures: [], seed: { file: 'kf.json', dryRun: true, reason: '', ticket: '', today: '2026-12-16' } });
@@ -496,4 +497,82 @@ test('a seed run and a dry run end with a verdict line; a refused seed and a fai
   assert.equal(last(refused).text, 'COULD NOT FINISH: not seeding, nothing was written (2 existing entries).');
   const stuck = await runGate({ walk: walkOf([f('a')]), confirm: async () => [res([f('a')], 'other')], knownFailures: [] });
   assert.equal(last(stuck).text, 'COULD NOT FINISH: the second walk failed (1 problem).');
+});
+
+// Result readability: grouped volatile warnings, detail levels, blank lines between sections.
+const POS = (n) => `li:nth-child(${n}) > a`;
+const vol = (id, rule, flow, checkpoint, target = POS(2)) => ({ ...entry(id, flow), rule, checkpoint, target });
+const judged = (kf, found = [], extra = {}) => runGate({ walk: async () => [...new Set(kf.map((e) => e.flow))].map((flow) => ({ flow, checkpoints: ['cp'], findings: found.filter((x) => x.flow === flow) })), knownFailures: kf, ...extra });
+const textOf = (r, view) => linesText(r.lines, view);
+
+test('volatile warnings are grouped by rule, most first then by name, with where they occur', async () => {
+  const kf = [vol('a1', 'rule-b', 'home', 'top'), vol('a2', 'rule-b', 'home', 'top'), vol('a3', 'rule-b', 'home', 'top'),
+    vol('b1', 'rule-a', 'cart', 'x'), vol('b2', 'rule-a', 'shop', 'y'),
+    vol('c1', 'rule-c', 'cart', 'x'), vol('c2', 'rule-c', 'cart', 'z')];
+  const found = kf.map((e) => ({ ...e, target: POS(5), severity: 'required', source: 'axe' }));
+  const brief = textOf(await judged(kf, found), 'brief');
+  assert.match(brief, /^7 known failures use a position or state selector, so a markup change can stop them matching:\n {2}- rule-b: 3 \(home \/ top\)\n {2}- rule-a: 2 \(cart, shop\)\n {2}- rule-c: 2 \(cart\)\n {2}Run with --verbose/m);
+  assert.doesNotMatch(brief, /a1|nth-child/);
+});
+
+test('one volatile entry reads in the singular', async () => {
+  const kf = [vol('a1', 'rule-a', 'home', 'top')];
+  const r = await judged(kf, [{ ...kf[0], severity: 'required', source: 'axe' }]);
+  assert.match(textOf(r, 'brief'), /^1 known failure uses a position or state selector, so a markup change can stop it matching:/m);
+});
+
+test('the full detail adds ids and selectors; the default detail adds the --verbose hint instead', async () => {
+  const kf = [vol('a1', 'rule-a', 'home', 'top'), vol('a2', 'rule-a', 'home', 'top')];
+  const r = await judged(kf, kf.map((e) => ({ ...e, severity: 'required', source: 'axe' })));
+  assert.match(textOf(r, 'full'), /rule-a: 2 \(home \/ top\)\n {6}a1 at home \/ top: li > a\n {6}a2 at home \/ top: li > a\n/);
+  assert.doesNotMatch(textOf(r, 'full'), /--verbose/);
+  assert.equal(r.output, textOf(r, 'full'));
+});
+
+test('unstable lines drop the selector in the default detail', async () => {
+  const flaky = { ...f('flaky'), rule: 'rule-a', target: 'button.go' };
+  const r = await runGate({ walk: async () => [{ flow: 'sign-in', findings: [flaky], checkpoints: ['cp'] }], confirm: async () => [{ flow: 'sign-in', findings: [], checkpoints: ['cp'] }], knownFailures: [] });
+  assert.match(textOf(r, 'brief'), /^ {2}- new rule-a at sign-in \/ cp$/m);
+  assert.doesNotMatch(textOf(r, 'brief'), /button\.go/);
+  assert.match(textOf(r, 'full'), /^ {2}- new rule-a at sign-in \/ cp: button\.go$/m);
+});
+
+test('sections are separated by one blank line; the closing sentence and the verdict stay together at the end', async () => {
+  const kf = [vol('a1', 'rule-a', 'home', 'top')];
+  const r = await judged(kf, [{ ...kf[0], severity: 'required', source: 'axe' }, f('n1', 'required', 'axe', 'home')]);
+  for (const view of ['brief', 'full']) {
+    const t = textOf(r, view);
+    assert.doesNotMatch(t, /^\n|\n\n\n|\n\n$/);
+    assert.match(t, /\(id n1\)\n\n1 known failure uses[^]*\n\nAutomated checks cover only part of the problem; this gate is not proof of accessibility\.\nFAILED: [^\n]*\n$/);
+  }
+});
+
+test('main: stdout follows the level, result.txt always has the full detail and no colour', async () => {
+  const { main } = await import('./gate.mjs');
+  const dir = mkdtempSync(join(tmpdir(), 'gate-detail-'));
+  const kf = join(dir, 'kf.json');
+  const config = join(dir, 'a11y.config.json');
+  writeFileSync(config, configWith({ docs: { rawOutput: join(dir, 'raw') }, gate: { knownFailures: kf } }));
+  writeFileSync(kf, JSON.stringify([vol('a1', 'rule-a', 'static', 'cp'), vol('a2', 'rule-b', 'static', 'cp')]));
+  const report = join(dir, 'lint.json');
+  writeFileSync(report, '[]');
+  const run = async (extra) => {
+    let out = '';
+    const stdout = { write: (t) => { out += t; return true; }, isTTY: false };
+    await main(['--lint-only', '--config', config, '--lint', report, ...extra], { stdout, stderr: { write() {}, isTTY: false }, env: { FORCE_COLOR: '1' } });
+    return { out, file: readFileSync(join(dir, 'raw', new Date().toISOString().slice(0, 10), 'gate', 'result.txt'), 'utf8') };
+  };
+  for (const extra of [[], ['--quiet']]) {
+    const { out, file } = await run(extra);
+    assert.match(out, /\x1b\[/); // stdout is coloured (FORCE_COLOR)
+    assert.match(out, /Run with --verbose/);
+    assert.doesNotMatch(out, /a1 at static/);
+    assert.doesNotMatch(file, /\x1b\[/);
+    assert.match(file, /a1 at static \/ cp: li > a/);
+    assert.doesNotMatch(file, /--verbose/);
+  }
+  const { out, file } = await run(['--verbose']);
+  assert.match(out, /a1 at static \/ cp: li > a/);
+  assert.doesNotMatch(out, /Run with --verbose/);
+  assert.match(file, /a1 at static \/ cp: li > a/);
 });

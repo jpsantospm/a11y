@@ -6,13 +6,13 @@ import { dirname, join, resolve } from 'node:path';
 import { execFileSync } from 'node:child_process';
 import { parseArgs } from 'node:util';
 import { runIfMain } from '../cli.mjs';
-import { seed, addedSince, volatileWarnings } from './ratchet.mjs';
+import { seed, addedSince, volatileEntries } from './ratchet.mjs';
 import { GATE_SOURCES, VERDICT_KINDS, gatedOf, gatedFindings, snapshotsOf, verdict } from './verdict.mjs';
 import { readLintReportFiles } from './lint-readers.mjs';
 import { FULL_SHA, expandKit } from '../kit.mjs';
 import { managedStack, walkPerState } from './stack.mjs';
 import { anchored } from '../clock.mjs';
-import { plural, reporter, styler, useColor, LEVEL_OPTIONS, levelOf, ROLES, resultLine, colorLines, linesText } from '../output.mjs';
+import { plural, reporter, styler, useColor, LEVEL, LEVEL_OPTIONS, levelOf, ROLES, resultLine, section, colorLines, linesText } from '../output.mjs';
 import { stackProgress } from './progress.mjs';
 import { loadConfig, selectFlows, lintEnabled } from '../config.mjs';
 import { SNAPSHOT_STATUS, ciRefusal, snapshotSummary } from '../walk/snapshot.mjs';
@@ -38,7 +38,7 @@ export function lintMissing(config, lintPaths) {
   return `the config says the project lints with ${tool} but no --lint <report> was given (run \`${shown}\` to produce one)`;
 }
 
-const outcome = (code, findings, lines, extra) => ({ code, findings, ...extra, lines, output: linesText(lines) });
+const outcome = (code, findings, lines, extra) => ({ code, findings, ...extra, lines, output: linesText(lines) }); // output: the full detail, as in result.txt
 
 const line = (f) => `  - ${f.rule} at ${f.flow} / ${f.checkpoint}: ${f.target}`;
 const lineWithId = (f) => `${line(f)} (id ${f.id})`;
@@ -87,7 +87,8 @@ function walkProblems({ results, groups }) {
  * walk() -> [{ flow, findings, checkpoints }] (omit for a lint-only gate); lint() -> findings[] (omit when lint was not asked
  * for). walk() may also return { results, groups }. confirm(flowIds) walks just those flows again, to confirm differences
  * before they fail (see README).
- * Returns { code, findings, output, lines, newEntries?, seedEntries? }; `lines` is `output` as [{ role, text }] (ROLES in output.mjs): code 0 pass, 1 a new `required` finding or a stale entry,
+ * Returns { code, findings, output, lines, newEntries?, seedEntries? }; `lines` is the result as [{ role, text, gap?, view? }] (ROLES in output.mjs; `view` marks lines of one detail level only),
+ * `output` its full detail as text: code 0 pass, 1 a new `required` finding or a stale entry,
  * 2 a tool produced no valid result (a flow failed, a state's stack failed, a report is missing or invalid, a seed refused).
  * newEntries: paste-ready entries for new findings. seedEntries: only on a real seed; the caller writes the seed file
  * (a dry run returns none).
@@ -110,15 +111,14 @@ export async function runGate({ walk, confirm, lint, knownFailures = [], seed: s
       if (!Array.isArray(lintFindings)) throw new Error('the lint report has no findings list');
     } catch (e) { lintFindings = []; problems.push(...(e.problems ?? [e.message])); }
   }
-  const groupText = groups.length ? groupLines(groups, flows) : [];
+  const groupText = groups.length ? section(groupLines(groups, flows)) : [];
   if (problems.length) {
     const partial = [...gatedFindings(flows, lintFindings), ...snapshotsOf(flows)];
     return outcome(2, partial, [...groupText,
-      resultLine(ROLES.FAIL, `Gate could not finish: ${plural(problems.length, 'problem')}.`),
-      ...problems.map((p) => resultLine(ROLES.PLAIN, `  - ${p}`)),
-      resultLine(ROLES.PLAIN, 'Known failures were not compared, because of the problems above.'),
-      resultLine(ROLES.PLAIN, 'No valid result, so the gate fails. It never passes silently.'),
-      resultLine(ROLES.FAIL, `COULD NOT FINISH: ${plural(problems.length, 'problem')}.`)]);
+      ...section([resultLine(ROLES.FAIL, `Gate could not finish: ${plural(problems.length, 'problem')}.`), ...problems.map((p) => resultLine(ROLES.PLAIN, `  - ${p}`))]),
+      ...section([resultLine(ROLES.PLAIN, 'Known failures were not compared, because of the problems above.'),
+        resultLine(ROLES.PLAIN, 'No valid result, so the gate fails. It never passes silently.'),
+        resultLine(ROLES.FAIL, `COULD NOT FINISH: ${plural(problems.length, 'problem')}.`)])]);
   }
   const snapshotResults = flows.flatMap((r) => r.snapshots ?? []);
   const orphans = flows.flatMap((r) => r.orphans ?? []);
@@ -140,54 +140,75 @@ export async function runGate({ walk, confirm, lint, knownFailures = [], seed: s
   if (kind === VERDICT_KINDS.CONFIRM_FAILED) {
     const { ids, problems: secondProblems } = result;
     return outcome(code, findings, [...groupText,
-      resultLine(ROLES.FAIL, `Gate could not finish: the second walk (${ids.join(', ')}) failed.`),
-      ...secondProblems.map((p) => resultLine(ROLES.PLAIN, `  - ${p}`)),
-      resultLine(ROLES.PLAIN, 'No valid result, so the gate fails. It never passes silently.'),
-      resultLine(ROLES.FAIL, `COULD NOT FINISH: the second walk failed (${plural(secondProblems.length, 'problem')}).`)]);
+      ...section([resultLine(ROLES.FAIL, `Gate could not finish: the second walk (${ids.join(', ')}) failed.`), ...secondProblems.map((p) => resultLine(ROLES.PLAIN, `  - ${p}`))]),
+      ...section([resultLine(ROLES.PLAIN, 'No valid result, so the gate fails. It never passes silently.'),
+        resultLine(ROLES.FAIL, `COULD NOT FINISH: the second walk failed (${plural(secondProblems.length, 'problem')}).`)])]);
   }
   if (kind === VERDICT_KINDS.SEED) {
     const { seedEntries: entries, unstable, snapshotFails } = result;
     const [title, ...rest] = seedSummary(entries).trimEnd().split('\n');
-    const head = [...groupText, resultLine(ROLES.HEADING, title), resultLine(ROLES.PLAIN, rest.join('\n')), ...volatileWarnings(entries).map((w) => resultLine(ROLES.WARN, w)), ...unstableLines(unstable)];
+    const head = [...groupText, ...section([resultLine(ROLES.HEADING, title), resultLine(ROLES.PLAIN, rest.join('\n'))]), ...volatileLines(entries), ...unstableLines(unstable)];
     const known = plural(entries.length, 'known failure');
-    if (seedOpts.dryRun) return outcome(code, findings, [...head, resultLine(ROLES.PASS, `DRY RUN: ${known} would be seeded, nothing written. ${seedOpts.file} is unchanged.`)]);
+    if (seedOpts.dryRun) return outcome(code, findings, [...head, ...section([resultLine(ROLES.PASS, `DRY RUN: ${known} would be seeded, nothing written. ${seedOpts.file} is unchanged.`)])]);
     return outcome(code, findings, [...head,
-      resultLine(ROLES.PLAIN, `Seeded ${known} into ${seedOpts.file}. Give each a reason and a ticket.`),
-      ...(snapshotFails.length ? [resultLine(ROLES.WARN, `${plural(snapshotFails.length, 'ARIA snapshot difference')} ${snapshotFails.length === 1 ? 'was' : 'were'} not seeded: accept them with --update-snapshots.`)] : []),
-      resultLine(ROLES.PASS, `SEEDED: ${known}.`)], { seedEntries: entries });
+      ...section([resultLine(ROLES.PLAIN, `Seeded ${known} into ${seedOpts.file}. Give each a reason and a ticket.`),
+        ...(snapshotFails.length ? [resultLine(ROLES.WARN, `${plural(snapshotFails.length, 'ARIA snapshot difference')} ${snapshotFails.length === 1 ? 'was' : 'were'} not seeded: accept them with --update-snapshots.`)] : []),
+        resultLine(ROLES.PASS, `SEEDED: ${known}.`)])], { seedEntries: entries });
   }
   if (kind !== VERDICT_KINDS.JUDGED) throw new Error(`unknown verdict kind ${kind}`);
   const { newFailures, stale, snapshotFails, unstable, confirmed, skipped, judged, acceptedCount, ignoredCount } = result;
   const out = [...groupText];
-  if (confirmed.length) out.push(resultLine(ROLES.PLAIN, `Confirmed by a second walk of: ${confirmed.join(', ')}.`));
-  if (newFailures.length) out.push(resultLine(ROLES.FAIL, `New required failures (${newFailures.length}): fix them, or add to known-failures with a reason and ticket.`), ...newFailures.map((f) => resultLine(ROLES.PLAIN, lineWithId(f))));
-  if (snapshotFails.length) out.push(resultLine(ROLES.FAIL, `ARIA snapshot differences (${snapshotFails.length}): not known failures. Fix the page, or accept the change with --update-snapshots and review the file in the PR.`), ...snapshotFails.map((x) => resultLine(ROLES.PLAIN, `  - ${x.checkpoint} at ${x.flow} (${x.target}):\n${x.message.split('\n').map((l) => `    ${l}`).join('\n')}`)));
-  for (const x of snapshotResults.filter((s) => s.status !== SNAPSHOT_STATUS.SAME)) out.push(resultLine(ROLES.PLAIN, `Snapshot ${x.status}: ${x.file}`));
-  if (updateSnapshots && snapshotResults.length) out.push(resultLine(ROLES.PLAIN, snapshotSummary(snapshotResults)));
-  if (orphans.length) out.push(resultLine(ROLES.WARN, `Orphan snapshot files (${orphans.length}): no step produces them, not failing. Delete them, or run with --update-snapshots --prune-snapshots.`), ...orphans.map((f) => resultLine(ROLES.PLAIN, `  - ${f}`)));
-  if (stale.length) out.push(resultLine(ROLES.FAIL, `Stale entries (${stale.length}): no longer found. Remove them from known-failures.`), ...stale.map((f) => resultLine(ROLES.PLAIN, line(f))));
-  out.push(...unstableLines(unstable), ...volatileWarnings(judged).map((w) => resultLine(ROLES.WARN, w)));
+  if (confirmed.length) out.push(...section([resultLine(ROLES.PLAIN, `Confirmed by a second walk of: ${confirmed.join(', ')}.`)]));
+  if (newFailures.length) out.push(...section([resultLine(ROLES.FAIL, `New required failures (${newFailures.length}): fix them, or add to known-failures with a reason and ticket.`), ...newFailures.map((f) => resultLine(ROLES.PLAIN, lineWithId(f)))]));
+  if (snapshotFails.length) out.push(...section([resultLine(ROLES.FAIL, `ARIA snapshot differences (${snapshotFails.length}): not known failures. Fix the page, or accept the change with --update-snapshots and review the file in the PR.`), ...snapshotFails.map((x) => resultLine(ROLES.PLAIN, `  - ${x.checkpoint} at ${x.flow} (${x.target}):\n${x.message.split('\n').map((l) => `    ${l}`).join('\n')}`))]));
+  const written = [...snapshotResults.filter((s) => s.status !== SNAPSHOT_STATUS.SAME).map((x) => resultLine(ROLES.PLAIN, `Snapshot ${x.status}: ${x.file}`)),
+    ...(updateSnapshots && snapshotResults.length ? [resultLine(ROLES.PLAIN, snapshotSummary(snapshotResults))] : [])];
+  out.push(...section(written));
+  if (orphans.length) out.push(...section([resultLine(ROLES.WARN, `Orphan snapshot files (${orphans.length}): no step produces them, not failing. Delete them, or run with --update-snapshots --prune-snapshots.`), ...orphans.map((f) => resultLine(ROLES.PLAIN, `  - ${f}`))]));
+  if (stale.length) out.push(...section([resultLine(ROLES.FAIL, `Stale entries (${stale.length}): no longer found. Remove them from known-failures.`), ...stale.map((f) => resultLine(ROLES.PLAIN, line(f)))]));
+  out.push(...unstableLines(unstable), ...volatileLines(judged));
   if (skipped.length) {
     const inConfig = (e) => !configFlows || e.flow === 'static' || configFlows.includes(e.flow);
     const a = skipped.filter(inConfig).length;
-    out.push(resultLine(ROLES.DIM, `Not judged in this run: ${plural(skipped.length, 'entry', 'entries')} (${a} from flows not walked, ${skipped.length - a} from flows not in the config).`));
+    out.push(...section([resultLine(ROLES.DIM, `Not judged in this run: ${plural(skipped.length, 'entry', 'entries')} (${a} from flows not walked, ${skipped.length - a} from flows not in the config).`)]));
   }
-  if (baseRef && baseKnown === 'failed') out.push(resultLine(ROLES.WARN, `Couldn't compare known failures with ${baseRef}.`));
+  if (baseRef && baseKnown === 'failed') out.push(...section([resultLine(ROLES.WARN, `Couldn't compare known failures with ${baseRef}.`)]));
   else if (baseRef && baseKnown !== undefined) {
     const added = addedSince(knownFailures, baseKnown);
-    if (added.length) out.push(resultLine(ROLES.PLAIN, `Added to known failures since ${baseRef}: ${added.length}`), ...added.map((e) => resultLine(ROLES.PLAIN, `  - ${e.id}: ${e.reason || '(no reason)'}`)));
+    if (added.length) out.push(...section([resultLine(ROLES.PLAIN, `Added to known failures since ${baseRef}: ${added.length}`), ...added.map((e) => resultLine(ROLES.PLAIN, `  - ${e.id}: ${e.reason || '(no reason)'}`))]));
   }
-  if (!walk) out.push(resultLine(ROLES.DIM, 'Lint only: the browser walk was not run.'));
-  out.push(resultLine(ROLES.DIM, 'Automated checks cover only part of the problem; this gate is not proof of accessibility.'));
-  out.push(resultLine(code ? ROLES.FAIL : ROLES.PASS, `${code ? 'FAILED' : 'PASSED'}: ${newFailures.length} new, ${stale.length} stale, ${snapshotFails.length} snapshot, ${acceptedCount} known, ${ignoredCount} not gated (recommended / optional / needs-human).`));
+  if (!walk) out.push(...section([resultLine(ROLES.DIM, 'Lint only: the browser walk was not run.')]));
+  out.push(...section([resultLine(ROLES.DIM, 'Automated checks cover only part of the problem; this gate is not proof of accessibility.'),
+    resultLine(code ? ROLES.FAIL : ROLES.PASS, `${code ? 'FAILED' : 'PASSED'}: ${newFailures.length} new, ${stale.length} stale, ${snapshotFails.length} snapshot, ${acceptedCount} known, ${ignoredCount} not gated (recommended / optional / needs-human).`)]));
   return outcome(code, findings, out, { newEntries: newEntries(newFailures) });
 }
 
-/** Entries seen in only one of the two walks: listed, never failing. */
+/** Entries seen in only one of the two walks: listed, never failing. The selector shows only in the full detail. */
 export function unstableLines(unstable) {
   if (!unstable.length) return [];
-  return [resultLine(ROLES.WARN, `Unstable (${unstable.length}): seen in only one of two walks, so not failing. Look again if they keep coming back.`),
-    ...unstable.map((u) => resultLine(ROLES.PLAIN, `  - ${u.kind === 'new' ? 'new' : 'stale'}: ${u.entry.rule} at ${u.entry.flow} / ${u.entry.checkpoint}: ${u.entry.target}`))];
+  return section([resultLine(ROLES.WARN, `Unstable (${unstable.length}): seen in only one of two walks, so not failing. Look again if they keep coming back.`),
+    ...unstable.flatMap(({ kind, entry: e }) => {
+      const text = `  - ${kind === 'new' ? 'new' : 'stale'} ${e.rule} at ${e.flow} / ${e.checkpoint}`;
+      return [resultLine(ROLES.PLAIN, text, { view: 'brief' }), resultLine(ROLES.PLAIN, `${text}: ${e.target}`, { view: 'full' })];
+    })]);
+}
+
+/** Known failures that match on a position or state selector, one line per rule (most first) and where it occurs; ids and selectors in the full detail. */
+export function volatileLines(knownFailures) {
+  const byRule = new Map();
+  for (const e of volatileEntries(knownFailures)) byRule.set(e.rule, [...(byRule.get(e.rule) ?? []), e]);
+  if (!byRule.size) return [];
+  const total = [...byRule.values()].reduce((n, es) => n + es.length, 0);
+  const distinct = (es, pick) => [...new Set(es.map(pick))].sort();
+  const where = (es) => { const spots = distinct(es, (e) => `${e.flow} / ${e.checkpoint}`); return (spots.length === 1 ? spots : distinct(es, (e) => e.flow)).join(', '); };
+  return section([
+    resultLine(ROLES.WARN, `${plural(total, 'known failure')} ${total === 1 ? 'uses' : 'use'} a position or state selector, so a markup change can stop ${total === 1 ? 'it' : 'them'} matching:`),
+    ...[...byRule].sort((a, b) => b[1].length - a[1].length || a[0].localeCompare(b[0])).flatMap(([rule, es]) => [
+      resultLine(ROLES.PLAIN, `  - ${rule}: ${es.length} (${where(es)})`),
+      ...es.map((e) => resultLine(ROLES.PLAIN, `      ${e.id} at ${e.flow} / ${e.checkpoint}: ${e.target}`, { view: 'full' })),
+    ]),
+    resultLine(ROLES.PLAIN, '  Run with --verbose to see their ids and selectors.', { view: 'brief' }),
+  ]);
 }
 
 /** Real walk through the shared walkFlows: only axe, the dialog check and rendered-html run. */
@@ -251,8 +272,8 @@ export async function main(argv = process.argv.slice(2), { stdout = process.stdo
     writeFileSync(kfPath, JSON.stringify(res.seedEntries, null, 2) + '\n');
   }
   const newPath = join(dir, 'new-entries.json');
-  const lines = res.newEntries?.length ? [...res.lines.slice(0, -1), resultLine(ROLES.PLAIN, `Paste-ready entries for the new findings (fill in each reason): ${newPath}`), res.lines.at(-1)] : res.lines; // the verdict stays last
-  stdout.write(colorLines(lines, styler(useColor(stdout, env))));
+  const lines = res.newEntries?.length ? [...res.lines.slice(0, -2), ...section([resultLine(ROLES.PLAIN, `Paste-ready entries for the new findings (fill in each reason): ${newPath}`)]), ...res.lines.slice(-2)] : res.lines; // the closing sentence and the verdict stay last
+  stdout.write(colorLines(lines, styler(useColor(stdout, env)), level === LEVEL.VERBOSE ? 'full' : 'brief'));
   if (values['dry-run']) { rmSync(logDir, { recursive: true, force: true }); return res.code; } // a dry run writes nothing, not even the CI artifact
   // Leave something for the CI artifact: the findings, the verdict and the rendered HTML.
   mkdirSync(dir, { recursive: true });
