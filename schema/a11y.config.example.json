@@ -195,7 +195,6 @@
     "rawOutput": ".a11y/"
   },
   "gate": {
-    "knownFailures": "docs/accessibility/known-failures.json",
-    "ci": true
+    "knownFailures": "docs/accessibility/known-failures.json"
   }
 }

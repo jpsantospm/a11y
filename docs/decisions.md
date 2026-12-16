@@ -49,7 +49,7 @@ Scripts are Node ESM (`.mjs`), Node ≥ 20, no build step; tests use `node:test`
 - **Never say it checked what it didn't.** Automated checks cover only part of the problem (`references/findings.md`).
 - **`ACCESSIBILITY.md` and the statement are separate:** one for contributors and agents, one for users and the regulator; filled from the same data, and a change that closes a gap updates both.
 - **Findings cite a criterion or a blocked task.** Convention-based opinions are `recommended` at most.
-- **The gate is a ratchet, not a verdict.** It blocks new `required` failures and stale entries only, so a legacy project can start protecting itself before it has fixed anything.
+- **The gate is a ratchet, not a verdict, when the known-failures file exists.** It blocks new `required` failures and stale entries only, so a legacy project can start protecting itself before it has fixed anything.
 - **The CLI is never copied into a project.** The repo is an npm package with one bin, `a11y`; projects and CI run it with `npx -y github:jpsantospm/a11y#<commit> a11y <command>`, pinned to a commit. The skill (`skills/a11y/`: `SKILL.md`, `modes/`, `references/`, `templates/`) is installed per developer and is not committed into projects; `skills-lock.json` may be.
 - **Lint is recommended per stack, not adapted.** The gate reads two generic formats (ESLint JSON, html-validate JSON); the walk lints the rendered HTML for every stack.
 - **Light track** exists for private staff-only tools: lint-only gate, no statement, no legal checklist, with a fixability warning (`references/triage.md`).
