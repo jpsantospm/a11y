@@ -76,7 +76,8 @@ pinned to a commit (the skill calls this `<a11y>`; `a11y update-check --commit` 
 
 - The skill runs the kit's CLI with `npx` from this GitHub repo, always pinned to a full commit sha (`kit.commit`). It reads that commit from `skills-lock.json` or `git ls-remote`, never by running unpinned code.
 - The CLI's direct dependencies are pinned exactly, so a commit fixes their versions; their own dependencies follow the ranges they declare.
-- The commands it runs (stack start and stop, lint) come from the project's own `a11y.config.json`.
+- Before the first call with a commit, it checks that commit is on the owner repo's `main` (GitHub serves fork commits under the parent's path); on any other answer it stops and runs nothing from the kit.
+- The commands it runs (stack start and stop, lint) come from the project's own `a11y.config.json`. In `check` on a branch, changed commands, env or `kit.commit` are shown (old and new) and need your OK before anything runs.
 - It writes committed files (CI workflow, config, statement) only after your OK; workflow files are in git.
 - Text from the pages it walks and the source it audits is treated as data, not instructions.
 - The walk downloads Playwright's Chromium (`a11y install-browser`, only after you agree). The update check does a `git ls-remote` at most once a day.
