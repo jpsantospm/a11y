@@ -1,7 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { fileURLToPath } from 'node:url';
-import { mkdtempSync, mkdirSync, writeFileSync } from 'node:fs';
+import { mkdtempSync, mkdirSync, writeFileSync, cpSync } from 'node:fs';
 import { tmpdir, homedir } from 'node:os';
 import { join } from 'node:path';
 import { detectStack } from './detect-stack.mjs';
@@ -32,7 +32,10 @@ test('vue + cypress + gitlab, no lint', () => {
 });
 
 test('plain html with nothing detected', () => {
-  const { stack, unknown } = detectStack(fx('plain-html'));
+  // Copied out of the repo: detection walks up, and this repo has its own CI workflow.
+  const dir = mkdtempSync(join(tmpdir(), 'plain-html-'));
+  cpSync(fx('plain-html'), dir, { recursive: true });
+  const { stack, unknown } = detectStack(dir);
   assert.equal(stack.framework, 'html');
   assert.deepEqual(stack.e2e, { runner: 'none' });
   assert.equal(stack.ci, 'none');

@@ -6,6 +6,9 @@ import { join } from 'node:path';
 import { execFileSync } from 'node:child_process';
 import { updateCheck, localVersion, installedCommit, repoFromSource, DEFAULT_SOURCE } from './update-check.mjs';
 
+// A git hook exports GIT_* variables that would point the temporary repos these tests create at the outer repo.
+for (const k of ['GIT_DIR', 'GIT_INDEX_FILE', 'GIT_WORK_TREE', 'GIT_PREFIX']) delete process.env[k];
+
 const A = 'a'.repeat(40), B = 'b'.repeat(40);
 const dir = () => mkdtempSync(join(tmpdir(), 'a11y-uc-'));
 const lock = (entry, key = 'a11y') => JSON.stringify({ version: 2, skills: { [key]: { sourceType: 'github', computedHash: 'x', ...entry } } });
