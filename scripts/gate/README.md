@@ -2,6 +2,8 @@
 
 The known-failures ratchet. It fails the build on a **new `required`** finding, and on a **stale** entry in `known-failures.json` (listed, but no longer found). The list should only shrink; entries added since a base ref are listed in the output (`--base-ref`). `recommended`, `optional` and `needs-human` findings never fail it. Rules and the reasons for them: `references/failure-baseline-gate.md`.
 
+**The known-failures file is optional.** With no file on disk the gate runs in **report mode**: it shows the findings and compares nothing (see below). The ratchet starts when the file exists.
+
 ## Run locally
 
 The gate starts the stack itself (see **The stack** below); nothing needs to be running first. Then:
@@ -22,13 +24,24 @@ A new finding is printed with its `id`, and the gate writes `new-entries.json` (
 
 Exit codes:
 
-- `0` pass (last line `PASSED: …`; `SEEDED: <n> known failures` or `DRY RUN: …` for `--seed` runs).
-- `1` (`FAILED: …`) a new `required` finding, or a stale entry.
+- `0` pass (last line `FOUND: 0 required, …` in report mode; `PASSED: …`; `SEEDED: <n> known failures` or `DRY RUN: …` for `--seed` runs).
+- `1` (`FAILED: …`) a new `required` finding, or a stale entry. In report mode (`FOUND: …`): any `required` finding.
 - `2` (`COULD NOT FINISH: …`) no valid result: a report is missing or invalid (a lint message with `fatal: true`, such as a parse error, makes it invalid and names the file; not a list, wrong format, plugin not loaded; an empty list `[]` is a valid, clean result), the config is invalid, a flow failed (its error is printed and the other flows still run), the browser did not start, or the config says the project lints (`stack.lint.tool` is not `none`) but no `--lint` was given.
 
 The gate never passes silently. Every run writes `findings.json`, `result.txt` and the rendered HTML of each scan (`html/<flow>/`) to `<docs.rawOutput>/<date>/gate/` (the CI artifact). A partial run (`--flows`) only judges the entries of the flows it walked. A real run first deletes the old `result.txt`, `findings.json`, `new-entries.json` and `html/` of its folder, so a stale file is never read as this run's verdict. `--seed --dry-run` writes nothing there; its stack logs go to a temp folder.
 
-The output starts with one line per data state group (`State <state|base>: <flow> (<findings>), ...`, and an `error:` line when that state failed; a state that was not walked is one line, `State <state>: not walked, <n> flows`). The last line is always `PASSED`, `FAILED`, `COULD NOT FINISH`, or for `--seed` runs `SEEDED: <n> known failures` and `DRY RUN: …`, with the counts (the `COULD NOT FINISH` of a refused seed or a failed second walk carries them too, e.g. `COULD NOT FINISH: not seeding, nothing was written (2 existing entries).`, `COULD NOT FINISH: the second walk failed (1 problem).`); each error names a next step (what to stop, which log or config key to check, which flow to walk alone). If a state fails, the gate still writes the findings and HTML of the states that finished, and exits `2`.
+The output starts with one line per data state group (`State <state|base>: <flow> (<findings>), ...`, and an `error:` line when that state failed; a state that was not walked is one line, `State <state>: not walked, <n> flows`). The last line is always `PASSED`, `FAILED`, `FOUND` (report mode), `COULD NOT FINISH`, or for `--seed` runs `SEEDED: <n> known failures` and `DRY RUN: …`, with the counts (the `COULD NOT FINISH` of a refused seed or a failed second walk carries them too, e.g. `COULD NOT FINISH: not seeding, nothing was written (2 existing entries).`, `COULD NOT FINISH: the second walk failed (1 problem).`); each error names a next step (what to stop, which log or config key to check, which flow to walk alone). If a state fails, the gate still writes the findings and HTML of the states that finished, and exits `2`.
+
+### Report mode (no known-failures file)
+
+When `gate.knownFailures` (default `docs/accessibility/known-failures.json`) does not exist, nothing is compared: there is nothing new or stale. The gate prints what it found and needs no setup or prompt, so another tool can call it as is. The result, in this order:
+
+- `Found <n> required findings in <m> rules:` and one line per rule, most first, with the count and where it occurs (`--verbose` and `result.txt` add each finding's id and selector). Lint findings count like walk findings.
+- One line counting the other severities (`Also found: 3 recommended, 1 needs-human (not required).`).
+- `No known-failures file at <path>, so nothing was compared. To start a ratchet: preview with --seed --dry-run, then run with --seed.`
+- The closing sentence (not proof of accessibility) and the verdict, always last: `FOUND: <n> required, <n> recommended, <n> optional, <n> needs-human.` (plus `, <n> snapshot` when an ARIA snapshot differs).
+
+Exit `1` when there is a `required` finding, `0` when there is none, `2` when the gate could not finish (as always). A caller needs only the last line and the exit code. There is **no second walk**: a required finding seen once counts. A file that exists, even `[]`, is the ratchet below. `--seed` with no file is the explicit way to create it.
 
 ### Volatile selectors
 
@@ -38,11 +51,13 @@ Known failures are matched on a normalised target: list positions (`:nth-child()
 
 `ariaSnapshot` steps (rules: `references/config.md` § Flows) are compared on every walk. A difference or a missing file is a `required` finding that fails the gate (exit 1) and is printed with a short diff, in its own section ("ARIA snapshot differences"). It is never a known failure: a known-failures entry does not accept it, `--seed` does not seed it, and it never appears in `new-entries.json`. The second walk applies to a difference: it must differ from the file in both walks (what it shows may differ between them), else it is listed as unstable. A missing file fails at once, with no second walk.
 
+**Snapshots are optional.** When no `*.yml` file exists anywhere under `docs.snapshots`, the walk does not compare: a missing file is not a finding, and the gate prints one line, `No ARIA snapshots in <dir>: snapshot compare skipped (write them with --update-snapshots)`, with no effect on the exit code. As soon as one snapshot file exists, the above applies to every `ariaSnapshot` step. `a11y walk` on its own still reports a missing file.
+
 `--update-snapshots` (also on `a11y walk`) writes the files instead of comparing, prints `Snapshot created|updated: <file>` for each that changed, and reports no snapshot findings, then `Snapshots: N created, N updated, N pruned, N unchanged.`. Run it locally after an intended change; it is refused (exit 2) when `CI` is set. `*.yml` files in a walked flow's folder that no step produces are listed as orphans (not failing); add `--prune-snapshots` (only with `--update-snapshots`) to delete them.
 
 ### Confirmed by a second walk
 
-A chat widget or a late-loading region can make a finding come and go (a real run seeded 23 failures where the dry run just before found 24). So before failing on a difference, the gate walks again, once, only the flows that have a new entry or a stale one (managed: through the same per-state stack; with `--no-stack`: against what is running). A new or stale entry fails only if the second walk agrees. An entry that differs between the two walks is **unstable**: it is listed (flow, rule, target) and does not fail. No difference means no second walk. Static (lint) entries are not re-walked. With `--seed` over an existing list (`--force` or `--dry-run`), differing flows are walked again and unstable new findings are left out of the seed; with no list, seeding is as before.
+A chat widget or a late-loading region can make a finding come and go (a real run seeded 23 failures where the dry run just before found 24). So before failing on a difference, the gate walks again, once, only the flows that have a new entry or a stale one (managed: through the same per-state stack; with `--no-stack`: against what is running). A new or stale entry fails only if the second walk agrees. An entry that differs between the two walks is **unstable**: it is listed (flow, rule, target) and does not fail. No difference means no second walk. Static (lint) entries are not re-walked. With `--seed` over an existing list (`--force` or `--dry-run`), differing flows are walked again and unstable new findings are left out of the seed; with no list, seeding is as before. Report mode has no second walk.
 
 ## The stack
 
@@ -93,7 +108,7 @@ After the first audit (the gate starts the stack; with `--no-stack`, start it yo
 a11y gate --config a11y.config.json --flows main --lint <report> --seed --dry-run
 ```
 
-The dry run prints the summary (count by rule, and by flow) and writes nothing. `--dry-run` only works with `--seed`; without it the gate exits `2`. When the person has agreed, run the same command without `--dry-run`. It prints the same summary and writes `gate.knownFailures` (default `docs/accessibility/known-failures.json`) with the current `required` findings, instead of failing. It refuses to overwrite a file that already has entries unless you add `--force`; with `--force`, entries whose id survives keep their `reason`, `ticket` and any other fields you added. Then edit each entry: a real `reason` and a `ticket`. New projects start with `[]`.
+The dry run prints the summary (count by rule, and by flow) and writes nothing. `--dry-run` only works with `--seed`; without it the gate exits `2`. When the person has agreed, run the same command without `--dry-run`. It prints the same summary and writes `gate.knownFailures` (default `docs/accessibility/known-failures.json`) with the current `required` findings, instead of failing. It refuses to overwrite a file that already has entries unless you add `--force`; with `--force`, entries whose id survives keep their `reason`, `ticket` and any other fields you added. Then edit each entry: a real `reason` and a `ticket`. The file is optional: a project that has none gets report mode (see above) and needs no seed; a new project that wants the ratchet from day one creates it with `--seed`, or by hand as `[]`.
 
 ## Remove stale entries
 

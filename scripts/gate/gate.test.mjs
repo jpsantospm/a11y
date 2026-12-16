@@ -582,3 +582,103 @@ test('the lint hint uses kit.source when set', () => {
   const hint = lintMissing({ kit: { commit: sha, source }, stack: { lint: { tool: 'html-validate', command: '<a11y> html-validate .' } } }, []);
   assert.ok(hint.includes(`npx -y ${source}#${sha} a11y html-validate`));
 });
+
+// Report mode: no known-failures file on disk (knownFailures null), so nothing is compared.
+const rf = (id, rule, severity = 'required') => ({ ...f(id, severity), rule, target: `#${id}` });
+const last = (r) => r.lines.at(-1);
+
+test('report mode: required findings are grouped by rule, FOUND is last, exit 1', async () => {
+  const fs = [rf('a', 'image-alt'), rf('b', 'image-alt'), rf('c', 'label'), rf('d', 'color', 'recommended'), rf('e', 'x', 'needs-human')];
+  const r = await runGate({ walk: walkOf(fs), knownFailures: null, knownFailuresPath: 'docs/kf.json' });
+  assert.equal(r.code, 1);
+  assert.match(r.output, /Found 3 required findings in 2 rules/);
+  assert.ok(r.output.indexOf('image-alt: 2') < r.output.indexOf('label: 1'));
+  assert.match(r.output, /Also found: 1 recommended, 1 needs-human/);
+  assert.match(r.output, /No known-failures file at docs\/kf\.json.*--seed --dry-run.*--seed/);
+  assert.match(last(r).text, /^FOUND: 3 required, 1 recommended, 0 optional, 1 needs-human/);
+  assert.equal(last(r).role, ROLES.FAIL);
+  assert.match(r.lines.at(-2).text, /not proof of accessibility/);
+  assert.doesNotMatch(r.output, /Stale|New required failures|FAILED/);
+});
+
+test('report mode: ids and selectors only in the full view', async () => {
+  const r = await runGate({ walk: walkOf([rf('abc', 'image-alt')]), knownFailures: null });
+  assert.match(linesText(r.lines, 'full'), /abc at sign-in \/ cp: #abc/);
+  assert.doesNotMatch(linesText(r.lines, 'brief'), /#abc/);
+  assert.match(linesText(r.lines, 'brief'), /--verbose/);
+});
+
+test('report mode: nothing required is exit 0 and a pass-role verdict', async () => {
+  const r = await runGate({ walk: walkOf([rf('d', 'color', 'optional')]), knownFailures: null });
+  assert.equal(r.code, 0);
+  assert.match(last(r).text, /^FOUND: 0 required, 0 recommended, 1 optional, 0 needs-human/);
+  assert.equal(last(r).role, ROLES.PASS);
+});
+
+test('report mode: lint findings count, and there is no second walk', async () => {
+  let walks = 0;
+  const r = await runGate({ walk: walkOf([rf('a', 'r')]), lint: () => [{ ...f('l', 'required', 'lint', 'static'), rule: 'jsx-a11y/alt-text' }], confirm: async () => { walks++; return []; }, knownFailures: null });
+  assert.equal(walks, 0);
+  assert.equal(r.code, 1);
+  assert.match(last(r).text, /^FOUND: 2 required/);
+  assert.equal((await runGate({ lint: () => [], knownFailures: null })).code, 0);
+});
+
+test('report mode: a gate that could not finish is still exit 2', async () => {
+  const r = await runGate({ walk: async () => { throw new Error('boom'); }, knownFailures: null });
+  assert.equal(r.code, 2);
+  assert.match(last(r).text, /^COULD NOT FINISH/);
+});
+
+test('with the file present (even an empty list) the ratchet is unchanged', async () => {
+  const r = await runGate({ walk: walkOf([rf('a', 'r')]), knownFailures: [] });
+  assert.match(last(r).text, /^FAILED: 1 new/);
+});
+
+test('seeding with no file still works', async () => {
+  const file = join(mkdtempSync(join(tmpdir(), 'gate-')), 'kf.json');
+  const r = await runGate({ walk: walkOf([rf('a', 'r')]), knownFailures: null, seed: { file, reason: 'x', ticket: '', today: '2026-12-01' } });
+  assert.equal(r.code, 0);
+  assert.deepEqual(r.seedEntries.map((e) => e.id), ['a']);
+  assert.match(last(r).text, /^SEEDED/);
+});
+
+test('no snapshot files: one line, no effect on the exit code, in report mode and with a file', async () => {
+  const walk = async () => [{ flow: 'sign-in', findings: [], checkpoints: ['cp'], snapshots: [{ file: 'docs/a.yml', status: 'skipped' }, { file: 'docs/b.yml', status: 'skipped' }] }];
+  for (const knownFailures of [null, []]) {
+    const r = await runGate({ walk, knownFailures, snapshotsDir: 'docs/snaps' });
+    assert.equal(r.code, 0);
+    assert.equal(r.output.match(/No ARIA snapshots in docs\/snaps: snapshot compare skipped \(write them with --update-snapshots\)/g).length, 1);
+    assert.doesNotMatch(r.output, /Snapshot skipped|No snapshot yet/);
+  }
+});
+
+test('some snapshot files present: a missing one still fails, as before', async () => {
+  const missing = { ...snap('m1'), rule: 'aria-snapshot-missing', message: 'No snapshot yet for "nav"' };
+  const r = await runGate({ walk: async () => [{ flow: 'sign-in', findings: [missing], checkpoints: ['cp'], snapshots: [{ file: 'a.yml', status: 'same' }] }], knownFailures: [] });
+  assert.equal(r.code, 1);
+  assert.doesNotMatch(r.output, /compare skipped/);
+});
+
+test('main in report mode: exit codes and a plain, full result.txt', async () => {
+  const { main } = await import('./gate.mjs');
+  const dir = mkdtempSync(join(tmpdir(), 'gate-report-'));
+  const raw = join(dir, 'raw');
+  const kf = join(dir, 'kf.json');
+  const config = join(dir, 'a11y.config.json');
+  writeFileSync(config, configWith({ docs: { rawOutput: raw }, gate: { knownFailures: kf } }));
+  const lint = (n) => { const p = join(dir, `lint${n}.json`); writeFileSync(p, JSON.stringify(n ? [{ filePath: '/x/a.jsx', messages: [{ ruleId: 'jsx-a11y/alt-text', severity: 2, line: 1, column: 1, message: 'm' }] }] : [])); return p; };
+  let out = '';
+  const io = { stdout: { write: (t) => { out += t; }, isTTY: false }, stderr: { write() {}, isTTY: false }, env: { FORCE_COLOR: '1' } };
+  assert.equal(await main(['--lint-only', '--config', config, '--lint', lint(1)], io), 1);
+  assert.match(out, /\x1b\[/); // stdout is coloured
+  const day = new Date().toISOString().slice(0, 10);
+  const text = readFileSync(join(raw, day, 'gate', 'result.txt'), 'utf8');
+  assert.doesNotMatch(text, /\x1b\[/);
+  assert.match(text, /^exit code 1\n/);
+  assert.match(text, /jsx-a11y\/alt-text: 1/);
+  assert.match(text, /at static \//);
+  assert.match(text.trimEnd().split('\n').at(-1), /^FOUND: 1 required/);
+  assert.equal(await main(['--lint-only', '--config', config, '--lint', lint(0)], io), 0);
+  assert.equal(existsSync(kf), false);
+});

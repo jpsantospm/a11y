@@ -135,3 +135,19 @@ test('seed keeps an entry that one walk missed and the other found', async () =>
 test('without a confirm function the first walk decides', async () => {
   assert.equal((await verdict({ flows: [res([f('a')])] })).code, 1);
 });
+
+test('no known-failures file (null): REPORT, no second walk, code by required findings', async () => {
+  const { asked, confirm } = counting([]);
+  const v = await verdict({ flows: [res([f('a'), { ...f('b'), severity: 'recommended' }])], knownFailures: null, confirm });
+  assert.equal(v.kind, VERDICT_KINDS.REPORT);
+  assert.equal(v.code, 1);
+  assert.deepEqual(v.required.map((x) => x.id), ['a']);
+  assert.deepEqual(v.others, { recommended: 1, optional: 0, 'needs-human': 0 });
+  assert.deepEqual(asked, []);
+  assert.equal((await verdict({ flows: [res([])], knownFailures: null })).code, 0);
+});
+
+test('null with --seed is a seed, not a report; an empty list is still the ratchet', async () => {
+  assert.equal((await verdict({ flows: [res([f('a')])], knownFailures: null, seed: seedOpts() })).kind, VERDICT_KINDS.SEED);
+  assert.equal((await verdict({ flows: [res([f('a')])], knownFailures: [] })).kind, VERDICT_KINDS.JUDGED);
+});

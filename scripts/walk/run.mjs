@@ -10,7 +10,7 @@ import { runChecks, stripOrigin, checkTitles, planChecks, GATE_CHECKS, CHECK_NAM
 import { SEVERITIES, DEFAULT_TARGET } from '../findings.mjs';
 import { afterChain } from '../flows.mjs';
 import { stepperFor } from './steps.mjs';
-import { compareSnapshot, snapshotFinding, snapshotPath, orphanSnapshots, ciRefusal, snapshotSummary, SNAPSHOT_STATUS } from './snapshot.mjs';
+import { compareSnapshot, snapshotFinding, snapshotPath, orphanSnapshots, ciRefusal, snapshotSummary, hasSnapshotFiles, SNAPSHOT_STATUS } from './snapshot.mjs';
 import { reporter, styler, useColor, plural, LEVEL_OPTIONS, levelOf, ROLES, resultLine, colorLines } from '../output.mjs';
 import { loadConfig, selectFlows, withDefaults, envNames } from '../config.mjs';
 
@@ -34,7 +34,7 @@ const runsAt = (item, width) => !item.widths || item.widths.includes(width);
  * the files in `snapshotsDir`, or write them with `updateSnapshots`. Returns { findings, checkpoints, ran, skipped, html: [{ name, content }], snapshots: [{ file, status }] (every file that matched or was written; a difference is a finding). A failing step throws an
  * error that carries what was found so far in `partial`.
  */
-export async function walkFlow(page, flow, { baseUrl = '', width, target, evidence = 'browser', env = process.env, plan, only, scan = true, errorText = [], snapshotsDir, updateSnapshots = false, widest, log = () => {} } = {}) {
+export async function walkFlow(page, flow, { baseUrl = '', width, target, evidence = 'browser', env = process.env, plan, only, scan = true, errorText = [], snapshotsDir, updateSnapshots = false, skipMissing = false, widest, log = () => {} } = {}) {
   if (width) await page.setViewportSize(viewportFor(width));
   const w = page.viewportSize().width;
   const stepper = stepperFor(page, { baseUrl, env, errorText, log });
@@ -48,7 +48,8 @@ export async function walkFlow(page, flow, { baseUrl = '', width, target, eviden
         const checkpoint = step.widths ? `${ev.name}-${w}` : ev.name; // the file's name: the width is part of the finding's id
         const file = snapshotPath(snapshotsDir, flow.id, ev.name, step.widths ? w : null);
         const r = compareSnapshot(file, ev.actual, { update: updateSnapshots });
-        if (r.status === SNAPSHOT_STATUS.CHANGED || r.status === SNAPSHOT_STATUS.MISSING) {
+        if (r.status === SNAPSHOT_STATUS.MISSING && skipMissing) snapshots.push({ file, status: SNAPSHOT_STATUS.SKIPPED });
+        else if (r.status === SNAPSHOT_STATUS.CHANGED || r.status === SNAPSHOT_STATUS.MISSING) {
           findings.push(snapshotFinding({ flow: flow.id, checkpoint, width: w, evidence, target: ev.target, url: stripOrigin(ev.url) }, { name: ev.name, target: ev.target, file, ...r }));
         } else snapshots.push({ file, status: r.status });
         continue;
@@ -175,9 +176,10 @@ export function withSetups(flows, known) {
  * from the Playwright storageState of that setup flow, run once per width. `widths` on a flow or step limits where it runs.
  * `report` (a reporter from scripts/output.mjs) shows one step per flow x width; without it, `log` gets the plain lines.
  * A flow that fails records its error and keeps its findings; the run goes on.
+ * `snapshotsOptional` (the gate): when no snapshot file exists under docs.snapshots, a missing file is `skipped`, not a finding.
  * Returns [{ flow, findings (one per id), checkpoints, skipped, widths, html, errors }]. `skipped` = skipped at every width.
  */
-export async function walkFlows(config, flows, { widths, baseUrl, evidence = 'browser', env = process.env, log = () => {}, report, only, updateSnapshots = false, pruneSnapshots = false } = {}) {
+export async function walkFlows(config, flows, { widths, baseUrl, evidence = 'browser', env = process.env, log = () => {}, report, only, updateSnapshots = false, pruneSnapshots = false, snapshotsOptional = false } = {}) {
   const defaults = [...(widths ?? config.widths)].sort((a, b) => a - b);
   baseUrl ??= config.stack?.app?.baseUrl ?? '';
   const known = config.flows ?? flows;
@@ -193,6 +195,7 @@ export async function walkFlows(config, flows, { widths, baseUrl, evidence = 'br
   const clock = anchored(config.stack?.clock); // the gate anchors it at its start; a walk on its own, here
   const errorText = config.stack?.app?.errorText ?? [];
   const snapshotsDir = resolve(config.docs.snapshots);
+  const skipMissing = snapshotsOptional && !hasSnapshotFiles(snapshotsDir); // no snapshot at all: nothing to compare with, so no file counts as missing
   if (config.stack?.mockBackend?.ready) await probeReady(config.stack.mockBackend.ready);
   const { chromium } = await import('@playwright/test');
   const browser = await chromium.launch();
@@ -236,7 +239,7 @@ export async function walkFlows(config, flows, { widths, baseUrl, evidence = 'br
           const storageState = flow.after ? await storageFor(flow.after, width) : undefined;
           context = await newContext(browser, { viewport: viewportFor(width), ...(storageState ? { storageState } : {}) }, clock);
           const page = await context.newPage();
-          const r = await walkFlow(page, flow, { baseUrl, width, target, evidence, env, plan, only, errorText, snapshotsDir, updateSnapshots, widest: flowWidths.at(-1), log: walkLog });
+          const r = await walkFlow(page, flow, { baseUrl, width, target, evidence, env, plan, only, errorText, snapshotsDir, updateSnapshots, skipMissing, widest: flowWidths.at(-1), log: walkLog });
           merge(r);
           skippedEverywhere = skippedEverywhere ? skippedEverywhere.filter((x) => r.skipped.includes(x)) : r.skipped;
           progress?.verbose(`${Date.now() - started} ms`);
