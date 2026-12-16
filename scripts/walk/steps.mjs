@@ -101,9 +101,9 @@ export function stepperFor(page, { baseUrl = '', env = process.env, errorText = 
 
   return {
     async run(step) {
-      const { action } = describeStep(step);
+      const { action, text } = describeStep(step);
       if (action === 'ariaSnapshot') return snapshot(step);
-      log(`  ${describeStep(step).text}`);
+      log(`  ${text}`);
       if (action === 'goto' || action === 'click') { response = undefined; expectStatus = step.expectStatus; }
       await act(step, action);
       const isScan = action === 'scan';
@@ -144,7 +144,7 @@ function checkResponse(response, expectStatus) {
 }
 
 /** The first of `texts` that is the whole text of a visible element, else undefined. */
-export async function errorTextVisible(page, texts = []) {
+async function errorTextVisible(page, texts = []) {
   for (const t of texts) if (await page.getByText(t, { exact: true }).filter({ visible: true }).count() > 0) return t;
   return undefined;
 }
