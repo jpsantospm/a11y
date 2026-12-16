@@ -392,3 +392,27 @@ test('a known failure with a position/state selector matches across days and war
   assert.equal(r.code, 0);
   assert.match(r.output, /Warning: known failure day1 .*position\/state selector; it now matches on li > \.tile/);
 });
+
+test('main reports every unusable lint report by path and exits 2', async () => {
+  const { main } = await import('./gate.mjs');
+  const dir = mkdtempSync(join(tmpdir(), 'gate-lint-'));
+  const config = join(dir, 'a11y.config.json');
+  writeFileSync(config, JSON.stringify({ docs: { rawOutput: join(dir, 'raw') }, gate: { knownFailures: join(dir, 'kf.json') } }));
+  const good = join(dir, 'good.json'), bad = join(dir, 'bad.json'), missing = join(dir, 'missing.json'), shape = join(dir, 'shape.json');
+  writeFileSync(good, '[]');
+  writeFileSync(bad, '{not json');
+  writeFileSync(shape, '{}');
+  let out = '';
+  const w = process.stdout.write;
+  process.stdout.write = (c) => { out += c; return true; };
+  let code;
+  try { code = await main(['--lint-only', '--config', config, '--lint', good, '--lint', bad, '--lint', missing, '--lint', shape]); } finally { process.stdout.write = w; }
+  assert.equal(code, 2);
+  assert.match(out, /^Gate could not finish: 3 problem\(s\)\.\n/);
+  const lines = out.split('\n');
+  assert.match(lines[1], new RegExp(`^  - ${bad.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}: .*JSON`));
+  assert.ok(lines[2].startsWith(`  - ${missing}: ENOENT`));
+  assert.ok(lines[3].startsWith(`  - ${shape}: the lint report is not a list of file results`));
+  assert.ok(!out.includes(good));
+  assert.match(out, /Known failures were not compared, because of the problems above\.\nNo valid result, so the gate fails\. It never passes silently\.\n$/);
+});

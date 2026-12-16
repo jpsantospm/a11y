@@ -2,6 +2,7 @@
 // The format is detected from the content. A lint error is `required`, a warning is `recommended`.
 // The gate reads every message of the report: the report comes from the gate-only lint config (references/stacks.md), which
 // holds only accessibility rules. WCAG criteria are attached only where known (the jsx-a11y map, html-validate's wcag/h* rules).
+import { readFileSync } from 'node:fs';
 import { relative, isAbsolute } from 'node:path';
 import { SOURCE, SEVERITY, makeFinding } from '../findings.mjs';
 
@@ -111,4 +112,22 @@ export function readLintReport(report, { cwd = process.cwd() } = {}) {
     }
   }
   return out;
+}
+
+/**
+ * Findings of every report file. Collects all problems (unreadable file, bad JSON, wrong shape) before failing: throws one
+ * Error whose `problems` array has one `<path>: <reason>` entry per failing file.
+ */
+export function readLintReportFiles(paths) {
+  const problems = [], findings = [];
+  for (const path of paths) {
+    try {
+      const report = JSON.parse(readFileSync(path, 'utf8'));
+      const problem = lintReportProblem(report);
+      if (problem) problems.push(`${path}: ${problem}`);
+      else findings.push(...readLintReport(report));
+    } catch (e) { problems.push(`${path}: ${e.message}`); }
+  }
+  if (problems.length) throw Object.assign(new Error(problems.join('; ')), { problems });
+  return findings;
 }
