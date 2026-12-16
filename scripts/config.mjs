@@ -4,10 +4,9 @@ import { validateConfig, withDefaults } from './static/validate-config.mjs';
 
 export { withDefaults };
 
-/** One Error whose `problems` lists every problem and whose message is ready to print. A file that could not be read or parsed is its own message. */
-function invalid(path, problems, unreadable = false) {
-  const message = unreadable ? problems[0] : `${path} is not valid:\n${problems.map((p) => `  - ${p}`).join('\n')}`;
-  return Object.assign(new Error(message), { problems });
+/** One Error whose `problems` lists every problem and whose message is ready to print. */
+function invalid(path, problems) {
+  return Object.assign(new Error(`${path} is not valid:\n${problems.map((p) => `  - ${p}`).join('\n')}`), { problems });
 }
 
 /** The validated config with the schema's defaults applied. */
@@ -16,11 +15,12 @@ export function loadConfig(path) {
   try {
     config = JSON.parse(readFileSync(path, 'utf8'));
   } catch (e) {
-    throw invalid(path, [`Cannot read ${path}: ${e.message}`], true);
+    const message = `Cannot read ${path}: ${e.message}`;
+    throw Object.assign(new Error(message), { problems: [message] });
   }
   const problems = validateConfig(config);
   if (problems.length) throw invalid(path, problems);
-  return withDefaults(config);
+  return withDefaults(config); // deliberate second pass: validateConfig works on a copy, so the defaults are applied here
 }
 
 /** Flows to walk: 'all', 'main' (priority main), or an array of ids. `source` names the config in the error. */

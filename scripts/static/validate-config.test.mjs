@@ -7,26 +7,26 @@ import { mkdtempSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { validateConfig, configWarnings } from './validate-config.mjs';
+import { exampleConfig } from '../config.test-helper.mjs';
 
 const exampleUrl = new URL('../../schema/a11y.config.example.json', import.meta.url);
 const REAL = 'a'.repeat(40); // the example files hold an all-zero placeholder, which validate rejects
 const withCommit = (c) => ({ ...c, kit: { commit: REAL } });
-const example = () => withCommit(JSON.parse(readFileSync(exampleUrl, 'utf8')));
 const has = (errors, text) => assert.ok(errors.some((e) => e.includes(text)), `expected "${text}" in:\n${errors.join('\n')}`);
 
 test('the example config is valid', () => {
-  assert.deepEqual(validateConfig(example()), []);
+  assert.deepEqual(validateConfig(exampleConfig()), []);
 });
 
 test('missing required field is reported', () => {
-  const c = example(); delete c.markets;
+  const c = exampleConfig(); delete c.markets;
   has(validateConfig(c), 'markets');
 });
 
 test('kit.commit must be a full sha, and is required', () => {
-  const c = example(); c.kit.commit = 'abc123';
+  const c = exampleConfig(); c.kit.commit = 'abc123';
   has(validateConfig(c), '/kit/commit');
-  const d = example(); delete d.kit;
+  const d = exampleConfig(); delete d.kit;
   has(validateConfig(d), 'kit.commit is missing: add it with');
   has(validateConfig(d), 'skills-lock.json');
   has(validateConfig(d), 'git ls-remote https://github.com/jpsantospm/a11y HEAD');
@@ -41,22 +41,22 @@ test('an all-zero kit.commit (the example placeholder) is rejected', () => {
 });
 
 test('unknown field is rejected', () => {
-  const c = example(); c.password = 'x';
+  const c = exampleConfig(); c.password = 'x';
   has(validateConfig(c), 'password');
 });
 
 test('bad enum is rejected', () => {
-  const c = example(); c.flows[0].priority = 'urgent';
+  const c = exampleConfig(); c.flows[0].priority = 'urgent';
   has(validateConfig(c), '/flows/0/priority');
 });
 
 test('a step with an unknown action is rejected', () => {
-  const c = example(); c.flows[0].steps.push({ hover: { text: 'x' } });
+  const c = exampleConfig(); c.flows[0].steps.push({ hover: { text: 'x' } });
   assert.ok(validateConfig(c).length > 0);
 });
 
 test('fill needs value or valueEnv, not both', () => {
-  const c = example();
+  const c = exampleConfig();
   c.flows[0].steps[2] = { fill: { label: 'Email' } };
   assert.ok(validateConfig(c).length > 0);
   c.flows[0].steps[2] = { fill: { label: 'Email' }, value: 'a', valueEnv: 'A11Y_USER' };
@@ -64,36 +64,36 @@ test('fill needs value or valueEnv, not both', () => {
 });
 
 test('env names must look like env names (no secrets inline)', () => {
-  const c = example(); c.flows[0].steps[3].valueEnv = 'hunter2 secret';
+  const c = exampleConfig(); c.flows[0].steps[3].valueEnv = 'hunter2 secret';
   has(validateConfig(c), 'valueEnv');
 });
 
 test('duplicate flow ids are reported', () => {
-  const c = example(); c.flows[1].id = c.flows[0].id;
+  const c = exampleConfig(); c.flows[1].id = c.flows[0].id;
   has(validateConfig(c), 'duplicate flow id');
 });
 
 test('a flow without a scan is reported', () => {
-  const c = example(); c.flows[1].steps = c.flows[1].steps.filter((s) => !('scan' in s));
+  const c = exampleConfig(); c.flows[1].steps = c.flows[1].steps.filter((s) => !('scan' in s));
   has(validateConfig(c), 'no scan');
 });
 
 test('target below the EU minimum is reported', () => {
-  const c = example(); c.target = { wcag: '2.0', level: 'AA' };
+  const c = exampleConfig(); c.target = { wcag: '2.0', level: 'AA' };
   has(validateConfig(c), 'working floor for market EU');
   c.target = { wcag: '2.1', level: 'A' };
   has(validateConfig(c), 'working floor for market EU');
 });
 
 test('WCAG 2.1 AA meets the EU minimum', () => {
-  const c = example(); c.target = { wcag: '2.1', level: 'AA' };
+  const c = exampleConfig(); c.target = { wcag: '2.1', level: 'AA' };
   assert.deepEqual(validateConfig(c), []);
 });
 
 test('CLI exits 1 with readable errors on a bad file, 0 on the example', () => {
   const script = fileURLToPath(new URL('./validate-config.mjs', import.meta.url));
   const file = join(mkdtempSync(join(tmpdir(), 'a11y-vc-')), 'a11y.config.json');
-  writeFileSync(file, JSON.stringify(example()));
+  writeFileSync(file, JSON.stringify(exampleConfig()));
   const ok = spawnSync('node', [script, file], { encoding: 'utf8' });
   assert.equal(ok.status, 0);
   const zeros = spawnSync('node', [script, fileURLToPath(exampleUrl)], { encoding: 'utf8' });
@@ -111,29 +111,29 @@ test('the Light example is valid and needs no markets, flows or stack.app', () =
 });
 
 test('Full needs markets, flows and stack.app; Middle needs flows and stack.app but not markets', () => {
-  const c = example(); delete c.markets;
+  const c = exampleConfig(); delete c.markets;
   has(validateConfig(c), 'markets');
-  const m = example(); m.triage = { ...m.triage, audience: ['business'], track: 'middle' }; delete m.markets;
+  const m = exampleConfig(); m.triage = { ...m.triage, audience: ['business'], track: 'middle' }; delete m.markets;
   assert.deepEqual(validateConfig(m), []);
   delete m.flows;
   has(validateConfig(m), 'flows');
-  const l = example(); l.triage = { ...l.triage, audience: ['staff'], track: 'full' }; delete l.stack.app;
+  const l = exampleConfig(); l.triage = { ...l.triage, audience: ['staff'], track: 'full' }; delete l.stack.app;
   has(validateConfig(l), 'app');
 });
 
 test('removed fields are rejected: pr, flows[].auth, triage.euConsumers', () => {
-  const a = example(); a.pr = { maxLines: 600 }; has(validateConfig(a), 'pr');
-  const b = example(); b.flows[0].auth = { userEnv: 'A', passwordEnv: 'B' }; has(validateConfig(b), 'auth');
-  const c = example(); c.triage.euConsumers = true; has(validateConfig(c), 'euConsumers');
+  const a = exampleConfig(); a.pr = { maxLines: 600 }; has(validateConfig(a), 'pr');
+  const b = exampleConfig(); b.flows[0].auth = { userEnv: 'A', passwordEnv: 'B' }; has(validateConfig(b), 'auth');
+  const c = exampleConfig(); c.triage.euConsumers = true; has(validateConfig(c), 'euConsumers');
 });
 
 test('HU counts as an EU member', () => {
-  const c = example(); c.markets = ['HU']; c.target = { wcag: '2.0', level: 'AA' };
+  const c = exampleConfig(); c.markets = ['HU']; c.target = { wcag: '2.0', level: 'AA' };
   has(validateConfig(c), 'market HU');
 });
 
 test('the floor message is not worded as legal', () => {
-  const c = example(); c.target = { wcag: '2.0', level: 'AA' };
+  const c = exampleConfig(); c.target = { wcag: '2.0', level: 'AA' };
   const msg = validateConfig(c).join('\n');
   assert.match(msg, /working floor: WCAG 2\.1 AA|working floor for market EU: WCAG 2\.1 AA/);
   assert.match(msg, /EN 301 549 v3\.2\.1/);
@@ -141,12 +141,12 @@ test('the floor message is not worded as legal', () => {
 });
 
 test('EU member codes imply the EU minimum', () => {
-  const c = example(); c.markets = ['PT']; c.target = { wcag: '2.0', level: 'AA' };
+  const c = exampleConfig(); c.markets = ['PT']; c.target = { wcag: '2.0', level: 'AA' };
   has(validateConfig(c), 'market PT');
 });
 
 test('the track may be stronger than the triage says', () => {
-  const s = example(); s.triage = { ...s.triage, audience: ['staff'], track: 'full' };
+  const s = exampleConfig(); s.triage = { ...s.triage, audience: ['staff'], track: 'full' };
   assert.deepEqual(validateConfig(s), []);
 });
 
@@ -173,7 +173,7 @@ test('override needs by, reason and on', () => {
 });
 
 test('an override that is not needed (track not weaker) is accepted', () => {
-  const c = example(); c.triage.override = { by: 'Ana', reason: 'x', on: '2026-11-25' };
+  const c = exampleConfig(); c.triage.override = { by: 'Ana', reason: 'x', on: '2026-11-25' };
   assert.deepEqual(validateConfig(c), []);
 });
 
@@ -185,12 +185,12 @@ test('a public body can never go weaker, with or without override', () => {
 });
 
 test('the computed track is recomputed, not stored: markets and audience decide it', () => {
-  const c = example(); c.triage = { ...c.triage, audience: ['business'], track: 'light' };
+  const c = exampleConfig(); c.triage = { ...c.triage, audience: ['business'], track: 'light' };
   has(validateConfig(c), 'triage.override');
 });
 
 test('stack.lint.command that does not mention stack.lint.config is a warning, not an error', () => {
-  const c = example();
+  const c = exampleConfig();
   assert.deepEqual(validateConfig(c), []);
   assert.deepEqual(configWarnings(c), []);
   c.stack.lint.command = 'npx eslint -f json -o .a11y/eslint-report.json .';
@@ -199,18 +199,18 @@ test('stack.lint.command that does not mention stack.lint.config is a warning, n
 });
 
 test('no lint config or command -> no warning', () => {
-  const c = example(); delete c.stack.lint.config; delete c.stack.lint.command;
+  const c = exampleConfig(); delete c.stack.lint.config; delete c.stack.lint.command;
   assert.deepEqual(configWarnings(c), []);
 });
 
 test('the examples set stack.lint.config to the gate-only config', () => {
-  assert.equal(example().stack.lint.config, 'eslint.a11y.config.mjs');
+  assert.equal(exampleConfig().stack.lint.config, 'eslint.a11y.config.mjs');
   assert.equal(light().stack.lint.config, 'eslint.a11y.config.mjs');
 });
 
 test('CLI prints warnings and still exits 0', () => {
   const dir = mkdtempSync(join(tmpdir(), 'a11y-cfg-'));
-  const c = example(); c.stack.lint.command = 'npx eslint .';
+  const c = exampleConfig(); c.stack.lint.command = 'npx eslint .';
   const f = join(dir, 'a11y.config.json'); writeFileSync(f, JSON.stringify(c));
   const r = spawnSync('node', [fileURLToPath(new URL('./validate-config.mjs', import.meta.url)), f], { encoding: 'utf8' });
   assert.equal(r.status, 0);
@@ -218,7 +218,7 @@ test('CLI prints warnings and still exits 0', () => {
 });
 
 test('stack.app.setup is a list of strings; gate.lightOnPhp is walk | pest | none', () => {
-  const c = example();
+  const c = exampleConfig();
   c.stack.app.setup = ['composer install', 'cp .env.example .env'];
   c.gate.lightOnPhp = 'pest';
   assert.deepEqual(validateConfig(c), []);
@@ -230,19 +230,19 @@ test('stack.app.setup is a list of strings; gate.lightOnPhp is walk | pest | non
 });
 
 test('flows[].after must name an existing flow', () => {
-  const c = example(); c.flows[1].after = 'nope';
+  const c = exampleConfig(); c.flows[1].after = 'nope';
   has(validateConfig(c), '/flows/1/after');
 });
 
 test('flows[].after cycles are reported', () => {
-  const c = example(); c.flows[0].after = 'update-profile'; c.flows[1].after = 'sign-in';
+  const c = exampleConfig(); c.flows[0].after = 'update-profile'; c.flows[1].after = 'sign-in';
   has(validateConfig(c), 'cycle');
-  const d = example(); d.flows[0].after = 'sign-in';
+  const d = exampleConfig(); d.flows[0].after = 'sign-in';
   has(validateConfig(d), 'cycle');
 });
 
 test('widths on flows and steps, stack.lint tools', () => {
-  const c = example(); c.flows[0].widths = [1280]; c.flows[0].steps[1].widths = [320];
+  const c = exampleConfig(); c.flows[0].widths = [1280]; c.flows[0].steps[1].widths = [320];
   assert.deepEqual(validateConfig(c), []);
   c.stack.lint.tool = 'html-validate';
   assert.deepEqual(validateConfig(c), []);
@@ -251,25 +251,25 @@ test('widths on flows and steps, stack.lint tools', () => {
 });
 
 test('locator nth is accepted', () => {
-  const c = example(); c.flows[0].steps[4] = { click: { role: 'button', name: 'Sign in', nth: 0 } };
+  const c = exampleConfig(); c.flows[0].steps[4] = { click: { role: 'button', name: 'Sign in', nth: 0 } };
   assert.deepEqual(validateConfig(c), []);
 });
 
 test('people.contact, replyTime and reviewInterval accept strings', () => {
-  const c = example();
+  const c = exampleConfig();
   Object.assign(c.people, { contact: 'a11y@example.com', replyTime: '5 working days', reviewInterval: '12 months' });
   assert.deepEqual(validateConfig(c), []);
 });
 
 test('people.contact, replyTime and reviewInterval reject non-strings', () => {
   for (const key of ['contact', 'replyTime', 'reviewInterval']) {
-    const c = example(); c.people[key] = 5;
+    const c = exampleConfig(); c.people[key] = 5;
     has(validateConfig(c), `/people/${key}`);
   }
 });
 
 test('locators accept exact; stack.app accepts errorText', () => {
-  const c = example();
+  const c = exampleConfig();
   c.flows[0].steps[2] = { fill: { label: 'Password', exact: true }, value: 'a' };
   c.stack.app.errorText = ['Problem connecting to server'];
   assert.deepEqual(validateConfig(c), []);
@@ -278,7 +278,7 @@ test('locators accept exact; stack.app accepts errorText', () => {
 });
 
 test('mockBackend accepts env, ready and states; rejects unknown state fields', () => {
-  const c = example();
+  const c = exampleConfig();
   c.stack.mockBackend = { start: 'npm run mock', env: { BACKEND_URL: 'http://localhost:8081/api' }, ready: 'http://localhost:8081/health', states: { subscribed: { start: 'npm run mock -- --state subscribed', env: { MOCK_STATE: 'subscribed' }, notes: 'x' }, none: {} } };
   assert.deepEqual(validateConfig(c), []);
   c.stack.mockBackend.states.none = { port: 1 };
@@ -286,7 +286,7 @@ test('mockBackend accepts env, ready and states; rejects unknown state fields', 
 });
 
 test('a flow data.state missing from mockBackend.states is a warning', () => {
-  const c = example();
+  const c = exampleConfig();
   c.stack.mockBackend = { start: 'npm run mock', states: { none: {} } };
   c.flows[0].data = { state: 'subscribed' };
   assert.match(configWarnings(c).join('\n'), /subscribed.*mockBackend\.states/);
@@ -296,7 +296,7 @@ test('a flow data.state missing from mockBackend.states is a warning', () => {
 });
 
 test('a flow data.state with no mockBackend, or no states, is a warning', () => {
-  const c = example();
+  const c = exampleConfig();
   c.flows[0].data = { state: 'subscribed' };
   delete c.stack.mockBackend;
   assert.match(configWarnings(c).join('\n'), /subscribed.*no stack\.mockBackend;/);
@@ -305,7 +305,7 @@ test('a flow data.state with no mockBackend, or no states, is a warning', () => 
 });
 
 test('goto takes expectStatus (a status number); other steps do not', () => {
-  const c = example();
+  const c = exampleConfig();
   c.flows[0].steps[0] = { goto: '/nope', expectStatus: 404 };
   assert.deepEqual(validateConfig(c), []);
   c.flows[0].steps[0] = { goto: '/nope', expectStatus: '404' };
@@ -315,12 +315,12 @@ test('goto takes expectStatus (a status number); other steps do not', () => {
 });
 
 test('a step may carry a todo note', () => {
-  const c = example(); c.flows[0].steps[0].todo = 'confirm the heading name';
+  const c = exampleConfig(); c.flows[0].steps[0].todo = 'confirm the heading name';
   assert.deepEqual(validateConfig(c), []);
 });
 
 test('an ariaSnapshot step is valid; a duplicate name in a flow or an unsafe name is reported', () => {
-  const c = example();
+  const c = exampleConfig();
   c.flows[0].steps.splice(1, 0, { ariaSnapshot: { role: 'navigation', name: 'Main' }, name: 'main-nav' });
   assert.deepEqual(validateConfig(c), []);
   c.flows[0].steps.splice(1, 0, { ariaSnapshot: { role: 'banner' }, name: 'main-nav' });
@@ -332,7 +332,7 @@ test('an ariaSnapshot step is valid; a duplicate name in a flow or an unsafe nam
 });
 
 test('stack.clock: a good config passes; a missing field, an extra key, a bad time or zone is reported', () => {
-  const withClock = (clock) => { const c = example(); c.stack.clock = clock; return c; };
+  const withClock = (clock) => { const c = exampleConfig(); c.stack.clock = clock; return c; };
   assert.deepEqual(validateConfig(withClock({ time: '2026-12-02T10:00:00', timeZone: 'Europe/Lisbon' })), []);
   has(validateConfig(withClock({ time: '2026-12-02T10:00:00' })), 'timeZone');
   has(validateConfig(withClock({ timeZone: 'Europe/Lisbon' })), 'time');
@@ -346,7 +346,7 @@ test('stack.clock: a good config passes; a missing field, an extra key, a bad ti
 });
 
 test('a lint tool without a command gives the specific error, not "must match then schema"', () => {
-  const c = example(); c.stack.lint = { tool: 'eslint' };
+  const c = exampleConfig(); c.stack.lint = { tool: 'eslint' };
   const errors = validateConfig(c);
   assert.ok(errors.length > 0);
   assert.ok(!errors.some((e) => e.includes('must match "then" schema')));
