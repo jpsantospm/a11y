@@ -6,6 +6,7 @@ import { readFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { realPath } from '../scripts/cli.mjs'; // node built-ins only: lint-only runs need no dependencies
+import { HANDLED_SIGNALS, signalExitCode } from '../scripts/signals.mjs';
 
 const root = join(dirname(fileURLToPath(import.meta.url)), '..');
 const require = createRequire(import.meta.url);
@@ -38,13 +39,12 @@ const binOf = (pkg) => {
 /** Runs a node script as a child and waits for it. SIGINT/SIGTERM/SIGHUP sent to us are forwarded, so the child (the gate) can stop what it started; we exit with the child's code. */
 const spawnNode = (file, args) => new Promise((resolve) => {
   const child = spawn(process.execPath, [file, ...args], { stdio: 'inherit' });
-  const forward = (sig) => () => { if (child.exitCode === null && child.signalCode === null) child.kill(sig); };
-  const handlers = { SIGINT: forward('SIGINT'), SIGTERM: forward('SIGTERM'), SIGHUP: forward('SIGHUP') };
-  for (const [sig, h] of Object.entries(handlers)) process.on(sig, h);
+  const handlers = HANDLED_SIGNALS.map((sig) => [sig, () => { if (child.exitCode === null && child.signalCode === null) child.kill(sig); }]);
+  for (const [sig, h] of handlers) process.on(sig, h);
   child.once('error', () => resolve(1));
   child.once('close', (code, sig) => {
-    for (const [s, h] of Object.entries(handlers)) process.off(s, h);
-    resolve(code ?? (sig ? 128 + ({ SIGHUP: 1, SIGINT: 2 }[sig] ?? 15) : 1));
+    for (const [s, h] of handlers) process.off(s, h);
+    resolve(code ?? (sig ? signalExitCode(sig) : 1));
   });
 });
 

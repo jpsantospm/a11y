@@ -5,7 +5,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { createServer } from 'node:net';
 import { spawn } from 'node:child_process';
-import { managedStack, groupByState, stackFor, waitForUrl, walkPerState } from './stack.mjs';
+import { managedStack, groupByState, stackFor, waitForUrl, walkPerState, runSetup, STACK_STEP, STACK_STATUS } from './stack.mjs';
 
 const freePort = () => new Promise((res) => { const s = createServer().listen(0, () => { const { port } = s.address(); s.close(() => res(port)); }); });
 const up = async (url) => { try { await fetch(url, { signal: AbortSignal.timeout(1000) }); return true; } catch { return false; } };
@@ -100,7 +100,7 @@ test('something already serving the app url fails the group instead of walking t
   try {
     let walked = false;
     const { groups } = await walkPerState(config, [flow('one', 'a')], async () => { walked = true; return []; }, { logDir: join(dir, 'logs'), timeoutMs: 3000 });
-    assert.match(groups[0].error, /already serving .*a11y stop.*lsof -i :\d+.*--no-stack/);
+    assert.match(groups[0].error, /already serving .*lsof -i :\d+.*a11y stop <group id>.*a11y-kit-proc.*--no-stack/);
     assert.equal(walked, false);
     assert.equal(await up(urls[0]), false);
   } finally { s.close(); }
@@ -155,6 +155,26 @@ test('a failing app.setup command stops the run, naming the command and the log'
   const { dir, config } = await setup();
   config.stack.app.setup = ['echo first', 'echo nope >&2; exit 3'];
   await assert.rejects(walkPerState(config, [flow('one')], async () => [], { logDir: join(dir, 'logs') }), /exit 3.*app-setup\.log/);
+});
+
+test('app.setup does not block the event loop, and a timeout kills the command', async () => {
+  const { dir, config } = await setup();
+  const logDir = join(dir, 'logs');
+  config.stack.app.setup = ['sleep 0.5'];
+  let ticks = 0;
+  const t = setInterval(() => ticks++, 25);
+  try { await runSetup(config, { logDir }); } finally { clearInterval(t); }
+  assert.ok(ticks >= 8, `the loop ticked ${ticks} times during setup`);
+  config.stack.app.setup = ['sleep 5'];
+  const t0 = Date.now();
+  await assert.rejects(runSetup(config, { logDir, timeoutMs: 200 }), /timed out.*app-setup\.log/);
+  assert.ok(Date.now() - t0 < 3000);
+});
+
+test('the stack events use the exported step and status names', () => {
+  assert.deepEqual(Object.values(STACK_STEP), ['setup', 'mock', 'app', 'ready', 'stop']);
+  assert.deepEqual(Object.values(STACK_STATUS), ['start', 'ok', 'fail']);
+  assert.ok(Object.isFrozen(STACK_STEP) && Object.isFrozen(STACK_STATUS));
 });
 
 test('waitForUrl rejects a 500 and times out', async () => {

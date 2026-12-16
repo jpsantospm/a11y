@@ -112,3 +112,16 @@ test('colour follows each stream; result.txt is never coloured', async () => {
   assert.equal(readFileSync(join(p.gateDir(), 'result.txt'), 'utf8'), `exit code 0\n${plain.stdout}`);
   assert.equal(on.stdout.replace(/\x1b\[\d+m/g, ''), plain.stdout);
 });
+
+test('stackProgress ignores an unknown step and fails an open step when the stop begins', async () => {
+  const { stackProgress } = await import('./progress.mjs');
+  const calls = [];
+  const report = { step: (t) => ({ pass: () => calls.push(`pass ${t}`), fail: () => calls.push(`fail ${t}`), verbose() {} }) };
+  const on = stackProgress(report);
+  on({ step: 'nope', status: 'start' });
+  on({ step: 'app', status: 'start', state: 'base' });
+  on({ step: 'stop', status: 'start', state: 'base' });
+  on({ step: 'app', status: 'fail', state: 'base' }); // late event of the step the stop already failed
+  on({ step: 'stop', status: 'ok', state: 'base' });
+  assert.deepEqual(calls, ['fail start app (base)', 'pass stop stack (base)']);
+});

@@ -109,3 +109,15 @@ test('SIGHUP to the bin reaches the child it runs', async () => {
   assert.equal(await exited, 129);
   assert.throws(() => process.kill(childPid, 0), { code: 'ESRCH' });
 });
+
+test('a child killed by SIGKILL gives 137 through the bin', async () => {
+  const { relative } = await import('node:path');
+  const { spawn } = await import('node:child_process');
+  const dir = mkdtempSync(join(tmpdir(), 'a11y-bin-kill-'));
+  const script = join(dir, 'child.mjs');
+  writeFileSync(script, `process.kill(process.pid, 'SIGKILL');`);
+  const runner = join(dir, 'runner.mjs');
+  writeFileSync(runner, `import { COMMANDS, main } from ${JSON.stringify(new URL('./a11y.mjs', import.meta.url).href)}; COMMANDS.detect.script = ${JSON.stringify(relative(new URL('..', import.meta.url).pathname, script))}; process.exit(await main(['detect']));`);
+  const p = spawn(process.execPath, [runner], { stdio: 'ignore' });
+  assert.equal(await new Promise((r) => p.once('close', r)), 137);
+});
