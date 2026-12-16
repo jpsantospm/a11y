@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { useColor, styler, reporter } from './output.mjs';
+import { useColor, styler, reporter, plural } from './output.mjs';
 
 const stream = (isTTY) => {
   const s = { isTTY, out: '', write(t) { s.out += t; return true; } };
@@ -132,4 +132,10 @@ test('info prints a plain line at default and verbose', () => {
 
 test('unknown level throws', () => {
   assert.throws(() => reporter({ stream: stream(false), env: {}, level: 'loud' }), /level/);
+});
+
+test('plural: one is singular, everything else plural, with an optional irregular form', () => {
+  assert.equal(plural(1, 'problem'), '1 problem');
+  assert.equal(plural(0, 'problem'), '0 problems');
+  assert.equal(plural(2, 'entry', 'entries'), '2 entries');
 });

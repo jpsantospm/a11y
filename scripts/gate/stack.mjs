@@ -56,8 +56,8 @@ export function runSetup(config, { logDir, env = {} }) {
   try {
     for (const command of commands) {
       const r = spawnSync('sh', ['-c', command], { env: { ...base, ...clockEnv(config.stack?.clock, base) }, stdio: ['ignore', fd, fd], timeout: STACK_TIMEOUT_MS * 5 });
-      if (r.error?.code === 'ETIMEDOUT') throw new Error(`app setup timed out (\`${command}\`, ${STACK_TIMEOUT_MS * 5 / 1000} s); log: ${log}`);
-      if (r.status !== 0) throw new Error(`app setup failed (\`${command}\`, exit ${r.status ?? r.signal}); log: ${log}`);
+      if (r.error?.code === 'ETIMEDOUT') throw new Error(`app setup timed out (\`${command}\`, ${STACK_TIMEOUT_MS * 5 / 1000} s); log: ${log}. Open app-setup.log and run the setup command by hand`);
+      if (r.status !== 0) throw new Error(`app setup failed (\`${command}\`, exit ${r.status ?? r.signal}); log: ${log}. Open app-setup.log and run the setup command by hand`);
     }
   } finally { closeSync(fd); }
 }
@@ -82,7 +82,7 @@ async function runStack(config, state, label, fn, { logDir, timeoutMs = STACK_TI
   const ready = config.stack?.mockBackend?.ready;
   const baseUrl = requireBaseUrl(config);
   for (const url of [mockStart && ready, baseUrl]) {
-    if (url && await answers(url)) throw new Error(`something is already serving ${url}: stop it or use --no-stack`);
+    if (url && await answers(url)) throw new Error(`something is already serving ${url}: run \`a11y stop\`, find it with \`lsof -i :${new URL(url).port || (url.startsWith('https') ? 443 : 80)}\`, or use --no-stack`);
   }
   const started = [];
   const stopErrors = [];
@@ -109,7 +109,7 @@ async function runStack(config, state, label, fn, { logDir, timeoutMs = STACK_TI
         started.push(id);
         if (stopping) throw new Error('stopped by a signal');
         if (url) await waitForUrl(url, { timeoutMs, abortIf: () => (gone(id) ? `the process exited before ${url} answered` : null) });
-      } catch (e) { throw new Error(`the ${what} did not come up: ${e.message}; log: ${log}`); }
+      } catch (e) { throw new Error(`the ${what} did not come up: ${e.message}; log: ${log}. Open the log and check ${what === 'mock' ? 'stack.mockBackend' : 'stack.app.start'} in the config`); }
     };
     const clock = config.stack.clock;
     if (mockStart) await up('mock', mockStart, clockEnv(clock), ready);
