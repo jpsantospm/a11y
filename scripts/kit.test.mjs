@@ -74,6 +74,7 @@ test('resolveSource: a valid source is kept; empty or invalid falls back to the 
   assert.deepEqual(resolveSource('', 'lock'), { ...mirror, note: '' });
   assert.deepEqual(resolveSource('ext::sh -c id', 'config'), { ...mirror, note: ' kit.source is not a valid source; using the default.' });
   assert.equal(resolveSource('null', 'config').note, SOURCE_FROM.config);
+  assert.throws(() => resolveSource('x/y', 'other'), /unknown origin/);
   assert.deepEqual(resolveSource('ext::sh -c id', 'lock'), { ...mirror, note: " The skill's source in skills-lock.json is not a valid source; using the default." });
 });
 
@@ -94,7 +95,7 @@ test('kitPin reads kit.commit and kit.source; null per missing field, broken or 
 
 test('the mirror slug is written only in kit.mjs', () => {
   const root = fileURLToPath(new URL('..', import.meta.url));
-  const walk = (d) => readdirSync(d, { withFileTypes: true }).flatMap((e) => (e.isDirectory() ? walk(join(d, e.name)) : [join(d, e.name)]));
+  const walk = (d) => readdirSync(d, { withFileTypes: true }).flatMap((e) => (e.isDirectory() ? (['__fixtures__', 'node_modules'].includes(e.name) ? [] : walk(join(d, e.name))) : [join(d, e.name)]));
   const files = ['scripts', 'bin'].flatMap((d) => walk(join(root, d))).filter((f) => f.endsWith('.mjs') && !f.endsWith('.test.mjs'));
   assert.ok(files.length > 10);
   assert.deepEqual(files.filter((f) => readFileSync(f, 'utf8').includes('jpsantospm/a11y')).map((f) => relative(root, f)), ['scripts/kit.mjs']);
