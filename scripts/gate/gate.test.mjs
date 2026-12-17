@@ -323,7 +323,7 @@ test('a real run overwrites the old result files; a dry run touches nothing unde
 test('a flow missing from the second walk is a problem, never a pass', async () => {
   const r = await runGate({ walk: walkOf([f('a')]), confirm: async () => [res([f('a')], 'other')], knownFailures: [] });
   assert.equal(r.code, 2);
-  assert.match(r.output, /no result for flow "sign-in"/);
+  assert.match(r.output, /Gate could not finish: the second walk \(sign-in\) failed\.\n  - no result for flow "sign-in"/);
 });
 
 const snap = (id, flow = 'sign-in') => ({ id, flow, checkpoint: 'nav', rule: 'aria-snapshot-changed', target: 'getByRole("navigation")', severity: 'required', source: 'structure', message: 'ARIA snapshot "nav" differs\n- a\n+ b' });
