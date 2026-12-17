@@ -37,7 +37,7 @@ Before writing anything into your project, the skill lists the files it will wri
 
 ## Install
 
-**The skill, per developer.** `npx skills add jpsantospm/a11y` (add `-g` for all your projects). Only `skills/a11y/` is installed: `SKILL.md`, `modes/`, `references/`, `templates/`. It is not committed into projects; `skills-lock.json` may be, and its `commit` pins the skill version for the team.
+**The skill, per developer.** `npx skills add jpsantospm/a11y` from the repo root, not a subfolder (add `-g` for all your projects). Only `skills/a11y/` is installed: `SKILL.md`, `modes/`, `references/`, `templates/`. It lands in `.agents/skills/a11y/` or an agent's own folder (for example `.claude/skills/a11y/`); never commit it, and never add it to lint, type-check, test or format exclusions: it holds no code. `skills-lock.json` may be, and its `commit` pins the skill version for the team.
 
 **The CLI, with npx, never copied into a project.** This repo is an npm package with one bin, `a11y`. Run it as
 
