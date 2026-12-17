@@ -5,7 +5,7 @@ import { spawnSync } from 'node:child_process';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { parse } from 'yaml';
-import { fillTemplate as fillWith, parseBlocks, render, lintReportPath, detectProject, nodeVersionWarning, projectNodeWarning } from './fill.mjs';
+import { fillTemplate as fillWith, parseBlocks, render, lintReportPath, detectProject, nodeVersionWarning, projectNodeWarning, KIT_NODE_MAJOR } from './fill.mjs';
 import { envNames } from '../../config.mjs';
 import { exampleConfig } from '../../config.test-helper.mjs';
 
@@ -412,4 +412,21 @@ test('main: an unreadable .nvmrc (a directory) still exits 0 with no warning; .n
   const r = spawnSync(process.execPath, [join(import.meta.dirname, 'fill.mjs'), '--config', join(dir2, 'a11y.config.json')], { encoding: 'utf8' });
   assert.equal(r.status, 0);
   assert.match(r.stderr, /^a11y ci: \.node-version says Node 20; .*Raise \.node-version to 24/);
+});
+
+// The minimum Node is written once, in package.json engines.node; the template is filled from it and the kit's own CI is tied to it by this test.
+const enginesMajor = Number(/^>=(\d+)$/.exec(JSON.parse(readFileSync(join(import.meta.dirname, '..', '..', '..', 'package.json'), 'utf8')).engines.node)?.[1]);
+
+test('the Node minimum comes from package.json engines.node', () => {
+  assert.ok(Number.isInteger(enginesMajor));
+  assert.equal(KIT_NODE_MAJOR, enginesMajor);
+  assert.match(template, /node-version: <NODE_MAJOR>/);
+  assert.doesNotMatch(template, /node-version: \d/);
+});
+
+test("the kit's own CI uses the Node minimum from engines.node", () => {
+  const ci = parse(readFileSync(join(import.meta.dirname, '..', '..', '..', '.github', 'workflows', 'test.yml'), 'utf8'));
+  const versions = Object.values(ci.jobs).flatMap((j) => j.steps ?? []).filter((s) => s.uses?.startsWith('actions/setup-node')).map((s) => s.with['node-version']);
+  assert.ok(versions.length > 0);
+  for (const v of versions) assert.equal(v, enginesMajor);
 });
