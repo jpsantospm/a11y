@@ -7,7 +7,6 @@ import { promisify } from 'node:util';
 import { createHash } from 'node:crypto';
 import { tmpdir } from 'node:os';
 import { join, dirname, resolve } from 'node:path';
-import { fileURLToPath } from 'node:url';
 import { runIfMain } from './cli.mjs';
 import { FULL_SHA, KIT_SLUG, resolveSource, readJson, kitPin } from './kit.mjs';
 
@@ -93,7 +92,7 @@ function message(local, pin, remote, slug) {
 }
 
 /** Returns the one line to print, or null for no output (CI). Never throws. */
-export async function updateCheck({ projectDir = process.cwd(), skillDir = resolve(dirname(fileURLToPath(import.meta.url)), '..'), env = process.env, now = Date.now(), force = false, tmp = tmpdir(), gitHead = gitHeadOf, lsRemote = lsRemoteHead } = {}) {
+export async function updateCheck({ projectDir = process.cwd(), skillDir = resolve(import.meta.dirname, '..'), env = process.env, now = Date.now(), force = false, tmp = tmpdir(), gitHead = gitHeadOf, lsRemote = lsRemoteHead } = {}) {
   try {
     if (env.CI) return null;
     // The lock is searched walking up from the working folder only (never from the kit's own folder: under npx that is a cache, and a lock found there would be unrelated).

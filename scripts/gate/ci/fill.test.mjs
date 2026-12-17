@@ -3,8 +3,7 @@ import assert from 'node:assert/strict';
 import { readFileSync, writeFileSync, mkdtempSync, existsSync, mkdirSync } from 'node:fs';
 import { spawnSync } from 'node:child_process';
 import { tmpdir } from 'node:os';
-import { dirname, join } from 'node:path';
-import { fileURLToPath } from 'node:url';
+import { join } from 'node:path';
 import { parse } from 'yaml';
 import { fillTemplate as fillWith, parseBlocks, render, lintReportPath, detectProject, nodeVersionWarning } from './fill.mjs';
 import { envNames } from '../../config.mjs';
@@ -17,7 +16,7 @@ const COMMIT = 'c'.repeat(40);
 const A11Y = 'npx -y github:jpsantospm/a11y#$A11Y_COMMIT a11y';
 const fillTemplate = (t, c, o = {}) => fillWith(t, c, { commit: COMMIT, ...o });
 
-const template = readFileSync(join(dirname(fileURLToPath(import.meta.url)), 'github-actions.yml'), 'utf8');
+const template = readFileSync(join(import.meta.dirname, 'github-actions.yml'), 'utf8');
 
 // Minimal configs for the two fixtures of scripts/static/__fixtures__: a React app with Playwright, ESLint and a mock backend;
 // and plain HTML with no lint.
@@ -247,7 +246,7 @@ test('pull requests fetch the base branch and the gate gets --base-ref origin/<b
 
 test('CLI: prints by default, --write saves, an existing file needs --force', () => {
   const dir = tmp({ 'a11y.config.json': JSON.stringify(onDisk(plainHtml)) });
-  const run = (...a) => spawnSync(process.execPath, [join(dirname(fileURLToPath(import.meta.url)), 'fill.mjs'), '--config', join(dir, 'a11y.config.json'), ...a], { encoding: 'utf8' });
+  const run = (...a) => spawnSync(process.execPath, [join(import.meta.dirname, 'fill.mjs'), '--config', join(dir, 'a11y.config.json'), ...a], { encoding: 'utf8' });
   const out = join(dir, '.github', 'workflows', 'a11y.yml');
   const shown = run();
   assert.equal(shown.status, 0);
@@ -301,7 +300,7 @@ test('CLI in a monorepo: writes <git root>/.github/workflows/a11y-<folder>.yml; 
   const proj = join(root, 'apps', 'web');
   mkdirSync(proj, { recursive: true });
   writeFileSync(join(proj, 'a11y.config.json'), JSON.stringify(onDisk(plainHtml)));
-  const fill = join(dirname(fileURLToPath(import.meta.url)), 'fill.mjs');
+  const fill = join(import.meta.dirname, 'fill.mjs');
   const run = (cwd, ...a) => spawnSync(process.execPath, [fill, '--config', join(cwd, 'a11y.config.json'), '--write', ...a], { encoding: 'utf8', cwd });
   assert.equal(run(proj).status, 0);
   const file = join(root, '.github', 'workflows', 'a11y-apps-web.yml');
@@ -322,7 +321,7 @@ test('main reads kit.commit from the config; --commit is gone; a short sha is re
   const d = mkdtempSync(join(tmpdir(), 'a11y-fill-'));
   const cfg = join(d, 'a11y.config.json');
   const write = (kit) => writeFileSync(cfg, JSON.stringify(kit ? onDisk({ kit }) : (({ kit: _, ...rest }) => rest)(onDisk())));
-  const fill = (...a) => spawnSync(process.execPath, [join(dirname(fileURLToPath(import.meta.url)), 'fill.mjs'), '--config', cfg, ...a], { encoding: 'utf8' });
+  const fill = (...a) => spawnSync(process.execPath, [join(import.meta.dirname, 'fill.mjs'), '--config', cfg, ...a], { encoding: 'utf8' });
   write({ commit: COMMIT });
   assert.match(fill().stdout, new RegExp(`A11Y_COMMIT: ${COMMIT}`));
   assert.notEqual(fill('--commit', 'd'.repeat(40)).status, 0); // the pin lives only in kit.commit
@@ -338,7 +337,7 @@ test('main stops with exit 1 on an invalid config and lists every problem', () =
   const d = mkdtempSync(join(tmpdir(), 'a11y-fill-'));
   const cfg = join(d, 'a11y.config.json');
   writeFileSync(cfg, JSON.stringify(onDisk({ password: 'x', stack: { framework: 'react', lint: { tool: 'eslint' } } })));
-  const r = spawnSync(process.execPath, [join(dirname(fileURLToPath(import.meta.url)), 'fill.mjs'), '--config', cfg], { encoding: 'utf8' });
+  const r = spawnSync(process.execPath, [join(import.meta.dirname, 'fill.mjs'), '--config', cfg], { encoding: 'utf8' });
   assert.equal(r.status, 1);
   assert.equal(r.stdout, '');
   assert.match(r.stderr, /password/);
@@ -367,7 +366,7 @@ test('nodeVersionWarning: silent for 24 or later, aliases and anything unparseab
 
 test('main warns on stderr when the project pins a Node below 24, and still prints the workflow', () => {
   const dir = tmp({ 'package.json': '{}', 'package-lock.json': '{}', '.nvmrc': '20\n', 'a11y.config.json': JSON.stringify(onDisk({ kit: { commit: COMMIT } })) });
-  const run = () => spawnSync(process.execPath, [join(dirname(fileURLToPath(import.meta.url)), 'fill.mjs'), '--config', join(dir, 'a11y.config.json')], { encoding: 'utf8' });
+  const run = () => spawnSync(process.execPath, [join(import.meta.dirname, 'fill.mjs'), '--config', join(dir, 'a11y.config.json')], { encoding: 'utf8' });
   const r = run();
   assert.equal(r.status, 0);
   assert.match(r.stderr, /^a11y ci: \.nvmrc says Node 20; the kit needs Node 24 or later/);

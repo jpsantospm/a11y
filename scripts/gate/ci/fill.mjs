@@ -6,7 +6,6 @@
 // It prints the workflow to stdout. --write saves it (to .github/workflows/a11y.yml; in a subfolder of a git repository, to <git root>/.github/workflows/a11y-<folder>.yml, with the working directory set); it refuses to replace an existing file unless --force.
 import { readFileSync, writeFileSync, mkdirSync, existsSync } from 'node:fs';
 import { dirname, resolve, relative, join, sep } from 'node:path';
-import { fileURLToPath } from 'node:url';
 import { runIfMain } from '../../cli.mjs';
 import { parseArgs } from 'node:util';
 import { spawnSync } from 'node:child_process';
@@ -14,7 +13,7 @@ import { realpathSync } from 'node:fs';
 import { FULL_SHA, kitCommand, expandKit, kitSource } from '../../kit.mjs';
 import { loadConfig, envNames, lintEnabled } from '../../config.mjs';
 
-const TEMPLATE = resolve(dirname(fileURLToPath(import.meta.url)), 'github-actions.yml');
+const TEMPLATE = resolve(import.meta.dirname, 'github-actions.yml');
 const MARK = /^\s*# a11y:(block (\S+)|else|end)\s*$/;
 
 /** Parse the template lines into a tree: plain lines and { name, yes, no } blocks (`no` = after `# a11y:else`). */

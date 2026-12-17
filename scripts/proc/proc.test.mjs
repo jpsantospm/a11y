@@ -2,11 +2,10 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { mkdtempSync, readFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
-import { join, dirname } from 'node:path';
-import { fileURLToPath } from 'node:url';
+import { join } from 'node:path';
 import { spawnSync } from 'node:child_process';
 
-const here = dirname(fileURLToPath(import.meta.url));
+const here = import.meta.dirname;
 const run = (script, args) => spawnSync(process.execPath, [join(here, script), ...args], { encoding: 'utf8' });
 const alive = (id) => { try { process.kill(-id, 0); return true; } catch (e) { return e.code !== 'ESRCH'; } };
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));

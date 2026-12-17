@@ -1,7 +1,6 @@
 // Validates a11y.config.json against the schema, plus checks the schema can't express.
 import { readFileSync } from 'node:fs';
-import { fileURLToPath } from 'node:url';
-import { dirname, resolve } from 'node:path';
+import { resolve } from 'node:path';
 import Ajv2020 from 'ajv/dist/2020.js';
 import addFormats from 'ajv-formats';
 import { afterChain } from '../flows.mjs';
@@ -9,7 +8,7 @@ import { instantIn } from '../clock.mjs';
 import { KIT_SLUG } from '../kit.mjs';
 import { decideTrack, EU_MEMBERS } from './triage.mjs';
 
-const here = dirname(fileURLToPath(import.meta.url));
+const here = import.meta.dirname;
 const schema = JSON.parse(readFileSync(resolve(here, '../../schema/a11y.config.schema.json'), 'utf8'));
 
 const ajv = new Ajv2020({ allErrors: true, strict: false, useDefaults: true });
