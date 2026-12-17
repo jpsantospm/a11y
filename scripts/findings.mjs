@@ -1,6 +1,8 @@
 // The one findings module: constants, severity, builder, ids. What the fields mean: references/findings.md.
 import { createHash } from 'node:crypto';
 
+/** @typedef {{ id: string, flow: string, checkpoint: string, width: number | null, source: string, rule: string, wcag: string[], severity: string, impact: string | null, target: string, message: string, evidence: string, url: string | null }} Finding */
+
 export const SEVERITY = Object.freeze({ REQUIRED: 'required', RECOMMENDED: 'recommended', OPTIONAL: 'optional', NEEDS_HUMAN: 'needs-human' });
 export const SEVERITIES = Object.freeze(Object.values(SEVERITY)); // report order
 

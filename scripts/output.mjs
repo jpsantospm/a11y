@@ -9,7 +9,7 @@ export const plural = (n, word, pluralWord = `${word}s`) => `${n} ${n === 1 ? wo
 export const LEVEL = Object.freeze({ QUIET: 'quiet', DEFAULT: 'default', VERBOSE: 'verbose' });
 
 /** The --quiet / --verbose options, and the level they ask for (a LEVEL value; null when both are given). */
-export const LEVEL_OPTIONS = { quiet: { type: 'boolean', default: false }, verbose: { type: 'boolean', default: false } };
+export const LEVEL_OPTIONS = /** @type {const} */ ({ quiet: { type: 'boolean', default: false }, verbose: { type: 'boolean', default: false } });
 export const levelOf = ({ quiet, verbose }) => (quiet && verbose ? null : quiet ? LEVEL.QUIET : verbose ? LEVEL.VERBOSE : LEVEL.DEFAULT);
 
 /** Whether to colour `stream`: FORCE_COLOR (non-empty, not "0") wins, then NO_COLOR (non-empty), then whether the stream is a TTY. */
@@ -24,6 +24,9 @@ export function styler(on) {
   const wrap = (open, close) => (text) => (on ? `\x1b[${open}m${text}\x1b[${close}m` : text);
   return { pass: wrap(32, 39), fail: wrap(31, 39), warn: wrap(33, 39), dim: wrap(2, 22), bold: wrap(1, 22) };
 }
+
+/** @typedef {{ refusal?: undefined, level: string, report: ReturnType<typeof reporter>, print: (lines: ResultLine[]) => unknown }} Output  What `openOutput` returns when the flags are valid. */
+/** @typedef {{ role: string, text: string, gap?: boolean, view?: 'brief' | 'full' }} ResultLine  One line of a result: its role (ROLES), its text, a blank line before it (`gap`), the detail level it shows in (`view`, both when absent). */
 
 /** The role of a result line, set where the line is built. Colour only adds to the words and marks the text already has. */
 export const ROLES = Object.freeze({ PASS: 'pass', FAIL: 'fail', WARN: 'warn', HEADING: 'bold', DIM: 'dim', PLAIN: 'plain' });
@@ -102,6 +105,9 @@ export function reporter({ stream = process.stderr, env = process.env, level = L
 /**
  * What every CLI main sets up: from the parsed `values` and `{ stdout, stderr, env }`, either `{ refusal }` (--quiet with --verbose: the message, without a prefix)
  * or `{ level, report, print }`. `print(lines)` writes the result lines to stdout in the level's view (full for --verbose, else brief), coloured when stdout allows it.
+ * @param {{ quiet?: boolean, verbose?: boolean }} values
+ * @param {{ stdout: NodeJS.WriteStream | { write(text: string): unknown, isTTY?: boolean }, stderr: NodeJS.WriteStream | { write(text: string): unknown, isTTY?: boolean }, env: NodeJS.ProcessEnv }} streams
+ * @returns {{ refusal: string } | Output}
  */
 export function openOutput(values, { stdout, stderr, env }) {
   const level = levelOf(values);

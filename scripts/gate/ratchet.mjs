@@ -1,6 +1,8 @@
 // Known-failures ratchet. Only `required` findings gate; the file should only shrink. Pure functions, no I/O.
 import { SEVERITY } from '../findings.mjs';
 
+/** @typedef {{ id: string, flow: string, checkpoint: string, rule: string, target: string, severity: string, reason: string, addedOn: string, ticket: string }} KnownFailure */
+
 export const FAILING = [SEVERITY.REQUIRED];
 
 /** Attributes whose value follows the date or the UI state ("today" moves, a tab is selected): never part of a match. */
@@ -50,7 +52,8 @@ export function pairUp(items, pool) {
 }
 
 /**
- * @returns {{ newFailures: object[], stale: object[], accepted: object[], ignored: object[] }}
+ * @param {import('../findings.mjs').Finding[]} findings @param {KnownFailure[]} knownFailures
+ * @returns {{ newFailures: import('../findings.mjs').Finding[], stale: KnownFailure[], accepted: import('../findings.mjs').Finding[], ignored: import('../findings.mjs').Finding[] }}
  * newFailures: required findings not in the file. stale: file entries with no matching required finding.
  * accepted: findings the file covers. ignored: recommended, optional and needs-human (never fail).
  */
@@ -80,7 +83,8 @@ export function seed(findings, { reason, ticket = '', today }, existing = []) {
   });
 }
 
-/** Entries present now but not at the base ref. A null base (file absent there) means all of them are new. */
+/** Entries present now but not at the base ref. A null base (file absent there) means all of them are new.
+ * @param {KnownFailure[]} current @param {KnownFailure[] | null} base @returns {KnownFailure[]} */
 export function addedSince(current, base) {
   const at = pairUp(current, base ?? []);
   return current.filter((_, i) => at[i] < 0);

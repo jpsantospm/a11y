@@ -1,4 +1,5 @@
 #!/usr/bin/env node
+// @ts-check
 // Failure-baseline gate. Usage: see README.md in this folder.
 import { readFileSync, writeFileSync, existsSync, mkdirSync, mkdtempSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
@@ -19,30 +20,48 @@ import { snapshotFlagsRefusal } from '../walk/snapshot.mjs';
 import { stackProgress } from './progress.mjs';
 import { loadConfig, selectFlows, lintEnabled } from '../config.mjs';
 
+/**
+ * @typedef {import('../findings.mjs').Finding} Finding
+ * @typedef {import('./ratchet.mjs').KnownFailure} KnownFailure
+ * @typedef {import('./verdict.mjs').SeedOpts} SeedOpts
+ * @typedef {import('./verdict.mjs').Verdict} Verdict
+ * @typedef {import('../walk/result.mjs').FlowResult} FlowResult
+ * @typedef {import('../walk/result.mjs').Group} Group
+ * @typedef {import('../output.mjs').ResultLine} ResultLine
+ * @typedef {FlowResult[] | { results?: FlowResult[], groups?: Group[] }} WalkReturn  What a walk returns (see `asWalk`).
+ * @typedef {{ code: number, findings: Finding[], lines: ResultLine[], output: string, seedEntries?: KnownFailure[], newEntries?: KnownFailure[] }} Outcome  What `runGate` returns.
+ */
+
 export { GATE_SOURCES };
 
-/** Exit-2 reason when the config says the project lints but no report was given. `config` is a loaded one (see config.mjs). */
+/** Exit-2 reason when the config says the project lints but no report was given. `config` is a loaded one (see config.mjs).
+ * @param {import('../config.mjs').Config} config @param {string[]} lintPaths @returns {string | null} */
 export function lintMissing(config, lintPaths) {
   if (!lintEnabled(config) || lintPaths.length) return null;
-  const { tool, command } = config.stack.lint;
+  const { tool, command } = /** @type {{ tool: string, command?: string }} */ (config.stack.lint); // lintEnabled: it is set
   const shown = FULL_SHA.test(config.kit?.commit ?? '') ? expandKit(command, config.kit.commit, kitSource(config)) : command; // `<a11y>` becomes the pinned command
   return `the config says the project lints with ${tool} but no --lint <report> was given (run \`${shown}\` to produce one)`;
 }
 
+/** @param {number} code @param {Finding[]} findings @param {ResultLine[]} lines @param {object} [extra] @returns {Outcome} */
 const outcome = (code, findings, lines, extra) => ({ code, findings, ...extra, lines, output: linesText(lines) }); // output: the full detail, as in result.txt
 
-/** Paste-ready known-failure entries for findings, with an empty reason. */
+/** Paste-ready known-failure entries for findings, with an empty reason.
+ * @param {Finding[]} findings @param {string} [today] @returns {KnownFailure[]} */
 export const newEntries = (findings, today = new Date().toISOString().slice(0, 10)) => seed(findings, { reason: '', ticket: '', today });
 
-/** known-failures at a git ref: array, null when the file is absent there, or 'failed' for any other git error. */
+/** known-failures at a git ref: array, null when the file is absent there, or 'failed' for any other git error.
+ * @param {string} ref @param {string} path @param {(args: string[]) => string} [git] @returns {KnownFailure[] | null | 'failed'} */
 export function knownFailuresAt(ref, path, git = (args) => execFileSync('git', args, { encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'] })) {
-  try { return JSON.parse(git(['show', `${ref}:${path}`])); } catch (e) {
+  try { return JSON.parse(git(['show', `${ref}:${path}`])); } catch (err) {
+    const e = /** @type {Error & { stderr?: unknown }} */ (err);
     const msg = String(e.stderr ?? e.message);
     return /exists on disk, but not in|does not exist in|path .* does not exist|Path '.*' does not exist/i.test(msg) ? null : 'failed';
   }
 }
 
 /** What a verdict adds to the outcome besides the lines: the seed entries to write (none on a dry run), the paste-ready entries of the new findings. */
+/** @type {{ [K in Verdict['kind']]?: (v: Extract<Verdict, { kind: K }>, seedOpts: SeedOpts) => object | undefined }} */
 const EXTRA = {
   [VERDICT_KINDS.SEED]: (v, seedOpts) => (seedOpts.dryRun ? undefined : { seedEntries: v.seedEntries }),
   [VERDICT_KINDS.JUDGED]: (v) => ({ newEntries: newEntries(v.newFailures) }),
@@ -59,9 +78,13 @@ const EXTRA = {
  * knownFailures null (no file on disk) and no --seed: report mode, nothing is compared (REPORT in verdict.mjs).
  * newEntries: paste-ready entries for new findings; with newEntriesPath the result says where they are written. seedEntries: only on a real seed; the caller writes the seed file
  * (a dry run returns none).
+ * @param {{ walk?: () => Promise<WalkReturn>, confirm?: (flowIds: string[]) => Promise<WalkReturn>, lint?: () => Finding[], knownFailures?: KnownFailure[] | null, seed?: SeedOpts, baseRef?: string, baseKnown?: KnownFailure[] | null | 'failed', configFlows?: string[], updateSnapshots?: boolean, snapshotsDir?: string, knownFailuresPath?: string, newEntriesPath?: string }} input
+ * @returns {Promise<Outcome>}
  */
 export async function runGate({ walk, confirm, lint, knownFailures = [], seed: seedOpts, baseRef, baseKnown, configFlows, updateSnapshots = false, snapshotsDir = 'docs.snapshots', knownFailuresPath, newEntriesPath }) {
-  let flows = [], groups = [], lintFindings = [];
+  /** @type {FlowResult[]} */ let flows = [];
+  /** @type {Group[]} */ let groups = [];
+  /** @type {Finding[]} */ let lintFindings = [];
   const problems = [];
   if (!walk && !lint) problems.push('nothing to check: no walk and no lint report');
   if (walk) {
@@ -70,13 +93,13 @@ export async function runGate({ walk, confirm, lint, knownFailures = [], seed: s
       flows = Array.isArray(w.results) ? w.results : [];
       groups = w.groups;
       problems.push(...walkProblems(w));
-    } catch (e) { flows = []; problems.push(e.message); }
+    } catch (e) { flows = []; problems.push(/** @type {Error} */ (e).message); }
   }
   if (lint) { // always runs: a failed walk must not hide a broken lint report
     try {
       lintFindings = lint();
       if (!Array.isArray(lintFindings)) throw new Error('the lint report has no findings list');
-    } catch (e) { lintFindings = []; problems.push(...(e.problems ?? [e.message])); }
+    } catch (err) { const e = /** @type {Error & { problems?: string[] }} */ (err); lintFindings = []; problems.push(...(e.problems ?? [e.message])); }
   }
   if (problems.length) {
     const partial = [...gatedFindings(flows, lintFindings), ...snapshotsOf(flows)];
@@ -84,22 +107,25 @@ export async function runGate({ walk, confirm, lint, knownFailures = [], seed: s
   }
   const snapshotResults = flows.flatMap((r) => r.snapshots ?? []);
   const orphans = flows.flatMap((r) => r.orphans ?? []);
-  const secondWalk = confirm && (async (ids) => { // the verdict only sees valid results: any problem is thrown
+  const secondWalk = confirm && (async (/** @type {string[]} */ ids) => { // the verdict only sees valid results: any problem is thrown
     const second = asWalk(await confirm(ids));
     const secondProblems = walkProblems(second, { flows: ids });
     if (secondProblems.length) throw Object.assign(new Error(secondProblems.join('; ')), { problems: secondProblems });
-    return second.results;
+    return /** @type {FlowResult[]} */ (second.results); // walkProblems threw when it was not a list
   });
   const result = await verdict({ flows, lintFindings, linted: Boolean(lint), knownFailures, seed: seedOpts, confirm: secondWalk });
   const lines = resultText(result, { groups, flows, snapshots: { results: snapshotResults, orphans, dir: snapshotsDir, update: updateSnapshots }, knownFailuresPath: knownFailuresPath ?? 'the known-failures file', walked: Boolean(walk), knownFailures, baseRef, baseKnown, configFlows, seedOpts, newEntriesPath });
-  return outcome(result.code, result.findings, lines, EXTRA[result.kind]?.(result, seedOpts));
+  return outcome(result.code, result.findings, lines, /** @type {((v: Verdict, seedOpts?: SeedOpts) => object | undefined) | undefined} */ (EXTRA[result.kind])?.(result, seedOpts));
 }
 
-/** Real walk through the shared walkFlows: only axe, the dialog check and rendered-html run. */
+/** Real walk through the shared walkFlows: only axe, the dialog check and rendered-html run.
+ * @param {import('../config.mjs').Config} config @param {import('../config.mjs').Flow[]} flows
+ * @param {{ evidence: string, updateSnapshots?: boolean, pruneSnapshots?: boolean, report: import('../output.mjs').Output['report'] }} opts */
 export async function browserWalk(config, flows, { evidence, updateSnapshots = false, pruneSnapshots = false, report }) {
   const { GATE_CHECKS } = await import('../walk/checks.mjs'); // the gate's checks live with the walk
   const { walkFlows } = await import('../walk/run.mjs'); // loaded only when walking: a lint-only gate needs none of the kit's dependencies
-  return walkFlows(config, flows, { evidence, only: GATE_CHECKS, updateSnapshots, pruneSnapshots, report, snapshotsOptional: true });
+  const options = { evidence, only: GATE_CHECKS, updateSnapshots, pruneSnapshots, report, snapshotsOptional: true }; // not inline: walkFlows' options type is inferred from its `= {}` default, which has no `only`
+  return walkFlows(config, flows, options);
 }
 
 /** `io` is for tests: { stdout, stderr, env }. Progress goes to stderr, the result to stdout, each coloured by its own stream; result.txt is always plain. */
@@ -110,18 +136,19 @@ export async function main(argv = process.argv.slice(2), { stdout = process.stdo
     evidence: { type: 'string', default: 'browser' }, 'base-ref': { type: 'string' }, seed: { type: 'boolean', default: false }, force: { type: 'boolean', default: false },
     'no-stack': { type: 'boolean', default: false }, 'update-snapshots': { type: 'boolean', default: false }, 'prune-snapshots': { type: 'boolean', default: false }, ...LEVEL_OPTIONS,
   } });
-  const { refusal: outputRefusal, report, print } = openOutput(values, { stdout, stderr, env });
-  const refusal = outputRefusal ?? snapshotFlagsRefusal(values, env);
+  const opened = openOutput(values, { stdout, stderr, env });
+  const refusal = opened.refusal ?? snapshotFlagsRefusal(values, env);
   if (refusal) { console.error(`Gate could not run: ${refusal}`); return 2; }
+  const { report, print } = /** @type {import('../output.mjs').Output} */ (opened); // no refusal: the flags are valid
   if (values['dry-run'] && !values.seed) { console.error('Gate could not run: --dry-run only works with --seed'); return 2; }
   const lintOnly = values['lint-only'];
-  let config;
-  try { config = loadConfig(values.config); } catch (e) { console.error(`Gate could not run: ${e.message}`); return 2; }
+  /** @type {import('../config.mjs').Config} */ let config;
+  try { config = loadConfig(values.config); } catch (e) { console.error(`Gate could not run: ${/** @type {Error} */ (e).message}`); return 2; }
   if (config.stack?.clock) config.stack.clock = anchored(config.stack.clock); // one start time for the mock, the app, restarts and every browser context
   if (lintOnly && !values.lint.length) { console.error('Gate could not run: --lint-only needs --lint <report>'); return 2; }
   const missing = lintMissing(config, values.lint);
   if (missing) { console.error(`Gate could not run: ${missing}`); return 2; }
-  let flows = [];
+  /** @type {import('../config.mjs').Flow[]} */ let flows = [];
   if (!lintOnly) {
     const sel = values.flows;
     flows = selectFlows(config, sel === 'all' || sel === 'main' ? sel : sel.split(','), values.config);
@@ -132,6 +159,7 @@ export async function main(argv = process.argv.slice(2), { stdout = process.stdo
   const managed = !lintOnly && managedStack(config, values['no-stack']);
   const dir = join(resolve(config.docs.rawOutput), new Date().toISOString().slice(0, 10), 'gate');
   const updateSnapshots = values['update-snapshots']; // computed once; the confirming walk never updates
+  /** @param {import('../config.mjs').Flow[]} fl */
   const walkFlows = (fl, update = false) => browserWalk(config, fl, { evidence: values.evidence, updateSnapshots: update, pruneSnapshots: update && values['prune-snapshots'], report });
   // A dry run writes nothing under the gate folder, not even logs. A real run clears what an earlier run left, so a stale verdict can't be misread.
   const logDir = values['dry-run'] ? mkdtempSync(join(tmpdir(), 'a11y-gate-')) : join(dir, 'logs');
@@ -139,9 +167,10 @@ export async function main(argv = process.argv.slice(2), { stdout = process.stdo
     for (const name of ['result.txt', 'findings.json', 'new-entries.json']) rmSync(join(dir, name), { force: true });
     rmSync(join(dir, 'html'), { recursive: true, force: true });
   }
-  const walkIn = (fl, sub) => (managed ? walkPerState(config, fl, (g) => walkFlows(g, updateSnapshots && sub !== 'confirm'), { logDir: sub ? join(logDir, sub) : logDir, setup: sub !== 'confirm', onEvent: stackProgress(report) }) : walkFlows(fl, updateSnapshots && sub !== 'confirm'));
+  /** @param {import('../config.mjs').Flow[]} fl @param {string} [sub] */
+  const walkIn = (fl, sub) => (managed ? walkPerState(config, fl, (/** @type {import('../config.mjs').Flow[]} */ g) => walkFlows(g, updateSnapshots && sub !== 'confirm'), { logDir: sub ? join(logDir, sub) : logDir, setup: sub !== 'confirm', onEvent: stackProgress(report) }) : walkFlows(fl, updateSnapshots && sub !== 'confirm'));
   const newEntriesPath = join(dir, 'new-entries.json');
-  let walked = [];
+  /** @type {FlowResult[]} */ let walked = [];
   const res = await runGate({
     walk: lintOnly ? undefined : async () => { const w = await walkIn(flows); walked = asWalk(w).results ?? []; return w; },
     confirm: lintOnly ? undefined : (ids) => { report.info(`Walking again to confirm: ${ids.join(', ')}`); return walkIn(flows.filter((f) => ids.includes(f.id)), 'confirm'); },

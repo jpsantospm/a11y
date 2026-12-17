@@ -1,3 +1,4 @@
+// @ts-check
 // The kit's source, its pin and how a command names the CLI. One place for all three.
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
@@ -15,19 +16,24 @@ export const DEFAULT_SOURCE = `https://github.com/${KIT_SLUG}.git`;
 /** The forms `kit.source` accepts (the ones npm can pin with `#<commit>`); the schema's pattern is the same. It keeps `-`, whitespace, `#` and shell characters out, because the value reaches `npx` and `git ls-remote`. */
 export const KIT_SOURCE = new RegExp(String.raw`^(?!.*\.\.)(?:github:[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+|git\+ssh://(?!-)[A-Za-z0-9_.-]+@(?!-)[A-Za-z0-9.-]+(?::[0-9]+)?/[A-Za-z0-9_./-]+|git\+https://(?!-)[A-Za-z0-9.-]+(?::[0-9]+)?/[A-Za-z0-9_./-]+)$`);
 
-/** The source of a loaded config: `kit.source`, else the mirror. */
+/** The source of a loaded config: `kit.source`, else the mirror.
+ * @param {{ kit?: { source?: string } } | null | undefined} config */
 export const kitSource = (config) => config?.kit?.source ?? KIT_REPO;
 
-/** The CLI command: pinned (`npx -y <source>#<commit> a11y`), or without a commit the unpinned bootstrap. `source` is `kit.source`, default the mirror. */
+/** The CLI command: pinned (`npx -y <source>#<commit> a11y`), or without a commit the unpinned bootstrap. `source` is `kit.source`, default the mirror.
+ * @param {string | null | undefined} commit @param {string} [source] */
 export const kitCommand = (commit, source = KIT_REPO) => `npx -y ${source}${commit ? `#${commit}` : ''} a11y`;
 
-/** Replaces the `<a11y>` placeholder in a config command with the pinned CLI command. */
+/** Replaces the `<a11y>` placeholder in a config command with the pinned CLI command.
+ * @param {string | null | undefined} command @param {string | null | undefined} commit @param {string} [source] */
 export const expandKit = (command, commit, source = KIT_REPO) => (command ?? '').replaceAll('<a11y>', kitCommand(commit, source));
 
 /** The scp-like SSH form `user@host:path` that `skills add <git url>` writes to a lock. No port, no `::`, no leading `-` or `/`, no `..`. Not valid for kit.source, which keeps `git+ssh://`. */
 const LOCK_SCP = /^(?!-)[A-Za-z0-9_.-]+@(?!-)[A-Za-z0-9.-]+:(?![-/])(?!.*\.\.)[A-Za-z0-9_./-]+$/;
 
-/** The accepted source forms of KIT_SOURCE, plus what a skills lock holds (`owner/repo`, a plain https URL, the scp form) → the URL to ls-remote and the GitHub `owner/repo` slug for the compare link (null on other hosts). Empty → the mirror. Anything else (`ext::`, `file:`, a leading `-`) → null. */
+/** The accepted source forms of KIT_SOURCE, plus what a skills lock holds (`owner/repo`, a plain https URL, the scp form) → the URL to ls-remote and the GitHub `owner/repo` slug for the compare link (null on other hosts). Empty → the mirror. Anything else (`ext::`, `file:`, a leading `-`) → null.
+ * @param {string | null | undefined} source
+ * @returns {{ url: string, slug: string | null } | null} */
 export function repoFromSource(source) {
   if (!source) return { url: DEFAULT_SOURCE, slug: KIT_SLUG };
   if (KIT_SOURCE.test(source)) source = source.replace(/^git\+/, '');
@@ -39,12 +45,13 @@ export function repoFromSource(source) {
 }
 
 /** Where a raw source came from → the note said when it is not valid. */
-export const SOURCE_FROM = {
+export const SOURCE_FROM = /** @type {const} */ ({
   config: ' kit.source is not a valid source; using the default.',
   lock: " The skill's source in skills-lock.json is not a valid source; using the default.",
-};
+});
 
-/** A raw source and its origin (`SOURCE_FROM` key) → `{ url, slug, source, note }`. An empty or invalid source falls back to the mirror (never let an unchecked value reach git): `source` is null then, and `note` says so when it was invalid. */
+/** A raw source and its origin (`SOURCE_FROM` key) → `{ url, slug, source, note }`. An empty or invalid source falls back to the mirror (never let an unchecked value reach git): `source` is null then, and `note` says so when it was invalid.
+ * @param {string | null | undefined} raw @param {keyof typeof SOURCE_FROM} from */
 export function resolveSource(raw, from) {
   if (!Object.hasOwn(SOURCE_FROM, from)) throw new Error(`resolveSource: unknown origin ${from}`);
   const repo = raw ? repoFromSource(raw) : null;
@@ -52,7 +59,7 @@ export function resolveSource(raw, from) {
   return { ...repoFromSource(null), source: null, note: raw ? SOURCE_FROM[from] : '' };
 }
 
-/** Parsed JSON of a file, or null when it is missing or broken. */
+/** Parsed JSON of a file, or null when it is missing or broken. @param {string} path @returns {any} */
 export function readJson(path) { try { return JSON.parse(readFileSync(path, 'utf8')); } catch { return null; } }
 
 /** The pin in `<dir>/a11y.config.json` (only in `dir` itself): `kit.commit` (a full sha, else null) and `kit.source` as written (null when not set). Tolerant: a missing or broken config gives nulls, never an error. It stays apart from config.mjs so update-check works on a broken config. */
