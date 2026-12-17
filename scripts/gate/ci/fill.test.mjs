@@ -70,7 +70,7 @@ test('plain HTML fixture: no node file, no project install, no mock, no lint; st
   assert.doesNotMatch(text, /<[A-Z0-9_]+>/);
   assert.deepEqual(doc.jobs.gate.env, { A11Y_COMMIT: COMMIT });
   const setup = stepsOf(text)[1];
-  assert.deepEqual(setup.with, { 'node-version': 20 });
+  assert.deepEqual(setup.with, { 'node-version': 24 });
   const r = runs(text);
   assert.doesNotMatch(r, /npm ci\s*$/m);
   assert.doesNotMatch(r, /npm ci --prefix/);
@@ -135,13 +135,13 @@ test('npm: setup-node cache npm and npm ci; .node-version is used as the node fi
   assert.doesNotMatch(text, /pnpm|corepack/);
 });
 
-test('pnpm: action-setup before setup-node, frozen lockfile, cache pnpm, node 20 without a node file', () => {
+test('pnpm: action-setup before setup-node, frozen lockfile, cache pnpm, node 24 without a node file', () => {
   const text = pm('pnpm');
   const steps = stepsOf(text);
   const i = steps.findIndex((s) => s.uses?.startsWith('pnpm/action-setup'));
   assert.ok(i > 0 && i < steps.findIndex((s) => s.uses?.startsWith('actions/setup-node')));
   const setup = steps.find((s) => s.uses?.startsWith('actions/setup-node'));
-  assert.deepEqual(setup.with, { 'node-version': 20, cache: 'pnpm' });
+  assert.deepEqual(setup.with, { 'node-version': 24, cache: 'pnpm' });
   assert.match(runs(text), /^pnpm install --frozen-lockfile$/m);
   assert.doesNotMatch(runs(text), /^npm ci$/m);
 });
@@ -165,7 +165,7 @@ test('yarn classic (yarn.lock, no .yarnrc.yml): frozen lockfile, no corepack, ca
 
 test('no package.json: no install and no cache', () => {
   const text = pm(null);
-  assert.deepEqual(stepsOf(text).find((s) => s.uses?.startsWith('actions/setup-node')).with, { 'node-version': 20 });
+  assert.deepEqual(stepsOf(text).find((s) => s.uses?.startsWith('actions/setup-node')).with, { 'node-version': 24 });
   assert.doesNotMatch(runs(text), /^(npm ci|pnpm install --frozen-lockfile|yarn install --immutable)$/m);
 });
 

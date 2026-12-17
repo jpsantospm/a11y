@@ -17,7 +17,7 @@
     "!**/__fixtures__"
   ],
   "engines": {
-    "node": ">=20"
+    "node": ">=24"
   },
   "scripts": {
     "test": "tsc -p jsconfig.json && node --test"
@@ -31,7 +31,7 @@
     "playwright-core": "1.65.1"
   },
   "devDependencies": {
-    "@types/node": "20.19.43",
+    "@types/node": "24.19.5",
     "typescript": "7.0.2",
     "yaml": "2.9.1"
   }
