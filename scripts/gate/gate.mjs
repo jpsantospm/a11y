@@ -8,7 +8,7 @@ import { parseArgs } from 'node:util';
 import { runIfMain } from '../cli.mjs';
 import { seed } from './ratchet.mjs';
 import { GATE_SOURCES, VERDICT_KINDS, gatedFindings, snapshotsOf, verdict } from './verdict.mjs';
-import { groupLines, problemLines, resultText } from './result-text.mjs';
+import { problemLines, resultText } from './result-text.mjs';
 import { readLintReportFiles } from './lint-readers.mjs';
 import { FULL_SHA, expandKit, kitSource } from '../kit.mjs';
 import { managedStack, walkPerState } from './stack.mjs';
@@ -57,6 +57,12 @@ function walkProblems({ results, groups }) {
   return problems;
 }
 
+/** What a verdict adds to the outcome besides the lines: the seed entries to write (none on a dry run), the paste-ready entries of the new findings. */
+const EXTRA = {
+  [VERDICT_KINDS.SEED]: (v, seedOpts) => (seedOpts.dryRun ? undefined : { seedEntries: v.seedEntries }),
+  [VERDICT_KINDS.JUDGED]: (v) => ({ newEntries: newEntries(v.newFailures) }),
+};
+
 /**
  * Pure core: validates the walks, asks verdict() for the decision, renders the text. No file is written.
  * walk() -> [{ flow, findings, checkpoints }] (omit for a lint-only gate); lint() -> findings[] (omit when lint was not asked
@@ -87,10 +93,9 @@ export async function runGate({ walk, confirm, lint, knownFailures = [], seed: s
       if (!Array.isArray(lintFindings)) throw new Error('the lint report has no findings list');
     } catch (e) { lintFindings = []; problems.push(...(e.problems ?? [e.message])); }
   }
-  const groupText = groups.length ? section(groupLines(groups, flows)) : [];
   if (problems.length) {
     const partial = [...gatedFindings(flows, lintFindings), ...snapshotsOf(flows)];
-    return outcome(2, partial, problemLines(groupText, problems));
+    return outcome(2, partial, problemLines(groups, flows, problems));
   }
   const snapshotResults = flows.flatMap((r) => r.snapshots ?? []);
   const orphans = flows.flatMap((r) => r.orphans ?? []);
@@ -103,9 +108,8 @@ export async function runGate({ walk, confirm, lint, knownFailures = [], seed: s
     return second.results;
   });
   const result = await verdict({ flows, lintFindings, linted: Boolean(lint), knownFailures, seed: seedOpts, confirm: secondWalk });
-  const lines = resultText(result, { groupText, snapshotResults, orphans, snapshotsDir, updateSnapshots, knownFailuresPath: knownFailuresPath ?? 'the known-failures file', walked: Boolean(walk), knownFailures, baseRef, baseKnown, configFlows, seedOpts, newEntriesPath });
-  const extra = result.kind === VERDICT_KINDS.SEED ? (seedOpts.dryRun ? undefined : { seedEntries: result.seedEntries }) : result.kind === VERDICT_KINDS.JUDGED ? { newEntries: newEntries(result.newFailures) } : undefined;
-  return outcome(result.code, result.findings, lines, extra);
+  const lines = resultText(result, { groups, flows, snapshots: { results: snapshotResults, orphans, dir: snapshotsDir, update: updateSnapshots }, knownFailuresPath: knownFailuresPath ?? 'the known-failures file', walked: Boolean(walk), knownFailures, baseRef, baseKnown, configFlows, seedOpts, newEntriesPath });
+  return outcome(result.code, result.findings, lines, EXTRA[result.kind]?.(result, seedOpts));
 }
 
 /** Real walk through the shared walkFlows: only axe, the dialog check and rendered-html run. */

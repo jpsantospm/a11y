@@ -405,6 +405,17 @@ test('main exits 2 on an invalid config, naming every problem', async () => {
   assert.match(err, /\/stack\/lint.*command/);
 });
 
+test('every context key reaches the result text', async () => {
+  const walk = async () => [{ flow: 'sign-in', findings: [], checkpoints: ['cp'], orphans: ['docs/old.yml'], snapshots: [{ file: 'a.yml', status: 'created' }, { file: 'b.yml', status: 'skipped' }] }];
+  const out = (await runGate({ walk, knownFailures: [entry('a'), entry('x', 'later')], updateSnapshots: true, snapshotsDir: 'docs/snaps', baseRef: 'origin/main', baseKnown: [], configFlows: ['sign-in'], knownFailuresPath: 'unused.json' })).output;
+  assert.match(out, /Orphan snapshot files \(1\)[\s\S]*docs\/old\.yml/);
+  assert.match(out, /Snapshots: 1 created, 0 updated, 0 pruned, 0 unchanged\./);
+  assert.match(out, /No ARIA snapshots in docs\/snaps/);
+  assert.match(out, /Added to known failures since origin\/main: 2/);
+  assert.match(out, /Not judged in this run: 1 entry \(0 from flows not walked, 1 from flows not in the config\)/);
+  assert.match((await runGate({ walk, knownFailures: null, knownFailuresPath: 'docs/kf.json' })).output, /No known-failures file at docs\/kf\.json/);
+});
+
 test('the last line says PASSED, FAILED or COULD NOT FINISH, with the counts', async () => {
   const last = (r) => r.output.split('\n').filter((l) => /^(PASSED|FAILED|COULD NOT FINISH)/.test(l)).at(-1);
   const failed = await runGate({ walk: walkOf([f('a')]), knownFailures: [] });
