@@ -180,24 +180,6 @@ test('--seed --force keeps reason and ticket of surviving ids', async () => {
   assert.equal(out[1].reason, 'seeded');
 });
 
-test('not judged entries are counted by cause', async () => {
-  const r = await runGate({ walk: walkOf([]), knownFailures: [entry('x', 'later'), entry('y', 'gone')], configFlows: ['sign-in', 'later'] });
-  assert.match(r.output, /Not judged in this run: 2 entries \(1 from flows not walked, 1 from flows not in the config\)\./);
-  assert.doesNotMatch((await runGate({ walk: walkOf([]), knownFailures: [] })).output, /Not judged/);
-});
-
-test('additions since the base ref are listed and never change the exit code', async () => {
-  const kf = [entry('a'), { ...entry('b'), reason: 'legacy page' }];
-  const r = await runGate({ walk: walkOf([f('a'), f('b')]), knownFailures: kf, baseRef: 'origin/main', baseKnown: [entry('a')] });
-  assert.equal(r.code, 0);
-  assert.match(r.output, /Added to known failures since origin\/main: 1\n {2}- b: legacy page/);
-  const absent = await runGate({ walk: walkOf([f('a')]), knownFailures: [entry('a')], baseRef: 'r', baseKnown: null });
-  assert.match(absent.output, /since r: 1/);
-  const failed = await runGate({ walk: walkOf([f('a')]), knownFailures: [entry('a')], baseRef: 'r', baseKnown: 'failed' });
-  assert.match(failed.output, /Couldn't compare known failures with r\./);
-  assert.equal(failed.code, 0);
-});
-
 test('knownFailuresAt tells an absent file from another git failure', async () => {
   const { knownFailuresAt } = await import('./gate.mjs');
   const err = (stderr) => () => { throw Object.assign(new Error('x'), { stderr }); };
@@ -365,29 +347,12 @@ test('findings.json carries snapshot findings on a failed run and on a seed', as
   assert.ok(seeded.findings.some((x) => x.id === 's1'));
 });
 
-test('orphan snapshot files are listed and do not fail; update runs say how many were unchanged', async () => {
-  const walk = async () => [{ flow: 'sign-in', findings: [], checkpoints: ['cp'], orphans: ['docs/old.yml'], snapshots: [{ file: 'a.yml', status: 'same' }, { file: 'b.yml', status: 'created' }, { file: 'c.yml', status: 'pruned' }] }];
-  const r = await runGate({ walk, knownFailures: [], updateSnapshots: true });
-  assert.equal(r.code, 0);
-  assert.match(r.output, /Orphan snapshot files \(1\)[\s\S]*docs\/old\.yml/);
-  assert.match(r.output, /1 unchanged/);
-  assert.match(r.output, /Snapshot created: b\.yml/);
-  assert.match(r.output, /Snapshot pruned: c\.yml/);
-  assert.doesNotMatch((await runGate({ walk, knownFailures: [] })).output, /unchanged/);
-});
-
 test('--seed does not seed snapshot differences and says so', async () => {
   const file = join(mkdtempSync(join(tmpdir(), 'gate-')), 'kf.json');
   const r = await runGate({ walk: walkOf([f('a'), snap('s1')]), knownFailures: [], seed: { file, reason: 'x', ticket: '', today: '2026-11-28' } });
   assert.equal(r.code, 0);
   assert.deepEqual(r.seedEntries.map((e) => e.id), ['a']);
   assert.match(r.output, /1 ARIA snapshot difference was not seeded/);
-});
-
-test('written snapshots are listed', async () => {
-  const r = await runGate({ walk: async () => [{ flow: 'sign-in', findings: [], checkpoints: ['cp'], snapshots: [{ file: 'docs/a.yml', status: 'updated' }] }], knownFailures: [] });
-  assert.equal(r.code, 0);
-  assert.match(r.output, /Snapshot updated: docs\/a\.yml/);
 });
 
 test('a known failure with a position/state selector matches across days and warns', async () => {
@@ -499,53 +464,9 @@ test('a seed run and a dry run end with a verdict line; a refused seed and a fai
   assert.equal(last(stuck).text, 'COULD NOT FINISH: the second walk failed (1 problem).');
 });
 
-// Result readability: grouped volatile warnings, detail levels, blank lines between sections.
+// Known failures that match on a position or state selector
 const POS = (n) => `li:nth-child(${n}) > a`;
 const vol = (id, rule, flow, checkpoint, target = POS(2)) => ({ ...entry(id, flow), rule, checkpoint, target });
-const judged = (kf, found = [], extra = {}) => runGate({ walk: async () => [...new Set(kf.map((e) => e.flow))].map((flow) => ({ flow, checkpoints: ['cp'], findings: found.filter((x) => x.flow === flow) })), knownFailures: kf, ...extra });
-const textOf = (r, view) => linesText(r.lines, view);
-
-test('volatile warnings are grouped by rule, most first then by name, with where they occur', async () => {
-  const kf = [vol('a1', 'rule-b', 'home', 'top'), vol('a2', 'rule-b', 'home', 'top'), vol('a3', 'rule-b', 'home', 'top'),
-    vol('b1', 'rule-a', 'cart', 'x'), vol('b2', 'rule-a', 'shop', 'y'),
-    vol('c1', 'rule-c', 'cart', 'x'), vol('c2', 'rule-c', 'cart', 'z')];
-  const found = kf.map((e) => ({ ...e, target: POS(5), severity: 'required', source: 'axe' }));
-  const brief = textOf(await judged(kf, found), 'brief');
-  assert.match(brief, /^7 known failures use a position or state selector, so a markup change can stop them matching:\n {2}- rule-b: 3 \(home \/ top\)\n {2}- rule-a: 2 \(cart, shop\)\n {2}- rule-c: 2 \(cart\)\n {2}Run with --verbose/m);
-  assert.doesNotMatch(brief, /a1|nth-child/);
-});
-
-test('one volatile entry reads in the singular', async () => {
-  const kf = [vol('a1', 'rule-a', 'home', 'top')];
-  const r = await judged(kf, [{ ...kf[0], severity: 'required', source: 'axe' }]);
-  assert.match(textOf(r, 'brief'), /^1 known failure uses a position or state selector, so a markup change can stop it matching:/m);
-});
-
-test('the full detail adds ids and selectors; the default detail adds the --verbose hint instead', async () => {
-  const kf = [vol('a1', 'rule-a', 'home', 'top'), vol('a2', 'rule-a', 'home', 'top')];
-  const r = await judged(kf, kf.map((e) => ({ ...e, severity: 'required', source: 'axe' })));
-  assert.match(textOf(r, 'full'), /rule-a: 2 \(home \/ top\)\n {6}a1 at home \/ top: li > a\n {6}a2 at home \/ top: li > a\n/);
-  assert.doesNotMatch(textOf(r, 'full'), /--verbose/);
-  assert.equal(r.output, textOf(r, 'full'));
-});
-
-test('unstable lines drop the selector in the default detail', async () => {
-  const flaky = { ...f('flaky'), rule: 'rule-a', target: 'button.go' };
-  const r = await runGate({ walk: async () => [{ flow: 'sign-in', findings: [flaky], checkpoints: ['cp'] }], confirm: async () => [{ flow: 'sign-in', findings: [], checkpoints: ['cp'] }], knownFailures: [] });
-  assert.match(textOf(r, 'brief'), /^ {2}- new rule-a at sign-in \/ cp$/m);
-  assert.doesNotMatch(textOf(r, 'brief'), /button\.go/);
-  assert.match(textOf(r, 'full'), /^ {2}- new rule-a at sign-in \/ cp: button\.go$/m);
-});
-
-test('sections are separated by one blank line; the closing sentence and the verdict stay together at the end', async () => {
-  const kf = [vol('a1', 'rule-a', 'home', 'top')];
-  const r = await judged(kf, [{ ...kf[0], severity: 'required', source: 'axe' }, f('n1', 'required', 'axe', 'home')]);
-  for (const view of ['brief', 'full']) {
-    const t = textOf(r, view);
-    assert.doesNotMatch(t, /^\n|\n\n\n|\n\n$/);
-    assert.match(t, /\(id n1\)\n\n1 known failure uses[^]*\n\nAutomated checks cover only part of the problem; this gate is not proof of accessibility\.\nFAILED: [^\n]*\n$/);
-  }
-});
 
 test('main: stdout follows the level, result.txt always has the full detail and no colour', async () => {
   const { main } = await import('./gate.mjs');
@@ -587,34 +508,6 @@ test('the lint hint uses kit.source when set', () => {
 const rf = (id, rule, severity = 'required') => ({ ...f(id, severity), rule, target: `#${id}` });
 const last = (r) => r.lines.at(-1);
 
-test('report mode: required findings are grouped by rule, FOUND is last, exit 1', async () => {
-  const fs = [rf('a', 'image-alt'), rf('b', 'image-alt'), rf('c', 'label'), rf('d', 'color', 'recommended'), rf('e', 'x', 'needs-human')];
-  const r = await runGate({ walk: walkOf(fs), knownFailures: null, knownFailuresPath: 'docs/kf.json' });
-  assert.equal(r.code, 1);
-  assert.match(r.output, /Found 3 required findings in 2 rules/);
-  assert.ok(r.output.indexOf('image-alt: 2') < r.output.indexOf('label: 1'));
-  assert.match(r.output, /Also found: 1 recommended, 1 needs-human/);
-  assert.match(r.output, /No known-failures file at docs\/kf\.json.*--seed --dry-run.*--seed/);
-  assert.match(last(r).text, /^FOUND: 3 required, 1 recommended, 0 optional, 1 needs-human/);
-  assert.equal(last(r).role, ROLES.FAIL);
-  assert.match(r.lines.at(-2).text, /not proof of accessibility/);
-  assert.doesNotMatch(r.output, /Stale|New required failures|FAILED/);
-});
-
-test('report mode: ids and selectors only in the full view', async () => {
-  const r = await runGate({ walk: walkOf([rf('abc', 'image-alt')]), knownFailures: null });
-  assert.match(linesText(r.lines, 'full'), /abc at sign-in \/ cp: #abc/);
-  assert.doesNotMatch(linesText(r.lines, 'brief'), /#abc/);
-  assert.match(linesText(r.lines, 'brief'), /--verbose/);
-});
-
-test('report mode: nothing required is exit 0 and a pass-role verdict', async () => {
-  const r = await runGate({ walk: walkOf([rf('d', 'color', 'optional')]), knownFailures: null });
-  assert.equal(r.code, 0);
-  assert.match(last(r).text, /^FOUND: 0 required, 0 recommended, 1 optional, 0 needs-human/);
-  assert.equal(last(r).role, ROLES.PASS);
-});
-
 test('report mode: lint findings count, and there is no second walk', async () => {
   let walks = 0;
   const r = await runGate({ walk: walkOf([rf('a', 'r')]), lint: () => [{ ...f('l', 'required', 'lint', 'static'), rule: 'jsx-a11y/alt-text' }], confirm: async () => { walks++; return []; }, knownFailures: null });
@@ -641,16 +534,6 @@ test('seeding with no file still works', async () => {
   assert.equal(r.code, 0);
   assert.deepEqual(r.seedEntries.map((e) => e.id), ['a']);
   assert.match(last(r).text, /^SEEDED/);
-});
-
-test('no snapshot files: one line, no effect on the exit code, in report mode and with a file', async () => {
-  const walk = async () => [{ flow: 'sign-in', findings: [], checkpoints: ['cp'], snapshots: [{ file: 'docs/a.yml', status: 'skipped' }, { file: 'docs/b.yml', status: 'skipped' }] }];
-  for (const knownFailures of [null, []]) {
-    const r = await runGate({ walk, knownFailures, snapshotsDir: 'docs/snaps' });
-    assert.equal(r.code, 0);
-    assert.equal(r.output.match(/No ARIA snapshots in docs\/snaps: snapshot compare skipped \(write them with --update-snapshots\)/g).length, 1);
-    assert.doesNotMatch(r.output, /Snapshot skipped|No snapshot yet/);
-  }
 });
 
 test('some snapshot files present: a missing one still fails, as before', async () => {

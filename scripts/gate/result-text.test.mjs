@@ -1,0 +1,186 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { resultText } from './result-text.mjs';
+import { VERDICT_KINDS } from './verdict.mjs';
+import { ROLES, linesText } from '../output.mjs';
+
+const f = (id, rule = 'r', flow = 'sign-in', target = id) => ({ id, flow, checkpoint: 'cp', rule, target, severity: 'required', source: 'axe' });
+const entry = (id, flow = 'sign-in', rule = 'r', target = id) => ({ ...f(id, rule, flow, target), reason: 'x', addedOn: '2026-11-25', ticket: '' });
+const snap = (id) => ({ id, flow: 'sign-in', checkpoint: 'nav', rule: 'aria-snapshot-changed', target: 'getByRole("navigation")', severity: 'required', source: 'structure', message: 'ARIA snapshot "nav" differs\n- a\n+ b' });
+const judged = (over = {}) => ({ kind: VERDICT_KINDS.JUDGED, code: 0, findings: [], newFailures: [], stale: [], snapshotFails: [], unstable: [], confirmed: [], skipped: [], judged: [], acceptedCount: 0, ignoredCount: 0, ...over });
+const report = (over = {}) => ({ kind: VERDICT_KINDS.REPORT, code: 0, findings: [], required: [], others: { recommended: 0, optional: 0, 'needs-human': 0 }, snapshotFails: [], ...over });
+const ctx = (over = {}) => ({ groupText: [], snapshotResults: [], orphans: [], snapshotsDir: 'docs.snapshots', updateSnapshots: false, knownFailuresPath: 'docs/kf.json', walked: true, knownFailures: [], ...over });
+const text = (v, c, view) => linesText(resultText(v, ctx(c)), view);
+const last = (lines) => lines.at(-1);
+
+test('REFUSED: names the file and the count, ends with the verdict line', () => {
+  const lines = resultText({ kind: VERDICT_KINDS.REFUSED, code: 2, findings: [], file: 'kf.json', entries: 2 }, ctx());
+  assert.match(lines[0].text, /^Not seeding: kf\.json already has 2 entries\. Use --force/);
+  assert.deepEqual([last(lines).role, last(lines).text], [ROLES.FAIL, 'COULD NOT FINISH: not seeding, nothing was written (2 existing entries).']);
+});
+
+test('CONFIRM_FAILED: lists the problems and ends with the verdict line', () => {
+  const lines = resultText({ kind: VERDICT_KINDS.CONFIRM_FAILED, code: 2, findings: [], ids: ['a', 'b'], problems: ['p1'] }, ctx());
+  const t = linesText(lines);
+  assert.match(t, /^Gate could not finish: the second walk \(a, b\) failed\.\n {2}- p1\n\nNo valid result/);
+  assert.equal(last(lines).text, 'COULD NOT FINISH: the second walk failed (1 problem).');
+});
+
+test('SEED: summary, then SEEDED; snapshot differences are said to be not seeded', () => {
+  const seedEntries = [entry('a', 'home', 'image-alt'), entry('b', 'home', 'image-alt'), entry('c', 'cart', 'label')];
+  const v = { kind: VERDICT_KINDS.SEED, code: 0, findings: [], seedEntries, unstable: [], snapshotFails: [snap('s')] };
+  const lines = resultText(v, ctx({ seedOpts: { file: 'kf.json' } }));
+  const t = linesText(lines);
+  assert.match(t, /^Seed summary: 3 required findings in 2 rules\n {5}2 {2}image-alt\n {5}1 {2}label\nFlows: cart 1, home 2\n/);
+  assert.match(t, /1 ARIA snapshot difference was not seeded: accept them with --update-snapshots\./);
+  assert.deepEqual([last(lines).role, last(lines).text], [ROLES.PASS, 'SEEDED: 3 known failures.']);
+});
+
+test('SEED dry run ends with DRY RUN and the unchanged file', () => {
+  const v = { kind: VERDICT_KINDS.SEED, code: 0, findings: [], seedEntries: [entry('a')], unstable: [], snapshotFails: [] };
+  const lines = resultText(v, ctx({ seedOpts: { file: 'kf.json', dryRun: true } }));
+  assert.equal(last(lines).text, 'DRY RUN: 1 known failure would be seeded, nothing written. kf.json is unchanged.');
+  assert.doesNotMatch(linesText(lines), /Seeded|SEEDED/);
+});
+
+test('JUDGED: new failures carry their id; the paste-ready line comes just before the closing sentence, only with new entries', () => {
+  const v = judged({ code: 1, newFailures: [f('abc')] });
+  const t = text(v, { newEntriesPath: 'out/new-entries.json' });
+  assert.match(t, /\(id abc\)\n\nPaste-ready entries for the new findings \(fill in each reason\): out\/new-entries\.json\n\nAutomated checks cover only part of the problem; this gate is not proof of accessibility\.\nFAILED: 1 new/);
+  assert.doesNotMatch(text(v, {}), /Paste-ready/, 'no path, no line');
+  assert.doesNotMatch(text(judged(), { newEntriesPath: 'x.json' }), /Paste-ready/);
+});
+
+test('JUDGED: closing sentence and verdict line, pass or fail', () => {
+  const lines = resultText(judged({ acceptedCount: 2, ignoredCount: 1 }), ctx());
+  assert.deepEqual([last(lines).role, last(lines).text], [ROLES.PASS, 'PASSED: 0 new, 0 stale, 0 snapshot, 2 known, 1 not gated (recommended / optional / needs-human).']);
+  assert.equal(lines.at(-2).role, ROLES.DIM);
+  assert.equal(last(resultText(judged({ code: 1, stale: [f('o')] }), ctx())).role, ROLES.FAIL);
+});
+
+test('JUDGED: stale entries, confirmed flows, not judged entries by cause', () => {
+  const t = text(judged({ code: 1, stale: [f('old')], confirmed: ['a', 'b'], skipped: [entry('x', 'later'), entry('y', 'gone')] }), { configFlows: ['sign-in', 'later'] });
+  assert.match(t, /^Confirmed by a second walk of: a, b\.$/m);
+  assert.match(t, /Stale entries \(1\): no longer found\. Remove them from known-failures\.\n {2}- r at sign-in \/ cp: old/);
+  assert.match(t, /Not judged in this run: 2 entries \(1 from flows not walked, 1 from flows not in the config\)\./);
+  assert.doesNotMatch(text(judged(), {}), /Not judged/);
+});
+
+test('JUDGED: additions since the base ref are listed; an absent base file lists all; a git failure warns', () => {
+  const kf = [entry('a'), { ...entry('b'), reason: 'legacy page' }];
+  assert.match(text(judged(), { baseRef: 'origin/main', baseKnown: [entry('a')], knownFailures: kf }), /Added to known failures since origin\/main: 1\n {2}- b: legacy page/);
+  assert.match(text(judged(), { baseRef: 'r', baseKnown: null, knownFailures: kf }), /since r: 2/);
+  assert.match(text(judged(), { baseRef: 'r', baseKnown: 'failed', knownFailures: kf }), /Couldn't compare known failures with r\./);
+  assert.doesNotMatch(text(judged(), { baseRef: 'r', knownFailures: kf }), /since r|Couldn't/);
+});
+
+test('JUDGED: snapshot differences are not known failures and show the diff', () => {
+  const t = text(judged({ code: 1, snapshotFails: [snap('s1')] }), {});
+  assert.match(t, /ARIA snapshot differences \(1\): not known failures\. Fix the page, or accept the change with --update-snapshots and review the file in the PR\./);
+  assert.match(t, /  - nav at sign-in \(getByRole\("navigation"\)\):\n {4}ARIA snapshot "nav" differs\n {4}- a\n {4}\+ b/);
+});
+
+test('JUDGED: unstable lines drop the selector in the default detail', () => {
+  const v = judged({ unstable: [{ kind: 'new', entry: f('flaky', 'rule-a', 'sign-in', 'button.go') }] });
+  assert.match(text(v, {}, 'brief'), /^ {2}- new rule-a at sign-in \/ cp$/m);
+  assert.doesNotMatch(text(v, {}, 'brief'), /button\.go/);
+  assert.match(text(v, {}, 'full'), /^ {2}- new rule-a at sign-in \/ cp: button\.go$/m);
+});
+
+const POS = 'li:nth-child(2) > a';
+const vol = (id, rule, flow, checkpoint) => ({ ...entry(id, flow, rule, POS), checkpoint });
+
+test('volatile warnings are grouped by rule, most first then by name, with where they occur', () => {
+  const kf = [vol('a1', 'rule-b', 'home', 'top'), vol('a2', 'rule-b', 'home', 'top'), vol('a3', 'rule-b', 'home', 'top'),
+    vol('b1', 'rule-a', 'cart', 'x'), vol('b2', 'rule-a', 'shop', 'y'), vol('c1', 'rule-c', 'cart', 'x'), vol('c2', 'rule-c', 'cart', 'z')];
+  const brief = text(judged({ judged: kf }), {}, 'brief');
+  assert.match(brief, /^7 known failures use a position or state selector, so a markup change can stop them matching:\n {2}- rule-b: 3 \(home \/ top\)\n {2}- rule-a: 2 \(cart, shop\)\n {2}- rule-c: 2 \(cart\)\n {2}Run with --verbose/m);
+  assert.doesNotMatch(brief, /a1|nth-child/);
+});
+
+test('one volatile entry reads in the singular; the full detail adds ids and selectors instead of the --verbose hint', () => {
+  assert.match(text(judged({ judged: [vol('a1', 'rule-a', 'home', 'top')] }), {}, 'brief'), /^1 known failure uses a position or state selector, so a markup change can stop it matching:/m);
+  const full = text(judged({ judged: [vol('a1', 'rule-a', 'home', 'top'), vol('a2', 'rule-a', 'home', 'top')] }), {}, 'full');
+  assert.match(full, /rule-a: 2 \(home \/ top\)\n {6}a1 at home \/ top: li > a\n {6}a2 at home/);
+  assert.doesNotMatch(full, /--verbose/);
+});
+
+test('sections are separated by one blank line; the closing sentence and the verdict stay together at the end', () => {
+  const v = judged({ code: 1, judged: [vol('a1', 'rule-a', 'home', 'top')], newFailures: [f('n1')] });
+  for (const view of ['brief', 'full']) {
+    const t = text(v, {}, view);
+    assert.doesNotMatch(t, /^\n|\n\n\n|\n\n$/);
+    assert.match(t, /\(id n1\)\n\n1 known failure uses[^]*\n\nAutomated checks cover only part of the problem; this gate is not proof of accessibility\.\nFAILED: [^\n]*\n$/);
+  }
+});
+
+test('written snapshots are listed; the summary line only with --update-snapshots', () => {
+  const snapshotResults = [{ file: 'a.yml', status: 'same' }, { file: 'b.yml', status: 'created' }, { file: 'c.yml', status: 'pruned' }];
+  const t = text(judged(), { snapshotResults, updateSnapshots: true });
+  assert.match(t, /Snapshot created: b\.yml\nSnapshot pruned: c\.yml\nSnapshots: 1 created, 0 updated, 1 pruned, 1 unchanged\./);
+  assert.doesNotMatch(text(judged(), { snapshotResults }), /unchanged/);
+});
+
+test('no snapshot files: one line, in every mode', () => {
+  const snapshotResults = [{ file: 'docs/a.yml', status: 'skipped' }, { file: 'docs/b.yml', status: 'skipped' }];
+  for (const v of [judged(), report()]) {
+    const t = text(v, { snapshotResults, snapshotsDir: 'docs/snaps' });
+    assert.equal(t.match(/No ARIA snapshots in docs\/snaps: snapshot compare skipped \(write them with --update-snapshots\)/g).length, 1);
+    assert.doesNotMatch(t, /Snapshot skipped/);
+  }
+});
+
+test('orphan snapshot files: the same warning in JUDGED and REPORT, with how to delete them', () => {
+  const warning = /Orphan snapshot files \(1\): no step produces them, not failing\. Delete them, or run with --update-snapshots --prune-snapshots\.\n {2}- docs\/old\.yml/;
+  assert.match(text(judged(), { orphans: ['docs/old.yml'] }), warning);
+  assert.match(text(report(), { orphans: ['docs/old.yml'] }), warning);
+});
+
+test('REPORT: required findings grouped by rule, FOUND last with its tally', () => {
+  const required = [f('a', 'image-alt'), f('b', 'image-alt'), f('c', 'label')];
+  const lines = resultText(report({ code: 1, required, others: { recommended: 1, optional: 0, 'needs-human': 1 } }), ctx());
+  const t = linesText(lines);
+  assert.match(t, /Found 3 required findings in 2 rules:\n {2}- image-alt: 2 /);
+  assert.match(t, /Also found: 1 recommended, 1 needs-human \(not required\)\./);
+  assert.match(t, /No known-failures file at docs\/kf\.json, so nothing was compared\..*--seed --dry-run.*--seed/);
+  assert.match(last(lines).text, /^FOUND: 3 required, 1 recommended, 0 optional, 1 needs-human\.$/);
+  assert.equal(last(lines).role, ROLES.FAIL);
+  assert.match(lines.at(-2).text, /not proof of accessibility/);
+  assert.doesNotMatch(t, /Stale|New required failures|FAILED|Paste-ready/);
+});
+
+test('REPORT: nothing required is a pass-role verdict and says so', () => {
+  const lines = resultText(report(), ctx());
+  assert.equal(last(lines).role, ROLES.PASS);
+  assert.match(linesText(lines), /No recommended, optional or needs-human findings\./);
+});
+
+test('REPORT: ids and selectors only in the full view', () => {
+  const v = report({ code: 1, required: [{ ...f('abc', 'image-alt'), target: '#abc' }] });
+  assert.match(text(v, {}, 'full'), /abc at sign-in \/ cp: #abc/);
+  assert.doesNotMatch(text(v, {}, 'brief'), /#abc/);
+  assert.match(text(v, {}, 'brief'), /--verbose/);
+});
+
+test('REPORT: snapshot differences keep their own heading, without "not known failures"', () => {
+  const t = text(report({ code: 1, snapshotFails: [snap('s1')] }), {});
+  assert.match(t, /ARIA snapshot differences \(1\): fix the page, or accept the change with --update-snapshots and review the file in the PR\./);
+  assert.doesNotMatch(t, /not known failures/);
+});
+
+test('REPORT: the snapshot summary shows with --update-snapshots', () => {
+  const snapshotResults = [{ file: 'a.yml', status: 'created' }];
+  assert.match(text(report(), { snapshotResults, updateSnapshots: true }), /Snapshots: 1 created, 0 updated, 0 pruned, 0 unchanged\./);
+  assert.doesNotMatch(text(report(), { snapshotResults }), /Snapshots:/);
+});
+
+test('"Lint only" is said when no walk ran, in JUDGED and REPORT', () => {
+  for (const v of [judged(), report()]) {
+    assert.match(text(v, { walked: false }), /^Lint only: the browser walk was not run\.$/m);
+    assert.doesNotMatch(text(v, { walked: true }), /Lint only/);
+  }
+});
+
+test('an unknown kind throws', () => {
+  assert.throws(() => resultText({ kind: 'nope' }, ctx()), /unknown verdict kind nope/);
+});
