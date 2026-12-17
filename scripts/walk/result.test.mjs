@@ -32,5 +32,5 @@ test('walkProblems: requested flows must each return a result, after the other p
   const ok = { flow: 'a', findings: [], checkpoints: ['cp'] };
   assert.deepEqual(walkProblems({ groups: [], results: [ok] }, { flows: ['a'] }), []);
   assert.deepEqual(walkProblems({ groups: [], results: [ok] }), []);
-  assert.deepEqual(walkProblems({ groups: [], results: [{ flow: 'b', errors: ['boom'] }] }, { flows: ['a', 'b'] }).map((p) => p.split('\n')[0]), ['b: boom', 'the second walk returned no result for flow "a"']);
+  assert.deepEqual(walkProblems({ groups: [], results: [{ flow: 'b', errors: ['boom'] }] }, { flows: ['a', 'b'] }).map((p) => p.split('\n')[0]), ['b: boom', 'no result for flow "a"']);
 });

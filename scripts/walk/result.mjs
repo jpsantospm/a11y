@@ -27,6 +27,6 @@ export function walkProblems({ results, groups }, { flows } = {}) {
     else if (!r.checkpoints?.length) problems.push(`the walk of "${r.flow}" reached no scan checkpoint: ${look}`);
   }
   const got = new Set(results.map((r) => r.flow));
-  for (const id of flows ?? []) if (!got.has(id)) problems.push(`the second walk returned no result for flow "${id}"`);
+  for (const id of flows ?? []) if (!got.has(id)) problems.push(`no result for flow "${id}"`);
   return problems;
 }
