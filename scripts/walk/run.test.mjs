@@ -309,5 +309,7 @@ test('main: progress on stderr, result on stdout, levels and flags', async (t) =
   assert.match(v.stderr, / {2}goto \/mainp\n {2}scan page\n {2}\d+ ms\n {2}"page" .+\n✓ mainp @ 320px\n/);
   assert.match(v.stderr, /evidence: /);
   assert.doesNotMatch(v.stdout, /\d+ ms/);
+  const err = t.mock.method(console, 'error', () => {});
   assert.equal((await run(['--quiet', '--verbose'])).code, 2);
+  assert.equal(err.mock.calls[0].arguments[0], '--quiet and --verbose cannot be used together');
 });

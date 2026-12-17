@@ -14,6 +14,7 @@ import { FULL_SHA, expandKit, kitSource } from '../kit.mjs';
 import { managedStack, walkPerState } from './stack.mjs';
 import { anchored } from '../clock.mjs';
 import { LEVEL_OPTIONS, openOutput, linesText } from '../output.mjs';
+import { snapshotFlagsRefusal } from '../walk/snapshot.mjs';
 import { stackProgress } from './progress.mjs';
 import { loadConfig, selectFlows, lintEnabled } from '../config.mjs';
 
@@ -126,7 +127,8 @@ export async function main(argv = process.argv.slice(2), { stdout = process.stdo
     evidence: { type: 'string', default: 'browser' }, 'base-ref': { type: 'string' }, seed: { type: 'boolean', default: false }, force: { type: 'boolean', default: false },
     'no-stack': { type: 'boolean', default: false }, 'update-snapshots': { type: 'boolean', default: false }, 'prune-snapshots': { type: 'boolean', default: false }, ...LEVEL_OPTIONS,
   } });
-  const { refusal, report, view, print } = openOutput(values, { stdout, stderr, env });
+  const { refusal: outputRefusal, report, print } = openOutput(values, { stdout, stderr, env });
+  const refusal = outputRefusal ?? snapshotFlagsRefusal(values, env);
   if (refusal) { console.error(`Gate could not run: ${refusal}`); return 2; }
   if (values['dry-run'] && !values.seed) { console.error('Gate could not run: --dry-run only works with --seed'); return 2; }
   const lintOnly = values['lint-only'];
@@ -169,7 +171,7 @@ export async function main(argv = process.argv.slice(2), { stdout = process.stdo
     mkdirSync(dirname(resolve(kfPath)), { recursive: true });
     writeFileSync(kfPath, JSON.stringify(res.seedEntries, null, 2) + '\n');
   }
-  print(res.lines, view);
+  print(res.lines);
   if (values['dry-run']) { rmSync(logDir, { recursive: true, force: true }); return res.code; } // a dry run writes nothing, not even the CI artifact
   // Leave something for the CI artifact: the findings, the verdict and the rendered HTML.
   mkdirSync(dir, { recursive: true });
