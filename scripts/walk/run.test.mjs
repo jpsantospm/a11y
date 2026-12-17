@@ -311,5 +311,5 @@ test('main: progress on stderr, result on stdout, levels and flags', async (t) =
   assert.doesNotMatch(v.stdout, /\d+ ms/);
   const err = t.mock.method(console, 'error', () => {});
   assert.equal((await run(['--quiet', '--verbose'])).code, 2);
-  assert.equal(err.mock.calls[0].arguments[0], '--quiet and --verbose cannot be used together');
+  assert.deepEqual(err.mock.calls.map((c) => c.arguments[0]), ['--quiet and --verbose cannot be used together']);
 });
