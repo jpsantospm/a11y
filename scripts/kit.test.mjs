@@ -2,8 +2,9 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync, readdirSync, mkdtempSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
-import { join } from 'node:path';
-import { FULL_SHA, KIT_SOURCE, KIT_REPO, DEFAULT_SOURCE, repoFromSource, resolveSource, kitPin, kitSource, kitCommand, expandKit } from './kit.mjs';
+import { join, relative } from 'node:path';
+import { fileURLToPath } from 'node:url';
+import { FULL_SHA, KIT_SOURCE, KIT_REPO, DEFAULT_SOURCE, repoFromSource, resolveSource, SOURCE_FROM, kitPin, kitSource, kitCommand, expandKit } from './kit.mjs';
 
 const sha = 'a'.repeat(40);
 
@@ -72,6 +73,7 @@ test('resolveSource: a valid source is kept; empty or invalid falls back to the 
   assert.deepEqual(resolveSource(null, 'config'), { ...mirror, note: '' });
   assert.deepEqual(resolveSource('', 'lock'), { ...mirror, note: '' });
   assert.deepEqual(resolveSource('ext::sh -c id', 'config'), { ...mirror, note: ' kit.source is not a valid source; using the default.' });
+  assert.equal(resolveSource('null', 'config').note, SOURCE_FROM.config);
   assert.deepEqual(resolveSource('ext::sh -c id', 'lock'), { ...mirror, note: " The skill's source in skills-lock.json is not a valid source; using the default." });
 });
 
@@ -84,13 +86,16 @@ test('kitPin reads kit.commit and kit.source; null per missing field, broken or 
   assert.deepEqual(kitPin(d), { commit: sha, source: 'github:o/r' });
   writeFileSync(join(d, 'a11y.config.json'), JSON.stringify({ kit: { commit: 'short', source: 5 } }));
   assert.deepEqual(kitPin(d), { commit: null, source: '5' });
+  writeFileSync(join(d, 'a11y.config.json'), JSON.stringify({ kit: { commit: sha.toUpperCase() } }));
+  assert.deepEqual(kitPin(d), { commit: null, source: null });
   writeFileSync(join(d, 'a11y.config.json'), JSON.stringify({ project: {} }));
   assert.deepEqual(kitPin(d), { commit: null, source: null });
 });
 
 test('the mirror slug is written only in kit.mjs', () => {
-  const root = join(import.meta.dirname, '..');
-  const files = ['scripts', 'bin'].flatMap((d) => readdirSync(join(root, d), { recursive: true }).map((f) => join(root, d, f))).filter((f) => f.endsWith('.mjs') && !f.endsWith('.test.mjs'));
+  const root = fileURLToPath(new URL('..', import.meta.url));
+  const walk = (d) => readdirSync(d, { withFileTypes: true }).flatMap((e) => (e.isDirectory() ? walk(join(d, e.name)) : [join(d, e.name)]));
+  const files = ['scripts', 'bin'].flatMap((d) => walk(join(root, d))).filter((f) => f.endsWith('.mjs') && !f.endsWith('.test.mjs'));
   assert.ok(files.length > 10);
-  assert.deepEqual(files.filter((f) => readFileSync(f, 'utf8').includes('jpsantospm/a11y')).map((f) => f.slice(root.length + 1)), ['scripts/kit.mjs']);
+  assert.deepEqual(files.filter((f) => readFileSync(f, 'utf8').includes('jpsantospm/a11y')).map((f) => relative(root, f)), ['scripts/kit.mjs']);
 });

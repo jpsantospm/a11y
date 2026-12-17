@@ -271,6 +271,15 @@ test('an invalid kit.source or lock source never reaches ls-remote; the mirror i
   }
 });
 
+test('commitToPin with kit.source "" pins to the mirror, no note about the source', async () => {
+  const { commitToPin } = await import('./update-check.mjs');
+  const d = dir();
+  writeFileSync(join(d, 'a11y.config.json'), JSON.stringify({ kit: { source: '' } }));
+  const r = await commitToPin({ cwd: d, lsRemote: async (url) => { assert.equal(url, DEFAULT_SOURCE); return A; } });
+  assert.equal(r.commit, A);
+  assert.doesNotMatch(r.note, /not a valid source/);
+});
+
 test('commitToPin with an invalid kit.source uses the mirror; the note names the source', async () => {
   const { commitToPin } = await import('./update-check.mjs');
   const d = dir();

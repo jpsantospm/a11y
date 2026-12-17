@@ -38,12 +38,17 @@ export function repoFromSource(source) {
   return { url: source, slug: m?.[1] ?? null };
 }
 
-/** A raw source (from `from`: 'config' or 'lock') → `{ url, slug, source, note }`. An empty or invalid source falls back to the mirror (never let an unchecked value reach git): `source` is null then, and `note` says so when it was invalid. */
+/** Where a raw source came from → the note said when it is not valid. */
+export const SOURCE_FROM = {
+  config: ' kit.source is not a valid source; using the default.',
+  lock: " The skill's source in skills-lock.json is not a valid source; using the default.",
+};
+
+/** A raw source and its origin (`SOURCE_FROM` key) → `{ url, slug, source, note }`. An empty or invalid source falls back to the mirror (never let an unchecked value reach git): `source` is null then, and `note` says so when it was invalid. */
 export function resolveSource(raw, from) {
   const repo = raw ? repoFromSource(raw) : null;
   if (repo) return { ...repo, source: raw, note: '' };
-  const note = !raw ? '' : from === 'config' ? ' kit.source is not a valid source; using the default.' : " The skill's source in skills-lock.json is not a valid source; using the default.";
-  return { ...repoFromSource(null), source: null, note };
+  return { ...repoFromSource(null), source: null, note: raw ? SOURCE_FROM[from] : '' };
 }
 
 /** Parsed JSON of a file, or null when it is missing or broken. */
