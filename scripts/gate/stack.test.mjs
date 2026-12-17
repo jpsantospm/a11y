@@ -198,7 +198,22 @@ test('SIGINT during app setup kills the setup, reports the step failed and exits
   assert.equal(await exited, 130);
   await waitFor(() => !alive(pid));
   await run;
-  assert.deepEqual(events.slice(0, 2).map((e) => [e.step, e.status]), [['setup', 'start'], ['setup', 'fail']]); // a real exit ends the process before the failed setup reports again
+  assert.deepEqual(events.map((e) => [e.step, e.status]), [['setup', 'start'], ['setup', 'fail']]);
+});
+
+test('a real SIGINT during app setup exits the process with 130', async () => {
+  const { dir, config } = await setup();
+  const pidFile = join(dir, 'pid');
+  config.stack.app.setup = [`sleep 30 & echo $! > ${pidFile}; wait`];
+  const script = join(dir, 'setup-run.mjs');
+  writeFileSync(script, `import { runSetup } from ${JSON.stringify(new URL('./stack.mjs', import.meta.url).href)};
+await runSetup(${JSON.stringify(config)}, { logDir: ${JSON.stringify(join(dir, 'logs'))} });`);
+  const p = spawn(process.execPath, [script], { stdio: 'ignore' });
+  const exited = new Promise((r) => p.once('close', (code) => r(code)));
+  const pid = await waitFor(readPid(pidFile));
+  p.kill('SIGINT');
+  assert.equal(await exited, 130);
+  await waitFor(() => !alive(pid));
 });
 
 test('the stack events use the exported step and status names', () => {
