@@ -7,6 +7,9 @@ import { execFileSync } from 'node:child_process';
 import { lsRemoteArgs, updateCheck, localVersion, installedCommit } from './update-check.mjs';
 import { DEFAULT_SOURCE } from './kit.mjs';
 
+// The mirror as a skills lock names it. Written out here, not imported from kit.mjs: these tests pin the user-facing text.
+const MIRROR = 'jpsantospm/a11y';
+
 // A git hook exports GIT_* variables that would point the temporary repos these tests create at the outer repo.
 for (const k of ['GIT_DIR', 'GIT_INDEX_FILE', 'GIT_WORK_TREE', 'GIT_PREFIX']) delete process.env[k];
 
@@ -17,8 +20,8 @@ const base = (over = {}) => ({ projectDir: dir(), skillDir: dir(), env: {}, tmp:
 
 test('local version: lock commit wins, then git checkout, then unknown', () => {
   const projectDir = dir();
-  writeFileSync(join(projectDir, 'skills-lock.json'), lock({ source: 'jpsantospm/a11y', commit: A }));
-  assert.deepEqual(localVersion({ projectDir, skillDir: dir(), gitHead: () => B }), { local: A, source: 'jpsantospm/a11y' });
+  writeFileSync(join(projectDir, 'skills-lock.json'), lock({ source: MIRROR, commit: A }));
+  assert.deepEqual(localVersion({ projectDir, skillDir: dir(), gitHead: () => B }), { local: A, source: MIRROR });
   const p2 = dir();
   assert.equal(localVersion({ projectDir: p2, skillDir: dir(), gitHead: () => B }).local, B);
   assert.equal(localVersion({ projectDir: p2, skillDir: dir(), gitHead: () => null }).local, null);
@@ -26,22 +29,22 @@ test('local version: lock commit wins, then git checkout, then unknown', () => {
 
 test('local version: finds a renamed entry by skillName; a lock entry without commit falls through', () => {
   const projectDir = dir();
-  writeFileSync(join(projectDir, 'skills-lock.json'), lock({ source: 'jpsantospm/a11y', skillName: 'a11y', commit: A }, 'a11y-kit'));
+  writeFileSync(join(projectDir, 'skills-lock.json'), lock({ source: MIRROR, skillName: 'a11y', commit: A }, 'a11y-kit'));
   assert.equal(localVersion({ projectDir, skillDir: dir(), gitHead: () => null }).local, A);
-  writeFileSync(join(projectDir, 'skills-lock.json'), lock({ source: 'jpsantospm/a11y' }));
+  writeFileSync(join(projectDir, 'skills-lock.json'), lock({ source: MIRROR }));
   assert.equal(localVersion({ projectDir, skillDir: dir(), gitHead: () => B }).local, B);
 });
 
 test('up to date, newer available (with compare URL), unknown local', async () => {
   const projectDir = dir();
-  writeFileSync(join(projectDir, 'skills-lock.json'), lock({ source: 'jpsantospm/a11y', commit: A }));
+  writeFileSync(join(projectDir, 'skills-lock.json'), lock({ source: MIRROR, commit: A }));
   assert.match(await updateCheck(base({ projectDir, lsRemote: async () => A })), /up to date/i);
   const out = await updateCheck(base({ projectDir }));
   assert.match(out, /newer kit is available/);
   assert.match(out, /npx skills update a11y/);
-  assert.match(out, new RegExp(`github.com/jpsantospm/a11y/compare/${A}...${B}`));
+  assert.match(out, new RegExp(`github.com/${MIRROR}/compare/${A}...${B}`));
   assert.equal(out.split('\n').length, 1);
-  assert.match(await updateCheck(base()), /Can.t tell.*npx skills add jpsantospm\/a11y/);
+  assert.match(await updateCheck(base()), new RegExp(`Can.t tell.*npx skills add ${MIRROR}`));
 });
 
 test('any remote failure prints one line and never throws', async () => {
@@ -86,8 +89,8 @@ test('cache is ignored when the local version changed', async () => {
 
 test('a lock entry with a ref (installed from a branch or tag) is compared with that ref, not HEAD', async () => {
   const projectDir = dir();
-  writeFileSync(join(projectDir, 'skills-lock.json'), lock({ source: 'jpsantospm/a11y', ref: 'real-run', commit: A }));
-  assert.deepEqual(localVersion({ projectDir, skillDir: dir() }), { local: A, source: 'jpsantospm/a11y', ref: 'real-run' });
+  writeFileSync(join(projectDir, 'skills-lock.json'), lock({ source: MIRROR, ref: 'real-run', commit: A }));
+  assert.deepEqual(localVersion({ projectDir, skillDir: dir() }), { local: A, source: MIRROR, ref: 'real-run' });
   const asked = [];
   const out = await updateCheck(base({ projectDir, lsRemote: async (url, ref) => { asked.push(ref); return A; } }));
   assert.deepEqual(asked, ['real-run']);
@@ -132,7 +135,7 @@ test('without .a11y/, the tmp cache is per project: one project\'s failure does 
 test('same answer from the kit folder and the project root', async () => {
   const { findProjectDir } = await import('./update-check.mjs');
   const project = dir();
-  writeFileSync(join(project, 'skills-lock.json'), lock({ source: 'jpsantospm/a11y', commit: A }));
+  writeFileSync(join(project, 'skills-lock.json'), lock({ source: MIRROR, commit: A }));
   const skillDir = join(project, '.agents', 'skills', 'a11y');
   mkdirSync(skillDir, { recursive: true });
   assert.equal(findProjectDir(skillDir), project);
@@ -145,8 +148,8 @@ test('same answer from the kit folder and the project root', async () => {
 
 test('the kit folder\'s own (or a parent\'s) lock is ignored: only the working folder counts', async () => {
   const cwd = dir(), kit = dir();
-  writeFileSync(join(cwd, 'skills-lock.json'), lock({ source: 'jpsantospm/a11y', commit: A }));
-  writeFileSync(join(kit, 'skills-lock.json'), lock({ source: 'jpsantospm/a11y', commit: B }));
+  writeFileSync(join(cwd, 'skills-lock.json'), lock({ source: MIRROR, commit: A }));
+  writeFileSync(join(kit, 'skills-lock.json'), lock({ source: MIRROR, commit: B }));
   assert.match(await updateCheck(base({ projectDir: cwd, skillDir: kit, lsRemote: async () => A })), /up to date/i);
   // no lock in the working folder: the kit folder's lock is not read
   assert.match(await updateCheck(base({ projectDir: dir(), skillDir: kit })), /Can.t tell/);
@@ -155,7 +158,7 @@ test('the kit folder\'s own (or a parent\'s) lock is ignored: only the working f
 test('the cache is written under the working folder', async () => {
   const cwd = dir(), kit = dir();
   mkdirSync(join(cwd, '.a11y')); mkdirSync(join(kit, '.a11y'));
-  writeFileSync(join(cwd, 'skills-lock.json'), lock({ source: 'jpsantospm/a11y', commit: A }));
+  writeFileSync(join(cwd, 'skills-lock.json'), lock({ source: MIRROR, commit: A }));
   await updateCheck(base({ projectDir: cwd, skillDir: kit }));
   assert.equal(readdirSync(join(cwd, '.a11y')).includes('update-check.json'), true);
   assert.equal(readdirSync(join(kit, '.a11y')).length, 0);
@@ -163,7 +166,7 @@ test('the cache is written under the working folder', async () => {
 
 test('compares the project\'s kit.commit too: behind says to update the skill and re-pin', async () => {
   const projectDir = dir();
-  writeFileSync(join(projectDir, 'skills-lock.json'), lock({ source: 'jpsantospm/a11y', commit: B }));
+  writeFileSync(join(projectDir, 'skills-lock.json'), lock({ source: MIRROR, commit: B }));
   writeFileSync(join(projectDir, 'a11y.config.json'), JSON.stringify({ kit: { commit: A } }));
   const out = await updateCheck(base({ projectDir, lsRemote: async () => B }));
   assert.match(out, /the pin \(`kit.commit`\) behind/);
@@ -182,7 +185,7 @@ test('commitToPin: kit.commit, then the lock, then the public repo\'s head (glob
   const d = dir();
   const never = async () => { throw new Error('no network expected'); };
   writeFileSync(join(d, 'a11y.config.json'), JSON.stringify({ kit: { commit: A } }));
-  writeFileSync(join(d, 'skills-lock.json'), lock({ source: 'jpsantospm/a11y', commit: B }));
+  writeFileSync(join(d, 'skills-lock.json'), lock({ source: MIRROR, commit: B }));
   assert.deepEqual(await commitToPin({ cwd: d, lsRemote: never }), { commit: A, note: null });
   writeFileSync(join(d, 'a11y.config.json'), JSON.stringify({ kit: { commit: 'short' } }));
   assert.deepEqual(await commitToPin({ cwd: d, lsRemote: never }), { commit: B, note: null });
@@ -198,9 +201,9 @@ test('installedCommit: the lock commit, found walking up from a subfolder; null 
   const sub = join(project, 'apps', 'web');
   mkdirSync(sub, { recursive: true });
   assert.equal(installedCommit(sub), null);
-  writeFileSync(join(project, 'skills-lock.json'), lock({ source: 'jpsantospm/a11y', commit: A }));
+  writeFileSync(join(project, 'skills-lock.json'), lock({ source: MIRROR, commit: A }));
   assert.equal(installedCommit(sub), A);
-  writeFileSync(join(project, 'skills-lock.json'), lock({ source: 'jpsantospm/a11y' }));
+  writeFileSync(join(project, 'skills-lock.json'), lock({ source: MIRROR }));
   assert.equal(installedCommit(sub), null);
 });
 
@@ -306,7 +309,7 @@ test('commitToPin with an invalid kit.source uses the mirror; the note names the
 
 test('a cache entry without a url is not trusted', async () => {
   const projectDir = dir(); mkdirSync(join(projectDir, '.a11y'));
-  writeFileSync(join(projectDir, 'skills-lock.json'), lock({ source: 'jpsantospm/a11y', commit: A }));
+  writeFileSync(join(projectDir, 'skills-lock.json'), lock({ source: MIRROR, commit: A }));
   writeFileSync(join(projectDir, '.a11y', 'update-check.json'), JSON.stringify({ checkedAt: 1_000_000, local: A, remote: A }));
   assert.match(await updateCheck(base({ projectDir, lsRemote: async () => B })), /newer kit/);
 });
