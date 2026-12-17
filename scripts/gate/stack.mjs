@@ -66,9 +66,10 @@ export async function runSetup(config, { logDir, env = {}, onEvent = () => {}, t
   const done = timed(onEvent, STACK_STEP.setup, { log: join(logDir, 'app-setup.log') });
   const running = { child: null }; // the setup command in flight, for the signal cleanup
   const cleanup = () => { killGroup(running.child); done(STACK_STATUS.fail); };
-  let isStopping = () => false;
-  try { await withSignalScope((scope) => { isStopping = scope.isStopping; return setupCommands(config, commands, { logDir, env, timeoutMs, running }); }, { cleanup, exit }); } catch (e) { if (!isStopping()) done(STACK_STATUS.fail); throw e; }
-  done(STACK_STATUS.ok);
+  await withSignalScope(async ({ isStopping }) => {
+    try { await setupCommands(config, commands, { logDir, env, timeoutMs, running }); } catch (e) { if (!isStopping()) done(STACK_STATUS.fail); throw e; }
+    if (!isStopping()) done(STACK_STATUS.ok);
+  }, { cleanup, exit });
 }
 
 const killGroup = (child) => { if (child?.pid) try { process.kill(-child.pid, 'SIGKILL'); } catch { /* already gone */ } };

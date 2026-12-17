@@ -185,6 +185,7 @@ test('a setup timeout kills the command\'s whole process group', async () => {
 });
 
 test('SIGINT during app setup kills the setup, reports the step failed and exits 130', async () => {
+  // the process.emit calls are safe: node --test runs each file in its own process
   const { dir, config } = await setup();
   const pidFile = join(dir, 'pid');
   config.stack.app.setup = [`sleep 30 & echo $! > ${pidFile}; wait`];
@@ -201,7 +202,7 @@ test('SIGINT during app setup kills the setup, reports the step failed and exits
   assert.deepEqual(events.map((e) => [e.step, e.status]), [['setup', 'start'], ['setup', 'fail']]);
 });
 
-test('a real SIGINT during app setup exits the process with 130', async () => {
+test('a real SIGINT during app setup exits the process with 130', async (t) => {
   const { dir, config } = await setup();
   const pidFile = join(dir, 'pid');
   config.stack.app.setup = [`sleep 30 & echo $! > ${pidFile}; wait`];
@@ -209,8 +210,10 @@ test('a real SIGINT during app setup exits the process with 130', async () => {
   writeFileSync(script, `import { runSetup } from ${JSON.stringify(new URL('./stack.mjs', import.meta.url).href)};
 await runSetup(${JSON.stringify(config)}, { logDir: ${JSON.stringify(join(dir, 'logs'))} });`);
   const p = spawn(process.execPath, [script], { stdio: 'ignore' });
+  let pid;
+  t.after(() => { p.kill('SIGKILL'); if (pid) try { process.kill(pid, 'SIGKILL'); } catch { /* already gone */ } });
   const exited = new Promise((r) => p.once('close', (code) => r(code)));
-  const pid = await waitFor(readPid(pidFile));
+  pid = await waitFor(readPid(pidFile));
   p.kill('SIGINT');
   assert.equal(await exited, 130);
   await waitFor(() => !alive(pid));
