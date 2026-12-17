@@ -5,7 +5,7 @@ import { spawnSync } from 'node:child_process';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { parse } from 'yaml';
-import { fillTemplate as fillWith, parseBlocks, render, lintReportPath, detectProject, nodeVersionWarning } from './fill.mjs';
+import { fillTemplate as fillWith, parseBlocks, render, lintReportPath, detectProject, nodeVersionWarning, projectNodeWarning } from './fill.mjs';
 import { envNames } from '../../config.mjs';
 import { exampleConfig } from '../../config.test-helper.mjs';
 
@@ -361,7 +361,7 @@ test('nodeVersionWarning: warns for a major below 24, in the forms a version fil
 });
 
 test('nodeVersionWarning: silent for 24 or later, aliases and anything unparseable', () => {
-  for (const text of ['24', 'v24.1.0', '25.x', '100', 'lts/*', 'lts/iron', 'node', 'latest', '', 'banana']) assert.equal(nodeVersionWarning('.nvmrc', text), null, text);
+  for (const text of ['24', 'v24.1.0', '25.x', '100', 'lts/*', 'lts/krypton', 'node', 'latest', '', 'banana']) assert.equal(nodeVersionWarning('.nvmrc', text), null, text);
 });
 
 test('main warns on stderr when the project pins a Node below 24, and still prints the workflow', () => {
@@ -374,4 +374,42 @@ test('main warns on stderr when the project pins a Node below 24, and still prin
   assert.match(r.stdout, /node-version-file: \.nvmrc/);
   writeFileSync(join(dir, '.nvmrc'), '24\n');
   assert.equal(run().stderr, '');
+});
+
+test('nodeVersionWarning: reads the first line that is not empty or a comment (CRLF, BOM)', () => {
+  for (const [text, major] of [['20\r\n', '20'], ['# x\n20', '20'], ['20\n# c', '20'], ['\ufeff\r\n# c\r\n\r\n  22  \r\n', '22']]) {
+    assert.match(nodeVersionWarning('.nvmrc', text), new RegExp(`says Node ${major};`), JSON.stringify(text));
+  }
+  assert.equal(nodeVersionWarning('.nvmrc', '# 20\n24\n'), null);
+  assert.equal(nodeVersionWarning('.nvmrc', '# only a comment\n'), null);
+});
+
+test('nodeVersionWarning: old LTS codenames and ^ / ~ ranges warn; newer codenames, lts/* and >= do not', () => {
+  assert.match(nodeVersionWarning('.nvmrc', 'lts/iron'), /says Node 20;/);
+  assert.match(nodeVersionWarning('.nvmrc', 'LTS/Jod\n'), /says Node 22;/);
+  assert.match(nodeVersionWarning('.nvmrc', '^20'), /says Node 20;/);
+  assert.match(nodeVersionWarning('.nvmrc', '~20.11'), /says Node 20;/);
+  for (const text of ['lts/krypton', 'lts/*', 'lts/unknown', 'node', '>=20', '^24', '~24.1']) assert.equal(nodeVersionWarning('.nvmrc', text), null, text);
+});
+
+test('projectNodeWarning: no file, or a file that cannot be read, gives no warning', () => {
+  assert.equal(projectNodeWarning(tmp(), null), null);
+  const dir = tmp();
+  mkdirSync(join(dir, '.nvmrc'));
+  assert.equal(projectNodeWarning(dir, '.nvmrc'), null);
+  assert.equal(projectNodeWarning(dir, 'missing'), null);
+});
+
+test('main: an unreadable .nvmrc (a directory) still exits 0 with no warning; .node-version names itself in the warning', () => {
+  const dir = tmp({ 'package.json': '{}', 'package-lock.json': '{}', 'a11y.config.json': JSON.stringify(onDisk({ kit: { commit: COMMIT } })) });
+  mkdirSync(join(dir, '.nvmrc'));
+  const run = () => spawnSync(process.execPath, [join(import.meta.dirname, 'fill.mjs'), '--config', join(dir, 'a11y.config.json')], { encoding: 'utf8' });
+  const bad = run();
+  assert.equal(bad.status, 0);
+  assert.equal(bad.stderr, '');
+  assert.match(bad.stdout, /node-version-file: \.nvmrc/);
+  const dir2 = tmp({ 'package.json': '{}', 'package-lock.json': '{}', '.node-version': 'lts/iron\n', 'a11y.config.json': JSON.stringify(onDisk({ kit: { commit: COMMIT } })) });
+  const r = spawnSync(process.execPath, [join(import.meta.dirname, 'fill.mjs'), '--config', join(dir2, 'a11y.config.json')], { encoding: 'utf8' });
+  assert.equal(r.status, 0);
+  assert.match(r.stderr, /^a11y ci: \.node-version says Node 20; .*Raise \.node-version to 24/);
 });
