@@ -103,7 +103,7 @@ export async function updateCheck({ projectDir = process.cwd(), skillDir = resol
     const pin = kitPin(projectDir);
     // The source to compare with: the config's, then the lock's, then the mirror. A lock's ref belongs to the lock's source.
     const { url, slug, note } = resolveSource(pin.source ?? lockVersion.source, pin.source === null ? 'lock' : 'config');
-    const ref = pin.source || note ? undefined : lockVersion.ref;
+    const ref = pin.source === null && lockVersion.source && !note ? lockVersion.ref : undefined;
     const say = (line) => (line && note ? line + note : line);
     if (!local && !pin.commit && isLocalSource(lockEntry(lockDir))) return say("The skill was installed from a local folder, so there is no remote to compare it with; no update check.");
     if (!local && !pin.commit) return say(`Can't tell which kit version is installed (no commit in skills-lock.json). Reinstall the skill with \`npx skills add ${KIT_SLUG}\` to get update checks.`);

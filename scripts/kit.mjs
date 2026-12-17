@@ -46,6 +46,7 @@ export const SOURCE_FROM = {
 
 /** A raw source and its origin (`SOURCE_FROM` key) → `{ url, slug, source, note }`. An empty or invalid source falls back to the mirror (never let an unchecked value reach git): `source` is null then, and `note` says so when it was invalid. */
 export function resolveSource(raw, from) {
+  if (!Object.hasOwn(SOURCE_FROM, from)) throw new Error(`resolveSource: unknown origin ${from}`);
   const repo = raw ? repoFromSource(raw) : null;
   if (repo) return { ...repo, source: raw, note: '' };
   return { ...repoFromSource(null), source: null, note: raw ? SOURCE_FROM[from] : '' };

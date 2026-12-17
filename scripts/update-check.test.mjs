@@ -277,7 +277,19 @@ test('commitToPin with kit.source "" pins to the mirror, no note about the sourc
   writeFileSync(join(d, 'a11y.config.json'), JSON.stringify({ kit: { source: '' } }));
   const r = await commitToPin({ cwd: d, lsRemote: async (url) => { assert.equal(url, DEFAULT_SOURCE); return A; } });
   assert.equal(r.commit, A);
+  assert.match(r.note, /the public repo's current commit/);
   assert.doesNotMatch(r.note, /not a valid source/);
+});
+
+test('a lock ref is not sent to another source: kit.source "" or an invalid lock source', async () => {
+  for (const [cfg, src] of [[{ kit: { source: '' } }, 'someone/a11y'], [{}, 'ext::sh -c id']]) {
+    const projectDir = dir();
+    writeFileSync(join(projectDir, 'a11y.config.json'), JSON.stringify(cfg));
+    writeFileSync(join(projectDir, 'skills-lock.json'), lock({ source: src, ref: 'br', commit: A }));
+    const asked = [];
+    await updateCheck(base({ projectDir, lsRemote: async (url, ref) => { asked.push(ref); return A; } }));
+    assert.deepEqual(asked, [undefined]);
+  }
 });
 
 test('commitToPin with an invalid kit.source uses the mirror; the note names the source', async () => {
