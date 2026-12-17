@@ -28,7 +28,7 @@ import { loadConfig, selectFlows, lintEnabled } from '../config.mjs';
  * @typedef {import('../walk/result.mjs').FlowResult} FlowResult
  * @typedef {import('../walk/result.mjs').Group} Group
  * @typedef {import('../output.mjs').ResultLine} ResultLine
- * @typedef {FlowResult[] | { results?: FlowResult[], groups?: Group[] }} WalkReturn  What a walk returns (see `asWalk`).
+ * @typedef {import('../walk/result.mjs').WalkReturn} WalkReturn
  * @typedef {{ code: number, findings: Finding[], lines: ResultLine[], output: string, seedEntries?: KnownFailure[], newEntries?: KnownFailure[] }} Outcome  What `runGate` returns.
  */
 
@@ -38,7 +38,7 @@ export { GATE_SOURCES };
  * @param {import('../config.mjs').Config} config @param {string[]} lintPaths @returns {string | null} */
 export function lintMissing(config, lintPaths) {
   if (!lintEnabled(config) || lintPaths.length) return null;
-  const { tool, command } = /** @type {{ tool: string, command?: string }} */ (config.stack.lint); // lintEnabled: it is set
+  const { tool, command } = /** @type {import('../config.mjs').Lint} */ (config.stack.lint); // lintEnabled: it is set
   const shown = FULL_SHA.test(config.kit?.commit ?? '') ? expandKit(command, config.kit.commit, kitSource(config)) : command; // `<a11y>` becomes the pinned command
   return `the config says the project lints with ${tool} but no --lint <report> was given (run \`${shown}\` to produce one)`;
 }
