@@ -14,6 +14,7 @@ import { FULL_SHA, expandKit, kitSource } from '../kit.mjs';
 import { managedStack, walkPerState } from './stack.mjs';
 import { anchored } from '../clock.mjs';
 import { LEVEL_OPTIONS, openOutput, linesText } from '../output.mjs';
+import { asWalk, walkProblems } from '../walk/result.mjs';
 import { snapshotFlagsRefusal } from '../walk/snapshot.mjs';
 import { stackProgress } from './progress.mjs';
 import { loadConfig, selectFlows, lintEnabled } from '../config.mjs';
@@ -41,9 +42,6 @@ export function knownFailuresAt(ref, path, git = (args) => execFileSync('git', a
   }
 }
 
-/** A walk returns the results (unmanaged) or { results, groups } (managed, per data state). */
-const asWalk = (w) => (Array.isArray(w) ? { results: w, groups: [] } : { results: w?.results, groups: w?.groups ?? [] });
-
 /** What a verdict adds to the outcome besides the lines: the seed entries to write (none on a dry run), the paste-ready entries of the new findings. */
 const EXTRA = {
   [VERDICT_KINDS.SEED]: (v, seedOpts) => (seedOpts.dryRun ? undefined : { seedEntries: v.seedEntries }),
@@ -64,7 +62,6 @@ const EXTRA = {
  */
 export async function runGate({ walk, confirm, lint, knownFailures = [], seed: seedOpts, baseRef, baseKnown, configFlows, updateSnapshots = false, snapshotsDir = 'docs.snapshots', knownFailuresPath, newEntriesPath }) {
   let flows = [], groups = [], lintFindings = [];
-  const { walkProblems } = walk || confirm ? await import('../walk/run.mjs') : {}; // loaded only when walking: a lint-only gate needs none of the kit's dependencies
   const problems = [];
   if (!walk && !lint) problems.push('nothing to check: no walk and no lint report');
   if (walk) {

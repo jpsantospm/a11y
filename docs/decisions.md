@@ -14,6 +14,7 @@ Why the kit is built the way it is, and the decisions taken with their dates. Ea
 | Gate rules, flags, exit codes | `scripts/gate/README.md`; why in `references/failure-baseline-gate.md` |
 | The gate's verdict: what gates, in which order | `scripts/gate/verdict.mjs` |
 | The gate's result text: every verdict kind rendered as lines, shared blocks built once | `scripts/gate/result-text.mjs` |
+| The walk's result contract: how a result is read, when it is valid (the gate imports it, so a lint-only gate loads no browser tooling) | `scripts/walk/result.mjs` |
 | Config steps as browser actions (the stepper) | `scripts/walk/steps.mjs` |
 | Loading a config: parse, validate, defaults | `scripts/config.mjs` (the rules in `scripts/static/validate-config.mjs`; the `validate` command is `scripts/static/validate.mjs`) |
 | The entry contract: each command script exports `main(argv)` → exit code and ends with `runIfMain`; fail code 2 for gate, start and stop (they always exited 2), 1 for the rest | `scripts/cli.mjs` |
