@@ -4,7 +4,7 @@ import { mkdtempSync, mkdirSync, writeFileSync, readFileSync, readdirSync } from
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { execFileSync } from 'node:child_process';
-import { lsRemoteArgs, updateCheck, localVersion, installedCommit } from './update-check.mjs';
+import { lsRemoteArgs, updateCheck, localVersion, installedCommit, commitToPin, findProjectDir } from './update-check.mjs';
 import { DEFAULT_SOURCE } from './kit.mjs';
 
 // The mirror as a skills lock names it. Written out here, not imported from kit.mjs: these tests pin the user-facing text.
@@ -133,7 +133,6 @@ test('without .a11y/, the tmp cache is per project: one project\'s failure does 
 });
 
 test('same answer from the kit folder and the project root', async () => {
-  const { findProjectDir } = await import('./update-check.mjs');
   const project = dir();
   writeFileSync(join(project, 'skills-lock.json'), lock({ source: MIRROR, commit: A }));
   const skillDir = join(project, '.agents', 'skills', 'a11y');
@@ -181,7 +180,6 @@ test('compares the project\'s kit.commit too: behind says to update the skill an
 });
 
 test('commitToPin: kit.commit, then the lock, then the public repo\'s head (global install)', async () => {
-  const { commitToPin } = await import('./update-check.mjs');
   const d = dir();
   const never = async () => { throw new Error('no network expected'); };
   writeFileSync(join(d, 'a11y.config.json'), JSON.stringify({ kit: { commit: A } }));
@@ -235,7 +233,6 @@ test('the source to compare with: kit.source, then the lock, then the mirror; no
 });
 
 test('commitToPin asks kit.source for the current commit', async () => {
-  const { commitToPin } = await import('./update-check.mjs');
   const d = dir();
   writeFileSync(join(d, 'a11y.config.json'), JSON.stringify({ kit: { source: 'github:someone/a11y' } }));
   const r = await commitToPin({ cwd: d, lsRemote: async (url) => { assert.equal(url, 'https://github.com/someone/a11y.git'); return A; } });
@@ -275,7 +272,6 @@ test('an invalid kit.source or lock source never reaches ls-remote; the mirror i
 });
 
 test('commitToPin with kit.source "" pins to the mirror, no note about the source', async () => {
-  const { commitToPin } = await import('./update-check.mjs');
   const d = dir();
   writeFileSync(join(d, 'a11y.config.json'), JSON.stringify({ kit: { source: '' } }));
   const r = await commitToPin({ cwd: d, lsRemote: async (url) => { assert.equal(url, DEFAULT_SOURCE); return A; } });
@@ -296,7 +292,6 @@ test('a lock ref is not sent to another source: kit.source "" or an invalid lock
 });
 
 test('commitToPin with an invalid kit.source uses the mirror; the note names the source', async () => {
-  const { commitToPin } = await import('./update-check.mjs');
   const d = dir();
   writeFileSync(join(d, 'a11y.config.json'), JSON.stringify({ kit: { source: '--upload-pack=x' } }));
   const urls = [];
@@ -315,7 +310,6 @@ test('a cache entry without a url is not trusted', async () => {
 });
 
 test('a lock-only form in kit.source is refused like any invalid config source: mirror and note', async () => {
-  const { commitToPin } = await import('./update-check.mjs');
   const d = dir();
   writeFileSync(join(d, 'a11y.config.json'), JSON.stringify({ kit: { source: 'u@git.example.com:team/a11y.git' } }));
   const r = await commitToPin({ cwd: d, lsRemote: async (url) => { assert.equal(url, DEFAULT_SOURCE); return A; } });
