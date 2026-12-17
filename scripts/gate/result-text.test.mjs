@@ -9,7 +9,8 @@ const entry = (id, flow = 'sign-in', rule = 'r', target = id) => ({ ...f(id, rul
 const snap = (id) => ({ id, flow: 'sign-in', checkpoint: 'nav', rule: 'aria-snapshot-changed', target: 'getByRole("navigation")', severity: 'required', source: 'structure', message: 'ARIA snapshot "nav" differs\n- a\n+ b' });
 const judged = (over = {}) => ({ kind: VERDICT_KINDS.JUDGED, code: 0, findings: [], newFailures: [], stale: [], snapshotFails: [], unstable: [], confirmed: [], skipped: [], judged: [], acceptedCount: 0, ignoredCount: 0, ...over });
 const report = (over = {}) => ({ kind: VERDICT_KINDS.REPORT, code: 0, findings: [], required: [], others: { recommended: 0, optional: 0, 'needs-human': 0 }, snapshotFails: [], ...over });
-const ctx = (over = {}) => ({ groupText: [], snapshotResults: [], orphans: [], snapshotsDir: 'docs.snapshots', updateSnapshots: false, knownFailuresPath: 'docs/kf.json', walked: true, knownFailures: [], ...over });
+const snaps = (over = {}) => ({ results: [], orphans: [], dir: 'docs.snapshots', update: false, ...over });
+const ctx = (over = {}) => ({ groups: [], flows: [], snapshots: snaps(), knownFailuresPath: 'docs/kf.json', walked: true, knownFailures: [], ...over });
 const text = (v, c, view) => linesText(resultText(v, ctx(c)), view);
 const last = (lines) => lines.at(-1);
 
@@ -116,15 +117,15 @@ test('sections are separated by one blank line; the closing sentence and the ver
 
 test('written snapshots are listed; the summary line only with --update-snapshots', () => {
   const snapshotResults = [{ file: 'a.yml', status: 'same' }, { file: 'b.yml', status: 'created' }, { file: 'c.yml', status: 'pruned' }];
-  const t = text(judged(), { snapshotResults, updateSnapshots: true });
+  const t = text(judged(), { snapshots: snaps({ results: snapshotResults, update: true }) });
   assert.match(t, /Snapshot created: b\.yml\nSnapshot pruned: c\.yml\nSnapshots: 1 created, 0 updated, 1 pruned, 1 unchanged\./);
-  assert.doesNotMatch(text(judged(), { snapshotResults }), /unchanged/);
+  assert.doesNotMatch(text(judged(), { snapshots: snaps({ results: snapshotResults }) }), /unchanged/);
 });
 
 test('no snapshot files: one line, in every mode', () => {
   const snapshotResults = [{ file: 'docs/a.yml', status: 'skipped' }, { file: 'docs/b.yml', status: 'skipped' }];
   for (const v of [judged(), report()]) {
-    const t = text(v, { snapshotResults, snapshotsDir: 'docs/snaps' });
+    const t = text(v, { snapshots: snaps({ results: snapshotResults, dir: 'docs/snaps' }) });
     assert.equal(t.match(/No ARIA snapshots in docs\/snaps: snapshot compare skipped \(write them with --update-snapshots\)/g).length, 1);
     assert.doesNotMatch(t, /Snapshot skipped/);
   }
@@ -132,8 +133,8 @@ test('no snapshot files: one line, in every mode', () => {
 
 test('orphan snapshot files: the same warning in JUDGED and REPORT, with how to delete them', () => {
   const warning = /Orphan snapshot files \(1\): no step produces them, not failing\. Delete them, or run with --update-snapshots --prune-snapshots\.\n {2}- docs\/old\.yml/;
-  assert.match(text(judged(), { orphans: ['docs/old.yml'] }), warning);
-  assert.match(text(report(), { orphans: ['docs/old.yml'] }), warning);
+  assert.match(text(judged(), { snapshots: snaps({ orphans: ['docs/old.yml'] }) }), warning);
+  assert.match(text(report(), { snapshots: snaps({ orphans: ['docs/old.yml'] }) }), warning);
 });
 
 test('REPORT: required findings grouped by rule, FOUND last with its tally', () => {
@@ -170,8 +171,8 @@ test('REPORT: snapshot differences keep their own heading, without "not known fa
 
 test('REPORT: the snapshot summary shows with --update-snapshots', () => {
   const snapshotResults = [{ file: 'a.yml', status: 'created' }];
-  assert.match(text(report(), { snapshotResults, updateSnapshots: true }), /Snapshots: 1 created, 0 updated, 0 pruned, 0 unchanged\./);
-  assert.doesNotMatch(text(report(), { snapshotResults }), /Snapshots:/);
+  assert.match(text(report(), { snapshots: snaps({ results: snapshotResults, update: true }) }), /Snapshots: 1 created, 0 updated, 0 pruned, 0 unchanged\./);
+  assert.doesNotMatch(text(report(), { snapshots: snaps({ results: snapshotResults }) }), /Snapshots:/);
 });
 
 test('"Lint only" is said when no walk ran, in JUDGED and REPORT', () => {
@@ -179,6 +180,12 @@ test('"Lint only" is said when no walk ran, in JUDGED and REPORT', () => {
     assert.match(text(v, { walked: false }), /^Lint only: the browser walk was not run\.$/m);
     assert.doesNotMatch(text(v, { walked: true }), /Lint only/);
   }
+});
+
+test('state groups: each one a heading with its flows and gated counts; an unwalked one is a single line; an error line under a failed one', () => {
+  const groups = [{ state: undefined, flows: ['sign-in'] }, { state: 'subscribed', flows: ['a', 'b'], error: 'x' }];
+  const t = text(judged(), { groups, flows: [{ flow: 'sign-in', findings: [f('a')], checkpoints: ['cp'] }] });
+  assert.match(t, /^State base: sign-in \(1\)\nState subscribed: not walked, 2 flows\n {2}error: x\n/);
 });
 
 test('an unknown kind throws', () => {
