@@ -6,9 +6,10 @@ import { validateConfig, withDefaults } from './static/validate-config.mjs';
 /**
  * @typedef {{ id: string, priority?: string, steps: { valueEnv?: string }[] }} Flow  A flow as the kit's scripts read it: its id, whether it is `main` and the steps' env names.
  * @typedef {{ time: string, timeZone: string, since?: number }} Clock  The pinned time of `stack.clock`; `since` is added when a run starts (`anchored` in clock.mjs).
+ * @typedef {{ tool: string, command?: string }} Lint  `stack.lint`: the lint tool, and the command that produces its report (required unless the tool is `none`).
  * @typedef {{
  *   kit: { commit: string, source?: string },
- *   stack: { clock?: Clock, lint?: { tool: string, command?: string } },
+ *   stack: { clock?: Clock, lint?: Lint },
  *   flows?: Flow[],
  *   docs: { rawOutput: string, snapshots: string },
  *   gate: { knownFailures: string },

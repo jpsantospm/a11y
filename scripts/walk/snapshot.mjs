@@ -6,6 +6,7 @@ import { SEVERITY, SOURCE, makeFinding } from '../findings.mjs';
 export const SNAPSHOT_RULES = Object.freeze({ CHANGED: 'aria-snapshot-changed', MISSING: 'aria-snapshot-missing' });
 /** What a comparison or a walk did with one file. `pruned` is an orphan deleted with --prune-snapshots; `skipped` a missing file the gate does not compare (no snapshot exists yet). */
 export const SNAPSHOT_STATUS = Object.freeze({ SAME: 'same', CREATED: 'created', UPDATED: 'updated', CHANGED: 'changed', MISSING: 'missing', PRUNED: 'pruned', SKIPPED: 'skipped' });
+/** @typedef {{ file: string, status: string }} SnapshotResult  One snapshot file a walk matched or wrote; `status` is a SNAPSHOT_STATUS. */
 export const SNAPSHOT_WCAG = Object.freeze(['1.3.1', '4.1.2']);
 
 export const isSnapshotFinding = (f) => Object.values(SNAPSHOT_RULES).includes(f?.rule);

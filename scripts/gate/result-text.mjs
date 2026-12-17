@@ -12,8 +12,7 @@ import { SNAPSHOT_STATUS, snapshotSummary } from '../walk/snapshot.mjs';
  * @typedef {import('./verdict.mjs').Unstable} Unstable
  * @typedef {import('../walk/result.mjs').FlowResult} FlowResult
  * @typedef {import('../walk/result.mjs').Group} Group
- * @typedef {{ file: string, status: string }} SnapshotResult
- * @typedef {{ results: SnapshotResult[], orphans: string[], dir: string, update: boolean }} SnapshotContext
+ * @typedef {{ results: import('../walk/snapshot.mjs').SnapshotResult[], orphans: string[], dir: string, update: boolean }} SnapshotContext
  * @typedef {{ groups: Group[], flows: FlowResult[], snapshots: SnapshotContext, knownFailuresPath: string, walked: boolean, knownFailures: KnownFailure[] | null, baseRef?: string, baseKnown?: KnownFailure[] | null | 'failed', configFlows?: string[], seedOpts?: import('./verdict.mjs').SeedOpts, newEntriesPath?: string }} Context  What the text needs besides the verdict (see `resultText`).
  */
 
