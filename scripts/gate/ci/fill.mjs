@@ -79,11 +79,22 @@ export function detectProject(dir) {
 
 const KIT_NODE_MAJOR = 24;
 
-/** A warning line when a Node version file states a major below the kit's minimum (`20`, `v22.11.0`, `22.x`); aliases such as `lts/*` and anything unparseable give null. */
+// The Node major each old LTS codename stands for (`lts/iron` in .nvmrc); newer or unknown codenames and `lts/*` are not checked.
+const LTS_MAJOR = Object.freeze({ argon: 4, boron: 6, carbon: 8, dubnium: 10, erbium: 12, fermium: 14, gallium: 16, hydrogen: 18, iron: 20, jod: 22 });
+
+/** A warning line when a Node version file states a major below the kit's minimum (`20`, `v22.11.0`, `22.x`, `^20`, `~20.11`, `lts/iron`); aliases such as `lts/*` and anything unparseable give null. */
 export function nodeVersionWarning(file, text) {
-  const m = /^v?(\d+)(?:\.(?:\d+|x|\*)){0,2}$/i.exec(text.trim());
-  if (!m || Number(m[1]) >= KIT_NODE_MAJOR) return null;
-  return `${file} says Node ${m[1]}; the kit needs Node ${KIT_NODE_MAJOR} or later, so the a11y job will run it below its minimum. Raise ${file} to ${KIT_NODE_MAJOR}, or change the setup-node step in the generated workflow.`;
+  const line = text.split(/\r?\n/).map((l) => l.replace(/^\ufeff/, '').trim()).find((l) => l && !l.startsWith('#')) ?? '';
+  const version = /^[\^~]?v?(\d+)(?:\.(?:\d+|x|\*)){0,2}$/i.exec(line);
+  const major = version ? Number(version[1]) : LTS_MAJOR[/^lts\/([a-z]+)$/i.exec(line)?.[1].toLowerCase()];
+  if (major === undefined || major >= KIT_NODE_MAJOR) return null;
+  return `${file} says Node ${major}; the kit needs Node ${KIT_NODE_MAJOR} or later, so the a11y job will run it below its minimum. Raise ${file} to ${KIT_NODE_MAJOR}, or change the setup-node step in the generated workflow.`;
+}
+
+/** The warning for the project's Node version file, or null when there is none or it cannot be read: the file never stops `a11y ci`. */
+export function projectNodeWarning(dir, file) {
+  if (!file) return null;
+  try { return nodeVersionWarning(file, readFileSync(join(dir, file), 'utf8')); } catch { return null; }
 }
 
 /**
@@ -148,7 +159,7 @@ export function main(argv = process.argv.slice(2)) {
   const { root, projectPath } = gitLocation(dir);
   const project = detectProject(dir);
   const text = fillTemplate(readFileSync(TEMPLATE, 'utf8'), config, { commit: config.kit?.commit, project, projectPath });
-  const warning = project.nodeVersionFile && nodeVersionWarning(project.nodeVersionFile, readFileSync(join(dir, project.nodeVersionFile), 'utf8'));
+  const warning = projectNodeWarning(dir, project.nodeVersionFile);
   if (warning) console.error(`a11y ci: ${warning}`);
   // A subfolder of a repository: GitHub only reads <git root>/.github/workflows, and two apps must not share a file name.
   const out = values.out ?? (projectPath ? join(root, '.github', 'workflows', `a11y-${projectPath.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '')}.yml`) : '.github/workflows/a11y.yml');
