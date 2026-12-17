@@ -61,7 +61,8 @@ export function knownFailuresAt(ref, path, git = (args) => execFileSync('git', a
 }
 
 /** What a verdict adds to the outcome besides the lines: the seed entries to write (none on a dry run), the paste-ready entries of the new findings.
- * @type {Partial<Record<Verdict['kind'], (v: any, seedOpts?: SeedOpts) => object | undefined>>} */
+ * Kept apart from `resultText` (result-text.mjs), which only turns a verdict into text: this is data for the caller, and only two kinds have any.
+ * @type {{ [K in Verdict['kind']]?: (v: Extract<Verdict, { kind: K }>, seedOpts?: SeedOpts) => Partial<Outcome> | undefined }} */
 const EXTRA = {
   [VERDICT_KINDS.SEED]: (v, seedOpts) => (/** @type {SeedOpts} */ (seedOpts).dryRun ? undefined : { seedEntries: v.seedEntries }),
   [VERDICT_KINDS.JUDGED]: (v) => ({ newEntries: newEntries(v.newFailures) }),
@@ -115,7 +116,7 @@ export async function runGate({ walk, confirm, lint, knownFailures = [], seed: s
   });
   const result = await verdict({ flows, lintFindings, linted: Boolean(lint), knownFailures, seed: seedOpts, confirm: secondWalk });
   const lines = resultText(result, { groups, flows, snapshots: { results: snapshotResults, orphans, dir: snapshotsDir, update: updateSnapshots }, knownFailuresPath: knownFailuresPath ?? 'the known-failures file', walked: Boolean(walk), knownFailures, baseRef, baseKnown, configFlows, seedOpts, newEntriesPath });
-  return outcome(result.code, result.findings, lines, EXTRA[result.kind]?.(result, seedOpts));
+  return outcome(result.code, result.findings, lines, /** @type {((v: Verdict, seedOpts?: SeedOpts) => Partial<Outcome> | undefined) | undefined} */ (EXTRA[result.kind])?.(result, seedOpts)); // TS can't correlate the kind with its handler;
 }
 
 /** Real walk through the shared walkFlows: only axe, the dialog check and rendered-html run.
