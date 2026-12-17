@@ -53,7 +53,7 @@ Known failures are matched on a normalised target: list positions (`:nth-child()
 
 **Snapshots are optional.** When no `*.yml` file exists anywhere under `docs.snapshots`, the walk does not compare: a missing file is not a finding, and the gate prints one line, `No ARIA snapshots in <dir>: snapshot compare skipped (write them with --update-snapshots)`, with no effect on the exit code. As soon as one snapshot file exists, the above applies to every `ariaSnapshot` step. `a11y walk` on its own still reports a missing file.
 
-`--update-snapshots` (also on `a11y walk`) writes the files instead of comparing, prints `Snapshot created|updated: <file>` for each that changed, and reports no snapshot findings, then `Snapshots: N created, N updated, N pruned, N unchanged.`. Run it locally after an intended change; it is refused (exit 2) when `CI` is set. `*.yml` files in a walked flow's folder that no step produces are listed as orphans (not failing); add `--prune-snapshots` (only with `--update-snapshots`) to delete them.
+`--update-snapshots` (also on `a11y walk`) writes the files instead of comparing, prints `Snapshot created|updated: <file>` for each that changed, and reports no snapshot findings, then `Snapshots: N created, N updated, N pruned, N unchanged.`. Run it locally after an intended change; it is refused when `CI` is set (the gate exits 2, the walk 1). `*.yml` files in a walked flow's folder that no step produces are listed as orphans (not failing); add `--prune-snapshots` (only with `--update-snapshots`) to delete them.
 
 ### Confirmed by a second walk
 
