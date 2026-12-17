@@ -51,7 +51,7 @@ jobs:
           # a11y:block node-from-nvmrc
           node-version-file: <PROJECT_PREFIX><NODE_VERSION_FILE>
           # a11y:else
-          node-version: 20
+          node-version: 24
           # a11y:end
           # a11y:block project-install
           cache: <PM_CACHE>
