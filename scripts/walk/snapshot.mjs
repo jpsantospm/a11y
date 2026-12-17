@@ -17,10 +17,10 @@ export const snapshotPath = (dir, flow, name, width) => join(dir, flow, `${name}
 /** Whether any `*.yml` snapshot file exists under `dir`. */
 export const hasSnapshotFiles = (dir) => existsSync(dir) && readdirSync(dir, { recursive: true }).some((f) => String(f).endsWith('.yml'));
 
-/** Exit-2 reason when --update-snapshots is asked for in CI (it would rewrite the baseline of the run it should judge), else null. */
+/** Refusal reason when --update-snapshots is asked for in CI (it would rewrite the baseline of the run it should judge), else null. */
 const ciRefusal = (env = process.env) => (env.CI ? '--update-snapshots is refused when CI is set: update snapshots locally and commit the files' : null);
 
-/** Exit-2 reason for a bad --update-snapshots / --prune-snapshots combination in the parsed `values` (CI refusal first), else null. */
+/** Refusal reason for a bad --update-snapshots / --prune-snapshots combination in the parsed `values` (CI refusal first), else null. */
 export const snapshotFlagsRefusal = (values, env = process.env) => (values['update-snapshots'] ? ciRefusal(env) : values['prune-snapshots'] ? '--prune-snapshots needs --update-snapshots' : null);
 
 /** Absolute paths of the files the flow's `ariaSnapshot` steps write (one per width when the step has `widths`). */
