@@ -313,3 +313,14 @@ test('main: progress on stderr, result on stdout, levels and flags', async (t) =
   assert.equal((await run(['--quiet', '--verbose'])).code, 1);
   assert.deepEqual(err.mock.calls.map((c) => c.arguments[0]), ['--quiet and --verbose cannot be used together']);
 });
+
+test('main: refused snapshot flags exit 1 before any config or browser is touched', async (t) => {
+  const err = t.mock.method(console, 'error', () => {});
+  const refuse = async (argv, env = {}) => main(argv, { stdout: fakeStream(), stderr: fakeStream(), env });
+  assert.equal(await refuse(['--update-snapshots'], { CI: 'true' }), 1);
+  assert.equal(await refuse(['--prune-snapshots']), 1);
+  assert.deepEqual(err.mock.calls.map((c) => c.arguments[0]), [
+    '--update-snapshots is refused when CI is set: update snapshots locally and commit the files',
+    '--prune-snapshots needs --update-snapshots',
+  ]);
+});
