@@ -71,7 +71,7 @@ export function volatileLines(knownFailures) {
 }
 
 /** The state groups as one section; nothing for an unmanaged walk. */
-const groupSection = (groups, flows) => (groups?.length ? section(groupLines(groups, flows)) : []);
+const groupSection = (groups, flows) => (groups.length ? section(groupLines(groups, flows)) : []);
 
 /** The problems of a walk or a lint report, under the state groups: the gate could not finish. */
 export function problemLines(groups, flows, problems) {
