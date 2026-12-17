@@ -5,7 +5,7 @@ import { spawnSync } from 'node:child_process';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { parse } from 'yaml';
-import { fillTemplate as fillWith, parseBlocks, render, lintReportPath, detectProject, nodeVersionWarning, projectNodeWarning, KIT_NODE_MAJOR } from './fill.mjs';
+import { fillTemplate as fillWith, parseBlocks, render, lintReportPath, detectProject, nodeVersionWarning, projectNodeWarning, KIT_NODE_MAJOR, nodeMajorFromEngines } from './fill.mjs';
 import { envNames } from '../../config.mjs';
 import { exampleConfig } from '../../config.test-helper.mjs';
 
@@ -429,4 +429,24 @@ test("the kit's own CI uses the Node minimum from engines.node", () => {
   const versions = Object.values(ci.jobs).flatMap((j) => j.steps ?? []).filter((s) => s.uses?.startsWith('actions/setup-node')).map((s) => s.with['node-version']);
   assert.ok(versions.length > 0);
   for (const v of versions) assert.equal(v, enginesMajor);
+});
+
+test('nodeMajorFromEngines accepts only ">=N"', () => {
+  assert.equal(nodeMajorFromEngines('>=24'), 24);
+  for (const bad of ['^24', '>=24.1', '>= 24', undefined]) {
+    assert.throws(() => nodeMajorFromEngines(bad), (e) => e.message.includes(`engines.node is ${JSON.stringify(bad)}`), String(bad));
+  }
+});
+
+// Prose that states the current minimum, tied to engines.node. docs/decisions.md is a dated log and is left out on purpose: a bump gets a new entry.
+test('every current-state Node minimum in the docs and skill names the engines major', () => {
+  const root = join(import.meta.dirname, '..', '..', '..');
+  const patterns = [/\bNode (\d+)\b/g, /node-version: (\d+)/g, /Node is below (\d+)/g, /major below (\d+)/g];
+  const files = ['README.md', 'scripts/gate/README.md', 'skills/a11y/SKILL.md', 'skills/a11y/modes/setup.md', 'skills/a11y/modes/gate.md'];
+  for (const f of files) {
+    const text = readFileSync(join(root, f), 'utf8');
+    const found = patterns.flatMap((re) => [...text.matchAll(re)].map((m) => Number(m[1])));
+    assert.ok(found.length > 0, `${f} states no Node minimum: drop it from this list`);
+    for (const n of found) assert.equal(n, enginesMajor, `${f} says ${n}, engines.node says ${enginesMajor}`);
+  }
 });

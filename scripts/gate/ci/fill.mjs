@@ -77,13 +77,15 @@ export function detectProject(dir) {
   return { nodeVersionFile, packageManager: yarnClassic ? 'yarn-classic' : lock[1] };
 }
 
-// The kit's minimum Node major, read from its own package.json engines.node (`>=N`); package.json ships with the package.
-export const KIT_NODE_MAJOR = (() => {
-  const range = JSON.parse(readFileSync(resolve(import.meta.dirname, '..', '..', '..', 'package.json'), 'utf8')).engines?.node;
+/** The Node major from an `engines.node` range; only `>=N` is accepted, anything else throws naming the value. */
+export function nodeMajorFromEngines(range) {
   const m = /^>=(\d+)$/.exec(range ?? '');
   if (!m) throw new Error(`package.json engines.node is ${JSON.stringify(range)}: expected ">=N" (the Node minimum the CI workflow is filled from)`);
   return Number(m[1]);
-})();
+}
+
+// The kit's minimum Node major, read from its own package.json (it ships with the package).
+export const KIT_NODE_MAJOR = nodeMajorFromEngines(JSON.parse(readFileSync(resolve(import.meta.dirname, '..', '..', '..', 'package.json'), 'utf8')).engines?.node);
 
 // The Node major each old LTS codename stands for (`lts/iron` in .nvmrc); newer or unknown codenames and `lts/*` are not checked.
 const LTS_MAJOR = Object.freeze({ argon: 4, boron: 6, carbon: 8, dubnium: 10, erbium: 12, fermium: 14, gallium: 16, hydrogen: 18, iron: 20, jod: 22 });
