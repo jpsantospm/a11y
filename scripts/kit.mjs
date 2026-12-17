@@ -1,4 +1,6 @@
-// The kit's pin and how a command names the CLI. One place for both.
+// The kit's source, its pin and how a command names the CLI. One place for all three.
+import { readFileSync } from 'node:fs';
+import { join } from 'node:path';
 
 /** A full, lower-case git commit sha: the only form `kit.commit` accepts. */
 export const FULL_SHA = /^[0-9a-f]{40}$/;
@@ -7,6 +9,8 @@ export const FULL_SHA = /^[0-9a-f]{40}$/;
 export const KIT_REPO = 'github:jpsantospm/a11y';
 /** `owner/repo` of the mirror. */
 export const KIT_SLUG = KIT_REPO.replace(/^github:/, '');
+/** The mirror as a URL `git ls-remote` takes. */
+export const DEFAULT_SOURCE = `https://github.com/${KIT_SLUG}.git`;
 
 /** The forms `kit.source` accepts (the ones npm can pin with `#<commit>`); the schema's pattern is the same. It keeps `-`, whitespace, `#` and shell characters out, because the value reaches `npx` and `git ls-remote`. */
 export const KIT_SOURCE = new RegExp(String.raw`^(?!.*\.\.)(?:github:[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+|git\+ssh://(?!-)[A-Za-z0-9_.-]+@(?!-)[A-Za-z0-9.-]+(?::[0-9]+)?/[A-Za-z0-9_./-]+|git\+https://(?!-)[A-Za-z0-9.-]+(?::[0-9]+)?/[A-Za-z0-9_./-]+)$`);
@@ -19,3 +23,34 @@ export const kitCommand = (commit, source = KIT_REPO) => `npx -y ${source}${comm
 
 /** Replaces the `<a11y>` placeholder in a config command with the pinned CLI command. */
 export const expandKit = (command, commit, source = KIT_REPO) => (command ?? '').replaceAll('<a11y>', kitCommand(commit, source));
+
+/** The scp-like SSH form `user@host:path` that `skills add <git url>` writes to a lock. No port, no `::`, no leading `-` or `/`, no `..`. Not valid for kit.source, which keeps `git+ssh://`. */
+const LOCK_SCP = /^(?!-)[A-Za-z0-9_.-]+@(?!-)[A-Za-z0-9.-]+:(?![-/])(?!.*\.\.)[A-Za-z0-9_./-]+$/;
+
+/** The accepted source forms of KIT_SOURCE, plus what a skills lock holds (`owner/repo`, a plain https URL, the scp form) → the URL to ls-remote and the GitHub `owner/repo` slug for the compare link (null on other hosts). Empty → the mirror. Anything else (`ext::`, `file:`, a leading `-`) → null. */
+export function repoFromSource(source) {
+  if (!source) return { url: DEFAULT_SOURCE, slug: KIT_SLUG };
+  if (KIT_SOURCE.test(source)) source = source.replace(/^git\+/, '');
+  else if (!/^\w[\w.-]*\/[\w.-]+$/.test(source) && !/^https:\/\/\w[\w.-]*(:\d+)?\/[\w./-]+$/.test(source) && !LOCK_SCP.test(source)) return null;
+  if (source.startsWith('github:')) source = source.slice(7);
+  if (/^[\w.-]+\/[\w.-]+$/.test(source)) return { url: `https://github.com/${source}.git`, slug: source };
+  const m = source.match(/^https:\/\/github\.com\/([\w.-]+\/[\w.-]+?)(?:\.git)?\/?$/);
+  return { url: source, slug: m?.[1] ?? null };
+}
+
+/** A raw source (from `from`: 'config' or 'lock') → `{ url, slug, source, note }`. An empty or invalid source falls back to the mirror (never let an unchecked value reach git): `source` is null then, and `note` says so when it was invalid. */
+export function resolveSource(raw, from) {
+  const repo = raw ? repoFromSource(raw) : null;
+  if (repo) return { ...repo, source: raw, note: '' };
+  const note = !raw ? '' : from === 'config' ? ' kit.source is not a valid source; using the default.' : " The skill's source in skills-lock.json is not a valid source; using the default.";
+  return { ...repoFromSource(null), source: null, note };
+}
+
+/** Parsed JSON of a file, or null when it is missing or broken. */
+export function readJson(path) { try { return JSON.parse(readFileSync(path, 'utf8')); } catch { return null; } }
+
+/** The pin in `<dir>/a11y.config.json` (only in `dir` itself): `kit.commit` (a full sha, else null) and `kit.source` as written (null when not set). Tolerant: a missing or broken config gives nulls, never an error. It stays apart from config.mjs so update-check works on a broken config. */
+export function kitPin(dir = process.cwd()) {
+  const kit = readJson(join(dir, 'a11y.config.json'))?.kit;
+  return { commit: FULL_SHA.test(kit?.commit ?? '') ? kit.commit : null, source: kit?.source === undefined ? null : String(kit.source) };
+}
