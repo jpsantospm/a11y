@@ -294,7 +294,7 @@ export async function main(argv = process.argv.slice(2), { stdout = process.stdo
   const { values } = parseArgs({ args: argv, options: { config: { type: 'string' }, url: { type: 'string' }, out: { type: 'string' }, flow: { type: 'string' }, widths: { type: 'string' }, evidence: { type: 'string', default: 'browser' }, 'update-snapshots': { type: 'boolean', default: false }, 'prune-snapshots': { type: 'boolean', default: false }, ...LEVEL_OPTIONS } });
   const { refusal: outputRefusal, report, print } = openOutput(values, { stdout, stderr, env });
   const refusal = outputRefusal ?? snapshotFlagsRefusal(values, env);
-  if (refusal) { console.error(refusal); return 2; }
+  if (refusal) { console.error(refusal); return 1; }
   const out = (...lines) => print(lines);
   let run;
   try { run = resolveRun({ ...values, config: values.config ?? 'a11y.config.json', configGiven: values.config !== undefined }); } catch (e) { console.error(e.message); return 1; }
