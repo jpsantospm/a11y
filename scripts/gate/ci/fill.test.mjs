@@ -6,7 +6,7 @@ import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { parse } from 'yaml';
-import { fillTemplate as fillWith, parseBlocks, render, lintReportPath, detectProject } from './fill.mjs';
+import { fillTemplate as fillWith, parseBlocks, render, lintReportPath, detectProject, nodeVersionWarning } from './fill.mjs';
 import { envNames } from '../../config.mjs';
 import { exampleConfig } from '../../config.test-helper.mjs';
 
@@ -351,4 +351,28 @@ test('kit.source is used for <A11Y> and <a11y> in the lint command', () => {
   const out = fillTemplate(template, { ...exampleConfig(), ...config });
   assert.ok(out.includes(`npx -y ${source}#$A11Y_COMMIT a11y`));
   assert.ok(!out.includes('github:jpsantospm/a11y'));
+});
+
+test('nodeVersionWarning: warns for a major below 24, in the forms a version file uses', () => {
+  for (const [text, major] of [['20\n', '20'], ['v22.11.0', '22'], ['22.x', '22'], ['  18.20.4  \n', '18'], ['v23', '23']]) {
+    const w = nodeVersionWarning('.nvmrc', text);
+    assert.match(w, new RegExp(`^\\.nvmrc says Node ${major}; the kit needs Node 24 or later`));
+    assert.match(w, /Raise \.nvmrc to 24/);
+  }
+});
+
+test('nodeVersionWarning: silent for 24 or later, aliases and anything unparseable', () => {
+  for (const text of ['24', 'v24.1.0', '25.x', '100', 'lts/*', 'lts/iron', 'node', 'latest', '', 'banana']) assert.equal(nodeVersionWarning('.nvmrc', text), null, text);
+});
+
+test('main warns on stderr when the project pins a Node below 24, and still prints the workflow', () => {
+  const dir = tmp({ 'package.json': '{}', 'package-lock.json': '{}', '.nvmrc': '20\n', 'a11y.config.json': JSON.stringify(onDisk({ kit: { commit: COMMIT } })) });
+  const run = () => spawnSync(process.execPath, [join(dirname(fileURLToPath(import.meta.url)), 'fill.mjs'), '--config', join(dir, 'a11y.config.json')], { encoding: 'utf8' });
+  const r = run();
+  assert.equal(r.status, 0);
+  assert.match(r.stderr, /^a11y ci: \.nvmrc says Node 20; the kit needs Node 24 or later/);
+  assert.doesNotMatch(r.stdout, /says Node/);
+  assert.match(r.stdout, /node-version-file: \.nvmrc/);
+  writeFileSync(join(dir, '.nvmrc'), '24\n');
+  assert.equal(run().stderr, '');
 });
