@@ -9,7 +9,7 @@ import { realPath } from '../scripts/cli.mjs'; // node built-ins only: lint-only
 import { KIT_REPO } from '../scripts/kit.mjs';
 import { HANDLED_SIGNALS, signalExitCode } from '../scripts/signals.mjs';
 
-const root = join(dirname(fileURLToPath(import.meta.url)), '..');
+const root = join(import.meta.dirname, '..');
 const require = createRequire(import.meta.url);
 
 /** `script` runs with node; `file` is printed (the second entry with --light); `tool` is a package bin resolved from this package's own dependencies. */
