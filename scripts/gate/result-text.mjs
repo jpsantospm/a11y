@@ -31,6 +31,10 @@ const plain = (text, opts) => resultLine(ROLES.PLAIN, text, opts);
 const dim = (text, opts) => resultLine(ROLES.DIM, text, opts);
 /** @param {string} text @param {Partial<ResultLine>} [opts] */
 const warn = (text, opts) => resultLine(ROLES.WARN, text, opts);
+/** @param {string} text @param {Partial<ResultLine>} [opts] */
+const heading = (text, opts) => resultLine(ROLES.HEADING, text, opts);
+/** @param {string} text @param {Partial<ResultLine>} [opts] */
+const pass = (text, opts) => resultLine(ROLES.PASS, text, opts);
 /** @param {number} code @param {string} text */
 const verdictLine = (code, text) => resultLine(code ? ROLES.FAIL : ROLES.PASS, text);
 const verboseHint = () => plain('  Run with --verbose to see their ids and selectors.', { view: 'brief' });
@@ -54,7 +58,7 @@ export function seedSummary(entries) {
 export function groupLines(groups, results) {
   const byFlow = new Map(results.map((r) => [r.flow, gatedOf([r]).length]));
   return groups.flatMap((g) => [
-    resultLine(ROLES.HEADING, g.flows.some((id) => byFlow.has(id))
+    heading(g.flows.some((id) => byFlow.has(id))
       ? `State ${stateLabel(g)}: ${g.flows.map((id) => `${id} (${byFlow.has(id) ? byFlow.get(id) : 'not walked'})`).join(', ')}`
       : `State ${stateLabel(g)}: not walked, ${plural(g.flows.length, 'flow')}`),
     ...(g.error ? [fail(`  error: ${g.error}`)] : []),
@@ -104,13 +108,18 @@ export function volatileLines(knownFailures) {
  * @param {Group[]} groups @param {FlowResult[]} flows @returns {ResultLine[]} */
 const groupSection = (groups, flows) => (groups.length ? section(groupLines(groups, flows)) : []);
 
+/** The text of a gate that produced no valid result: the problems, then the closing lines. `notes` go before "No valid result".
+ * @param {string} title @param {string[]} problems @param {string} closingText @param {ResultLine[]} [notes] @returns {ResultLine[]} */
+const couldNotFinish = (title, problems, closingText, notes = []) => [
+  ...section([fail(title), ...problems.map((p) => plain(`  - ${p}`))]),
+  ...section([...notes, plain('No valid result, so the gate fails. It never passes silently.'), fail(closingText)])];
+
 /** The problems of a walk or a lint report, under the state groups: the gate could not finish.
  * @param {Group[]} groups @param {FlowResult[]} flows @param {string[]} problems @returns {ResultLine[]} */
 export function problemLines(groups, flows, problems) {
   return [...groupSection(groups, flows),
-    ...section([fail(`Gate could not finish: ${plural(problems.length, 'problem')}.`), ...problems.map((p) => plain(`  - ${p}`))]),
-    ...section([plain('Known failures were not compared, because of the problems above.'), plain('No valid result, so the gate fails. It never passes silently.'),
-      fail(`COULD NOT FINISH: ${plural(problems.length, 'problem')}.`)])];
+    ...couldNotFinish(`Gate could not finish: ${plural(problems.length, 'problem')}.`, problems, `COULD NOT FINISH: ${plural(problems.length, 'problem')}.`,
+      [plain('Known failures were not compared, because of the problems above.')])];
 }
 
 /** @param {Finding[]} fails @param {string} heading @returns {ResultLine[]} */
@@ -140,17 +149,17 @@ const closing = (code, text) => section([dim('Automated checks cover only part o
 function seedText({ seedEntries: entries, unstable, snapshotFails }, { groups, flows, seedOpts }) {
   const [title, ...rest] = seedSummary(entries).trimEnd().split('\n');
   const known = plural(entries.length, 'known failure');
-  return [...groupSection(groups, flows), ...section([resultLine(ROLES.HEADING, title), plain(rest.join('\n'))]), ...volatileLines(entries), ...unstableLines(unstable),
-    ...(seedOpts.dryRun ? section([resultLine(ROLES.PASS, `DRY RUN: ${known} would be seeded, nothing written. ${seedOpts.file} is unchanged.`)])
+  return [...groupSection(groups, flows), ...section([heading(title), plain(rest.join('\n'))]), ...volatileLines(entries), ...unstableLines(unstable),
+    ...(seedOpts.dryRun ? section([pass(`DRY RUN: ${known} would be seeded, nothing written. ${seedOpts.file} is unchanged.`)])
       : section([plain(`Seeded ${known} into ${seedOpts.file}. Give each a reason and a ticket.`),
         ...(snapshotFails.length ? [warn(`${plural(snapshotFails.length, 'ARIA snapshot difference')} ${snapshotFails.length === 1 ? 'was' : 'were'} not seeded: accept them with --update-snapshots.`)] : []),
-        resultLine(ROLES.PASS, `SEEDED: ${known}.`)]))];
+        pass(`SEEDED: ${known}.`)]))];
 }
 
 /** @param {import('./verdict.mjs').Report} v @param {Context} c @returns {ResultLine[]} */
 function reportText({ code, required, others, snapshotFails }, c) {
   const out = [...groupSection(c.groups, c.flows)];
-  if (required.length) out.push(...section([resultLine(ROLES.HEADING, `Found ${plural(required.length, 'required finding')} in ${plural(new Set(required.map((f) => f.rule)).size, 'rule')}:`), ...ruleRows(required),
+  if (required.length) out.push(...section([heading(`Found ${plural(required.length, 'required finding')} in ${plural(new Set(required.map((f) => f.rule)).size, 'rule')}:`), ...ruleRows(required),
     verboseHint()]));
   const counts = Object.entries(others).filter(([, n]) => n).map(([severity, n]) => `${n} ${severity}`);
   out.push(...section([plain(counts.length ? `Also found: ${counts.join(', ')} (not required).` : 'No recommended, optional or needs-human findings.')]),
@@ -200,8 +209,7 @@ export function resultText(v, context) {
       fail(`Not seeding: ${v.file} already has ${plural(v.entries, 'entry', 'entries')}. Use --force to overwrite them (their reasons and tickets are lost).`),
       fail(`COULD NOT FINISH: not seeding, nothing was written (${plural(v.entries, 'existing entry', 'existing entries')}).`)];
     case VERDICT_KINDS.CONFIRM_FAILED: return [...groupSection(context.groups, context.flows),
-      ...section([fail(`Gate could not finish: the second walk (${v.ids.join(', ')}) failed.`), ...v.problems.map((p) => plain(`  - ${p}`))]),
-      ...section([plain('No valid result, so the gate fails. It never passes silently.'), fail(`COULD NOT FINISH: the second walk failed (${plural(v.problems.length, 'problem')}).`)])];
+      ...couldNotFinish(`Gate could not finish: the second walk (${v.ids.join(', ')}) failed.`, v.problems, `COULD NOT FINISH: the second walk failed (${plural(v.problems.length, 'problem')}).`)];
     case VERDICT_KINDS.SEED: return seedText(v, /** @type {Context & { seedOpts: import('./verdict.mjs').SeedOpts }} */ (context)); // a SEED verdict only exists when seeding
     case VERDICT_KINDS.REPORT: return reportText(v, context);
     case VERDICT_KINDS.JUDGED: return judgedText(v, context);
