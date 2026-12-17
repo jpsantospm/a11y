@@ -15,7 +15,7 @@ export async function withSignalScope(fn, { cleanup, exit = process.exit }) {
   const onSignal = (sig) => {
     if (stopping) return;
     stopping = true;
-    Promise.resolve().then(() => cleanup(sig)).catch(() => {}).finally(() => { exit(signalExitCode(sig)); off(); });
+    Promise.resolve().then(() => cleanup(sig)).catch(() => {}).finally(() => { off(); exit(signalExitCode(sig)); });
   };
   const handlers = HANDLED_SIGNALS.map((sig) => [sig, () => onSignal(sig)]);
   const off = () => { for (const [sig, h] of handlers) process.off(sig, h); };

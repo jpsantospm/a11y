@@ -66,7 +66,8 @@ export async function runSetup(config, { logDir, env = {}, onEvent = () => {}, t
   const done = timed(onEvent, STACK_STEP.setup, { log: join(logDir, 'app-setup.log') });
   const running = { child: null }; // the setup command in flight, for the signal cleanup
   const cleanup = () => { killGroup(running.child); done(STACK_STATUS.fail); };
-  try { await withSignalScope(() => setupCommands(config, commands, { logDir, env, timeoutMs, running }), { cleanup, exit }); } catch (e) { done(STACK_STATUS.fail); throw e; }
+  let isStopping = () => false;
+  try { await withSignalScope((scope) => { isStopping = scope.isStopping; return setupCommands(config, commands, { logDir, env, timeoutMs, running }); }, { cleanup, exit }); } catch (e) { if (!isStopping()) done(STACK_STATUS.fail); throw e; }
   done(STACK_STATUS.ok);
 }
 
@@ -110,7 +111,7 @@ export async function withStack(config, state, fn, opts = {}) {
   }
 }
 
-async function runStack(config, state, label, fn, { logDir, timeoutMs = STACK_TIMEOUT_MS, stopMs = 5000, onEvent = () => {}, exit }) {
+async function runStack(config, state, label, fn, { logDir, timeoutMs = STACK_TIMEOUT_MS, stopMs = 5000, onEvent = () => {} }) {
   const safe = label.replace(/[^a-z0-9._-]/gi, '-');
   const { mockStart, appEnv } = stackFor(config, state);
   const ready = config.stack?.mockBackend?.ready;
@@ -151,7 +152,7 @@ async function runStack(config, state, label, fn, { logDir, timeoutMs = STACK_TI
       await up(STACK_STEP.app, config.stack.app.start, { ...appEnv, ...clockEnv(clock, { ...process.env, ...appEnv }) }, baseUrl);
       onEvent({ step: STACK_STEP.ready, status: STACK_STATUS.ok, state: label });
       return await fn();
-    }, { cleanup: () => Promise.resolve(starting).catch(() => {}).then(stopAll), exit });
+    }, { cleanup: () => Promise.resolve(starting).catch(() => {}).then(stopAll) });
   } catch (e) { failure = e; } finally { await stopAll(); }
   if (failure) { if (stopErrors.length) failure.message += `; also could not stop: ${stopErrors.join('; ')}`; throw failure; }
   if (stopErrors.length) throw Object.assign(new Error(`could not stop the stack: ${stopErrors.join('; ')}`), { results: result });
