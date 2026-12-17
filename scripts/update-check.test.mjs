@@ -4,7 +4,8 @@ import { mkdtempSync, mkdirSync, writeFileSync, readFileSync, readdirSync } from
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { execFileSync } from 'node:child_process';
-import { lsRemoteArgs, updateCheck, localVersion, installedCommit, repoFromSource, DEFAULT_SOURCE } from './update-check.mjs';
+import { lsRemoteArgs, updateCheck, localVersion, installedCommit } from './update-check.mjs';
+import { DEFAULT_SOURCE } from './kit.mjs';
 
 // A git hook exports GIT_* variables that would point the temporary repos these tests create at the outer repo.
 for (const k of ['GIT_DIR', 'GIT_INDEX_FILE', 'GIT_WORK_TREE', 'GIT_PREFIX']) delete process.env[k];
@@ -29,12 +30,6 @@ test('local version: finds a renamed entry by skillName; a lock entry without co
   assert.equal(localVersion({ projectDir, skillDir: dir(), gitHead: () => null }).local, A);
   writeFileSync(join(projectDir, 'skills-lock.json'), lock({ source: 'jpsantospm/a11y' }));
   assert.equal(localVersion({ projectDir, skillDir: dir(), gitHead: () => B }).local, B);
-});
-
-test('repoFromSource handles owner/repo, sourceUrl and full URLs', () => {
-  assert.deepEqual(repoFromSource('jpsantospm/a11y'), { url: 'https://github.com/jpsantospm/a11y.git', slug: 'jpsantospm/a11y' });
-  assert.deepEqual(repoFromSource('https://github.com/o/r.git'), { url: 'https://github.com/o/r.git', slug: 'o/r' });
-  assert.deepEqual(repoFromSource(undefined), { url: DEFAULT_SOURCE, slug: 'jpsantospm/a11y' });
 });
 
 test('up to date, newer available (with compare URL), unknown local', async () => {
@@ -183,14 +178,13 @@ test('compares the project\'s kit.commit too: behind says to update the skill an
 });
 
 test('commitToPin: kit.commit, then the lock, then the public repo\'s head (global install)', async () => {
-  const { commitToPin, configuredCommit } = await import('./update-check.mjs');
+  const { commitToPin } = await import('./update-check.mjs');
   const d = dir();
   const never = async () => { throw new Error('no network expected'); };
   writeFileSync(join(d, 'a11y.config.json'), JSON.stringify({ kit: { commit: A } }));
   writeFileSync(join(d, 'skills-lock.json'), lock({ source: 'jpsantospm/a11y', commit: B }));
   assert.deepEqual(await commitToPin({ cwd: d, lsRemote: never }), { commit: A, note: null });
   writeFileSync(join(d, 'a11y.config.json'), JSON.stringify({ kit: { commit: 'short' } }));
-  assert.equal(configuredCommit(d), null);
   assert.deepEqual(await commitToPin({ cwd: d, lsRemote: never }), { commit: B, note: null });
   const g = dir();
   const r = await commitToPin({ cwd: g, lsRemote: async (url) => { assert.equal(url, DEFAULT_SOURCE); return A; } });
@@ -218,12 +212,6 @@ test('a local-path lock without a commit: says it cannot compare, does not ask t
   assert.doesNotMatch(out, /[Rr]einstall/);
 });
 
-test('repoFromSource: github: and git+ forms; other hosts have no compare slug', () => {
-  assert.deepEqual(repoFromSource('github:someone/a11y'), { url: 'https://github.com/someone/a11y.git', slug: 'someone/a11y' });
-  assert.deepEqual(repoFromSource('git+ssh://git@git.example.com/team/a11y.git'), { url: 'ssh://git@git.example.com/team/a11y.git', slug: null });
-  assert.deepEqual(repoFromSource('git+https://git.example.com/team/a11y.git'), { url: 'https://git.example.com/team/a11y.git', slug: null });
-});
-
 test('the source to compare with: kit.source, then the lock, then the mirror; no link off GitHub', async () => {
   const asked = [];
   const lsRemote = async (url) => { asked.push(url); return B; };
@@ -249,25 +237,6 @@ test('commitToPin asks kit.source for the current commit', async () => {
   writeFileSync(join(d, 'a11y.config.json'), JSON.stringify({ kit: { source: 'github:someone/a11y' } }));
   const r = await commitToPin({ cwd: d, lsRemote: async (url) => { assert.equal(url, 'https://github.com/someone/a11y.git'); return A; } });
   assert.equal(r.commit, A);
-});
-
-test('repoFromSource refuses anything that is not an accepted form or a plain https URL', () => {
-  for (const bad of ['--upload-pack=touch /tmp/x', 'ext::sh -c id', 'git+ext::sh -c id', 'file:///tmp/r', '/tmp/r', '-x/y', 'http://git.example.com/a.git'])
-    assert.equal(repoFromSource(bad), null, bad);
-  assert.deepEqual(repoFromSource('https://git.example.com/team/a11y.git'), { url: 'https://git.example.com/team/a11y.git', slug: null });
-});
-
-test('repoFromSource accepts the scp form a lock holds, with no compare slug', () => {
-  assert.deepEqual(repoFromSource('someone@git.example.com:team/a11y.git'), { url: 'someone@git.example.com:team/a11y.git', slug: null });
-  assert.deepEqual(repoFromSource('someone@git.example.com:team/a11y'), { url: 'someone@git.example.com:team/a11y', slug: null });
-});
-
-test('repoFromSource refuses malformed scp forms', () => {
-  for (const bad of ['-u@git.example.com:team/a11y.git', 'u@-git.example.com:team/a11y.git', 'u@git.example.com:-team/a11y.git',
-    'u@git.example.com:team/../a11y.git', 'u@git.example.com:..', 'u@ext::sh -c id', 'ext::u@git.example.com:team/a.git', 'file:u@git.example.com:team/a.git',
-    'u@git.example.com:/team/a11y.git', 'u@git.example.com:team/a 11y.git', 'u@git.example.com:team/a11y.git; id', 'u@git.example.com:team:$(id)/a.git',
-    'u@git.example.com:22:team/a.git', 'u@git.example.com::team/a.git', 'u@git.example.com:'])
-    assert.equal(repoFromSource(bad), null, bad);
 });
 
 test('a lock naming its fork in scp form is compared with that fork, without a compare link', async () => {

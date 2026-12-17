@@ -1,11 +1,12 @@
 #!/usr/bin/env node
-// The a11y CLI: one bin, subcommands dispatch to the scripts. Run with `npx -y github:jpsantospm/a11y#<commit> a11y <command>`.
+// The a11y CLI: one bin, subcommands dispatch to the scripts. Run with `npx -y <source>#<commit> a11y <command>`.
 import { spawn } from 'node:child_process';
 import { createRequire } from 'node:module';
 import { readFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { realPath } from '../scripts/cli.mjs'; // node built-ins only: lint-only runs need no dependencies
+import { KIT_REPO } from '../scripts/kit.mjs';
 import { HANDLED_SIGNALS, signalExitCode } from '../scripts/signals.mjs';
 
 const root = join(dirname(fileURLToPath(import.meta.url)), '..');
@@ -27,7 +28,7 @@ export const COMMANDS = {
   'install-browser': { tool: '@playwright/test', args: ['install', 'chromium'], help: 'Install the Playwright Chromium the walk needs (--with-deps in CI)' },
 };
 
-const HELP = `a11y <command> [args]\n\nRun: npx -y github:jpsantospm/a11y#<commit> a11y <cmd>\nA project can run its own fork: set kit.source in a11y.config.json.\n\n${Object.entries(COMMANDS).map(([n, c]) => `  ${n.padEnd(16)}${c.help}`).join('\n')}\n`;
+const HELP = `a11y <command> [args]\n\nRun: npx -y ${KIT_REPO}#<commit> a11y <cmd>\nA project can run its own fork: set kit.source in a11y.config.json.\n\n${Object.entries(COMMANDS).map(([n, c]) => `  ${n.padEnd(16)}${c.help}`).join('\n')}\n`;
 
 /** The bin file of a dependency, read from its package.json (`exports` hides the bin path). */
 const binOf = (pkg) => {

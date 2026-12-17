@@ -6,6 +6,7 @@ import Ajv2020 from 'ajv/dist/2020.js';
 import addFormats from 'ajv-formats';
 import { afterChain } from '../flows.mjs';
 import { instantIn } from '../clock.mjs';
+import { KIT_SLUG } from '../kit.mjs';
 import { decideTrack, EU_MEMBERS } from './triage.mjs';
 
 const here = dirname(fileURLToPath(import.meta.url));
@@ -33,7 +34,7 @@ function describe(err) {
   return `${where}: ${err.message}${err.params && err.params.additionalProperty ? ` "${err.params.additionalProperty}"` : ''}`;
 }
 
-const FIND_COMMIT = "the skill's commit from skills-lock.json, else the first field of `git ls-remote https://github.com/jpsantospm/a11y HEAD`";
+const FIND_COMMIT = `the skill's commit from skills-lock.json, else the first field of \`git ls-remote https://github.com/${KIT_SLUG} HEAD\``;
 export const MISSING_KIT = `kit.commit is missing: add it with ${FIND_COMMIT} (configs written before 2026-11-28 lack it)`;
 
 /** The problems of a config, as messages; empty when valid. Leaves `config` as it is (the schema's defaults are applied to a copy). */
