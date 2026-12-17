@@ -13,7 +13,7 @@ import { readLintReportFiles } from './lint-readers.mjs';
 import { FULL_SHA, expandKit, kitSource } from '../kit.mjs';
 import { managedStack, walkPerState } from './stack.mjs';
 import { anchored } from '../clock.mjs';
-import { reporter, styler, useColor, LEVEL, LEVEL_OPTIONS, levelOf, section, colorLines, linesText } from '../output.mjs';
+import { reporter, styler, useColor, LEVEL, LEVEL_OPTIONS, levelOf, colorLines, linesText } from '../output.mjs';
 import { stackProgress } from './progress.mjs';
 import { loadConfig, selectFlows, lintEnabled } from '../config.mjs';
 import { ciRefusal } from '../walk/snapshot.mjs';
