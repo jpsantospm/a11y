@@ -8,8 +8,8 @@
  * @typedef {{ results?: FlowResult[], groups: Group[] }} Walk  A normalised walk (see `asWalk`); `results` is missing when the walk returned something else.
  */
 
-/** A walk returns the results (unmanaged) or { results, groups } (managed, per data state). */
-/** @param {FlowResult[] | { results?: FlowResult[], groups?: Group[] }} w @returns {Walk} */
+/** A walk returns the results (unmanaged) or { results, groups } (managed, per data state).
+ * @param {FlowResult[] | { results?: FlowResult[], groups?: Group[] }} w @returns {Walk} */
 export const asWalk = (w) => (Array.isArray(w) ? { results: w, groups: [] } : { results: w?.results, groups: w?.groups ?? [] });
 
 /** Problems of one normalised walk ({ results, groups }): a failed group, a flow with errors, no findings list or no scan checkpoint; with `flows` (the ids asked for), also a flow that returned no result. Throws when the walk returned no flows.

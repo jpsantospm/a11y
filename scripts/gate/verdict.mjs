@@ -26,16 +26,16 @@ export const GATE_SOURCES = [SOURCE.AXE, SOURCE.DIALOG, SOURCE.RENDERED_HTML, SO
 
 /** @param {FlowResult[]} results @returns {Finding[]} */
 const findingsOf = (results) => results.flatMap((r) => (Array.isArray(r.findings) ? r.findings : []));
-/** Snapshot differences gate on their own: a snapshot is accepted by updating the file, never by a known-failures entry. */
-/** @type {(results: FlowResult[]) => Finding[]} */
+/** Snapshot differences gate on their own: a snapshot is accepted by updating the file, never by a known-failures entry.
+ * @type {(results: FlowResult[]) => Finding[]} */
 export const snapshotsOf = (results) => findingsOf(results).filter(isSnapshotFinding);
 /** @type {(results: FlowResult[]) => Finding[]} */
 export const gatedOf = (results) => findingsOf(results).filter((f) => GATE_SOURCES.includes(f.source));
-/** What gates: the walk's gated findings plus the lint report's. */
-/** @type {(flows: FlowResult[], lintFindings: Finding[]) => Finding[]} */
+/** What gates: the walk's gated findings plus the lint report's.
+ * @type {(flows: FlowResult[], lintFindings: Finding[]) => Finding[]} */
 export const gatedFindings = (flows, lintFindings) => [...gatedOf(flows), ...lintFindings.filter((f) => GATE_SOURCES.includes(f.source))];
-/** A missing file is a failure at once: a second walk could not change it. Only a difference is confirmed. */
-/** @type {(f: Finding) => boolean} */
+/** A missing file is a failure at once: a second walk could not change it. Only a difference is confirmed.
+ * @type {(f: Finding) => boolean} */
 export const isDifference = (f) => f.rule === SNAPSHOT_RULES.CHANGED;
 
 /** What kind of verdict: the shape of the result depends on it. */

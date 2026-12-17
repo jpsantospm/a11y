@@ -178,6 +178,9 @@ export function withSetups(flows, known) {
  * A flow that fails records its error and keeps its findings; the run goes on.
  * `snapshotsOptional` (the gate): when no snapshot file exists under docs.snapshots, a missing file is `skipped`, not a finding.
  * Returns [{ flow, findings (one per id), checkpoints, skipped, widths, html, errors }]. `skipped` = skipped at every width.
+ * @param {import('../config.mjs').Config} config
+ * @param {import('../config.mjs').Flow[]} flows
+ * @param {{ widths?: number[], baseUrl?: string, evidence?: string, env?: NodeJS.ProcessEnv, log?: (message: string) => void, report?: import('../output.mjs').Output['report'], only?: string[], updateSnapshots?: boolean, pruneSnapshots?: boolean, snapshotsOptional?: boolean }} [options]
  */
 export async function walkFlows(config, flows, { widths, baseUrl, evidence = 'browser', env = process.env, log = () => {}, report, only, updateSnapshots = false, pruneSnapshots = false, snapshotsOptional = false } = {}) {
   const defaults = [...(widths ?? config.widths)].sort((a, b) => a - b);
