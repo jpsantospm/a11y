@@ -252,9 +252,32 @@ test('commitToPin asks kit.source for the current commit', async () => {
 });
 
 test('repoFromSource refuses anything that is not an accepted form or a plain https URL', () => {
-  for (const bad of ['--upload-pack=touch /tmp/x', 'ext::sh -c id', 'git+ext::sh -c id', 'file:///tmp/r', '/tmp/r', '-x/y', 'git@git.example.com:team/a11y.git', 'http://git.example.com/a.git'])
+  for (const bad of ['--upload-pack=touch /tmp/x', 'ext::sh -c id', 'git+ext::sh -c id', 'file:///tmp/r', '/tmp/r', '-x/y', 'http://git.example.com/a.git'])
     assert.equal(repoFromSource(bad), null, bad);
   assert.deepEqual(repoFromSource('https://git.example.com/team/a11y.git'), { url: 'https://git.example.com/team/a11y.git', slug: null });
+});
+
+test('repoFromSource accepts the scp form a lock holds, with no compare slug', () => {
+  assert.deepEqual(repoFromSource('someone@git.example.com:team/a11y.git'), { url: 'someone@git.example.com:team/a11y.git', slug: null });
+  assert.deepEqual(repoFromSource('someone@git.example.com:team/a11y'), { url: 'someone@git.example.com:team/a11y', slug: null });
+});
+
+test('repoFromSource refuses malformed scp forms', () => {
+  for (const bad of ['-u@git.example.com:team/a11y.git', 'u@-git.example.com:team/a11y.git', 'u@git.example.com:-team/a11y.git',
+    'u@git.example.com:team/../a11y.git', 'u@git.example.com:..', 'u@ext::sh -c id', 'ext::u@git.example.com:team/a.git', 'file:u@git.example.com:team/a.git',
+    'u@git.example.com:/team/a11y.git', 'u@git.example.com:team/a 11y.git', 'u@git.example.com:team/a11y.git; id', 'u@git.example.com:team:$(id)/a.git',
+    'u@git.example.com:22:team/a.git', 'u@git.example.com::team/a.git', 'u@git.example.com:'])
+    assert.equal(repoFromSource(bad), null, bad);
+});
+
+test('a lock naming its fork in scp form is compared with that fork, without a compare link', async () => {
+  const asked = [];
+  const projectDir = dir();
+  writeFileSync(join(projectDir, 'skills-lock.json'), lock({ source: 'someone@git.example.com:team/a11y.git', sourceType: 'git', commit: A }));
+  const out = await updateCheck(base({ projectDir, lsRemote: async (url) => { asked.push(url); return B; } }));
+  assert.deepEqual(asked, ['someone@git.example.com:team/a11y.git']);
+  assert.match(out, /newer kit is available/);
+  assert.doesNotMatch(out, /compare/);
 });
 
 test('ls-remote gets `--` before the URL', () => {

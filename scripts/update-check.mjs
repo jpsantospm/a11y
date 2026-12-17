@@ -17,11 +17,14 @@ const DAY = 24 * 3600 * 1000;
 const FAILED = "Couldn't check for kit updates (offline or no access).";
 const run = promisify(execFile);
 
-/** The accepted source forms of kit.mjs, plus what a skills lock holds (`owner/repo`, a plain https URL) → the URL to ls-remote and the GitHub `owner/repo` slug for the compare link (null on other hosts). Anything else (`ext::`, `file:`, a leading `-`) → null. */
+/** The scp-like SSH form `user@host:path` that `skills add <git url>` writes to a lock. No port, no `::`, no leading `-` or `/`, no `..`. Not valid for kit.source, which keeps `git+ssh://`. */
+const LOCK_SCP = /^(?!-)[A-Za-z0-9_.-]+@(?!-)[A-Za-z0-9.-]+:(?![-/])(?!.*\.\.)[A-Za-z0-9_./-]+$/;
+
+/** The accepted source forms of kit.mjs, plus what a skills lock holds (`owner/repo`, a plain https URL, the scp form) → the URL to ls-remote and the GitHub `owner/repo` slug for the compare link (null on other hosts). Anything else (`ext::`, `file:`, a leading `-`) → null. */
 export function repoFromSource(source) {
   if (!source) return { url: DEFAULT_SOURCE, slug: KIT_SLUG };
   if (KIT_SOURCE.test(source)) source = source.replace(/^git\+/, '');
-  else if (!/^\w[\w.-]*\/[\w.-]+$/.test(source) && !/^https:\/\/\w[\w.-]*(:\d+)?\/[\w./-]+$/.test(source)) return null;
+  else if (!/^\w[\w.-]*\/[\w.-]+$/.test(source) && !/^https:\/\/\w[\w.-]*(:\d+)?\/[\w./-]+$/.test(source) && !LOCK_SCP.test(source)) return null;
   if (source.startsWith('github:')) source = source.slice(7);
   if (/^[\w.-]+\/[\w.-]+$/.test(source)) return { url: `https://github.com/${source}.git`, slug: source };
   const m = source.match(/^https:\/\/github\.com\/([\w.-]+\/[\w.-]+?)(?:\.git)?\/?$/);
