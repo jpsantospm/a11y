@@ -78,6 +78,15 @@ export function detectProject(dir) {
   return { nodeVersionFile, packageManager: yarnClassic ? 'yarn-classic' : lock[1] };
 }
 
+const KIT_NODE_MAJOR = 24;
+
+/** A warning line when a Node version file states a major below the kit's minimum (`20`, `v22.11.0`, `22.x`); aliases such as `lts/*` and anything unparseable give null. */
+export function nodeVersionWarning(file, text) {
+  const m = /^v?(\d+)(?:\.(?:\d+|x|\*)){0,2}$/i.exec(text.trim());
+  if (!m || Number(m[1]) >= KIT_NODE_MAJOR) return null;
+  return `${file} says Node ${m[1]}; the kit needs Node ${KIT_NODE_MAJOR} or later, so the a11y job will run it below its minimum. Raise ${file} to ${KIT_NODE_MAJOR}, or change the setup-node step in the generated workflow.`;
+}
+
 /**
  * Fill the template from a loaded config (see config.mjs). `options`: commit (the kit commit the workflow is pinned to, 40 hex chars) and `project` ({ nodeVersionFile,
  * packageManager }, from detectProject) and projectPath (the project folder relative to the git root; '' when it is the root).
@@ -138,7 +147,10 @@ export function main(argv = process.argv.slice(2)) {
   const config = loadConfig(values.config);
   const dir = dirname(resolve(values.config));
   const { root, projectPath } = gitLocation(dir);
-  const text = fillTemplate(readFileSync(TEMPLATE, 'utf8'), config, { commit: config.kit?.commit, project: detectProject(dir), projectPath });
+  const project = detectProject(dir);
+  const text = fillTemplate(readFileSync(TEMPLATE, 'utf8'), config, { commit: config.kit?.commit, project, projectPath });
+  const warning = project.nodeVersionFile && nodeVersionWarning(project.nodeVersionFile, readFileSync(join(dir, project.nodeVersionFile), 'utf8'));
+  if (warning) console.error(`a11y ci: ${warning}`);
   // A subfolder of a repository: GitHub only reads <git root>/.github/workflows, and two apps must not share a file name.
   const out = values.out ?? (projectPath ? join(root, '.github', 'workflows', `a11y-${projectPath.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '')}.yml`) : '.github/workflows/a11y.yml');
   if (!values.write) { process.stdout.write(text.endsWith('\n') ? text : `${text}\n`); return 0; }
