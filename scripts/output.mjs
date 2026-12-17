@@ -1,5 +1,4 @@
 // Terminal output: colour roles and a progress reporter. Colour never carries meaning alone: callers keep the words and ✓/✗.
-import { ciRefusal } from './walk/snapshot.mjs';
 const FRAMES = ['⠋', '⠙', '⠹', '⠸', '⠼', '⠴', '⠦', '⠧', '⠇', '⠏'];
 const CLEAR_LINE = '\r\x1b[2K';
 
@@ -101,15 +100,13 @@ export function reporter({ stream = process.stderr, env = process.env, level = L
 }
 
 /**
- * What every CLI main sets up: from the parsed `values` and `{ stdout, stderr, env }`, either `{ refusal }` (--quiet with --verbose,
- * --prune-snapshots without --update-snapshots, --update-snapshots under CI: the message, without a prefix) or `{ level, view, report, print }`.
- * `print(lines, view = 'full')` writes the result lines to stdout, coloured when stdout allows it; `view` is the one the level asks for ('full' for --verbose, else 'brief').
+ * What every CLI main sets up: from the parsed `values` and `{ stdout, stderr, env }`, either `{ refusal }` (--quiet with --verbose: the message, without a prefix)
+ * or `{ level, report, print }`. `print(lines)` writes the result lines to stdout in the level's view (full for --verbose, else brief), coloured when stdout allows it.
  */
 export function openOutput(values, { stdout, stderr, env }) {
   const level = levelOf(values);
   if (!level) return { refusal: '--quiet and --verbose cannot be used together' };
-  const refusal = values['update-snapshots'] ? ciRefusal(env) : values['prune-snapshots'] ? '--prune-snapshots needs --update-snapshots' : null;
-  if (refusal) return { refusal };
   const style = styler(useColor(stdout, env));
-  return { level, view: level === LEVEL.VERBOSE ? 'full' : 'brief', report: reporter({ stream: stderr, env, level }), print: (lines, view = 'full') => stdout.write(colorLines(lines, style, view)) };
+  const view = level === LEVEL.VERBOSE ? 'full' : 'brief';
+  return { level, report: reporter({ stream: stderr, env, level }), print: (lines) => stdout.write(colorLines(lines, style, view)) };
 }

@@ -173,29 +173,24 @@ test('colorLines styles each physical line by its role, not by its wording; PLAI
   assert.deepEqual(resultLine(ROLES.PASS, 't'), { role: 'pass', text: 't' });
 });
 
-test('openOutput: refuses --quiet with --verbose, --prune-snapshots alone, and --update-snapshots when CI is set', () => {
-  const io = (env = {}) => ({ stdout: stream(), stderr: stream(), env });
-  assert.match(openOutput({ quiet: true, verbose: true }, io()).refusal, /--quiet and --verbose cannot be used together/);
-  assert.equal(openOutput({ 'prune-snapshots': true }, io()).refusal, '--prune-snapshots needs --update-snapshots');
-  assert.match(openOutput({ 'update-snapshots': true }, io({ CI: 'true' })).refusal, /CI/);
-  assert.equal(openOutput({ 'update-snapshots': true, 'prune-snapshots': true }, io()).refusal, undefined);
+test('openOutput: refuses --quiet with --verbose', () => {
+  assert.match(openOutput({ quiet: true, verbose: true }, { stdout: stream(), stderr: stream(), env: {} }).refusal, /--quiet and --verbose cannot be used together/);
 });
 
 test('openOutput: the level, a reporter on stderr, and print to stdout in the level\'s view', () => {
-  const stdout = stream(); const stderr = stream();
   const lines = [resultLine(ROLES.PLAIN, 'always'), resultLine(ROLES.PLAIN, 'detail', { view: 'full' }), resultLine(ROLES.PLAIN, 'short', { view: 'brief' })];
-  const o = openOutput({ quiet: false, verbose: false }, { stdout, stderr, env: {} });
-  assert.equal(o.level, LEVEL.DEFAULT);
-  o.report.info('hello');
-  assert.equal(stderr.out, 'hello\n');
-  o.print(lines);
-  assert.equal(stdout.out, 'always\ndetail\n');
-  const v = openOutput({ verbose: true }, { stdout: stream(), stderr, env: {} });
+  const open = (values) => { const stdout = stream(); const stderr = stream(); return { ...openOutput(values, { stdout, stderr, env: {} }), stdout, stderr }; };
+  const d = open({});
+  assert.equal(d.level, LEVEL.DEFAULT);
+  d.report.info('hello');
+  assert.equal(d.stderr.out, 'hello\n');
+  d.print(lines);
+  assert.equal(d.stdout.out, 'always\nshort\n');
+  const v = open({ verbose: true });
   assert.equal(v.level, LEVEL.VERBOSE);
-  v.print(lines, v.view);
-  assert.equal(v.view, 'full');
-  assert.equal(o.view, 'brief');
-  assert.equal(openOutput({ quiet: true }, { stdout, stderr, env: {} }).level, LEVEL.QUIET);
+  v.print(lines);
+  assert.equal(v.stdout.out, 'always\ndetail\n');
+  assert.equal(open({ quiet: true }).level, LEVEL.QUIET);
 });
 
 test('openOutput: print colours with FORCE_COLOR', () => {

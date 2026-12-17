@@ -10,7 +10,7 @@ import { runChecks, stripOrigin, checkTitles, planChecks, GATE_CHECKS, CHECK_NAM
 import { SEVERITIES, DEFAULT_TARGET } from '../findings.mjs';
 import { afterChain } from '../flows.mjs';
 import { stepperFor } from './steps.mjs';
-import { compareSnapshot, snapshotFinding, snapshotPath, orphanSnapshots, snapshotSummary, hasSnapshotFiles, SNAPSHOT_STATUS } from './snapshot.mjs';
+import { compareSnapshot, snapshotFinding, snapshotPath, orphanSnapshots, snapshotFlagsRefusal, snapshotSummary, hasSnapshotFiles, SNAPSHOT_STATUS } from './snapshot.mjs';
 import { plural, LEVEL_OPTIONS, openOutput, ROLES, resultLine } from '../output.mjs';
 import { loadConfig, selectFlows, withDefaults, envNames } from '../config.mjs';
 
@@ -289,7 +289,8 @@ export function resolveRun(values) {
 /** `io` is for tests: { stdout, stderr, env }. Progress goes to stderr (a spinner on a TTY), the result to stdout, each coloured by its own stream. */
 export async function main(argv = process.argv.slice(2), { stdout = process.stdout, stderr = process.stderr, env = process.env } = {}) {
   const { values } = parseArgs({ args: argv, options: { config: { type: 'string' }, url: { type: 'string' }, out: { type: 'string' }, flow: { type: 'string' }, widths: { type: 'string' }, evidence: { type: 'string', default: 'browser' }, 'update-snapshots': { type: 'boolean', default: false }, 'prune-snapshots': { type: 'boolean', default: false }, ...LEVEL_OPTIONS } });
-  const { refusal, report, print } = openOutput(values, { stdout, stderr, env });
+  const { refusal: outputRefusal, report, print } = openOutput(values, { stdout, stderr, env });
+  const refusal = outputRefusal ?? snapshotFlagsRefusal(values, env);
   if (refusal) { console.error(refusal); return 2; }
   const out = (...lines) => print(lines);
   let run;

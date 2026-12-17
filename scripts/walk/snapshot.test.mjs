@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { mkdtempSync, readFileSync, mkdirSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { diffLines, compareSnapshot, snapshotPath, snapshotFinding, orphanSnapshots, ciRefusal, SNAPSHOT_STATUS } from './snapshot.mjs';
+import { diffLines, compareSnapshot, snapshotPath, snapshotFinding, orphanSnapshots, ciRefusal, snapshotFlagsRefusal, SNAPSHOT_STATUS } from './snapshot.mjs';
 
 test('diffLines shows removed and added lines with one line of context', () => {
   const d = diffLines('- navigation:\n  - link "Home"\n  - link "Docs"\n  - link "Help"\n', '- navigation:\n  - link "Home"\n  - link "Guides"\n  - link "Help"\n');
@@ -80,4 +80,11 @@ test('hasSnapshotFiles: false for no folder or no .yml, true for a .yml at any d
   assert.equal(hasSnapshotFiles(dir), false);
   writeFileSync(join(dir, 'flow', 'nav.yml'), '- a');
   assert.equal(hasSnapshotFiles(dir), true);
+});
+
+test('snapshotFlagsRefusal: CI refuses --update-snapshots, --prune-snapshots needs --update-snapshots', () => {
+  assert.match(snapshotFlagsRefusal({ 'update-snapshots': true, 'prune-snapshots': true }, { CI: 'true' }), /CI/);
+  assert.equal(snapshotFlagsRefusal({ 'prune-snapshots': true }, {}), '--prune-snapshots needs --update-snapshots');
+  assert.equal(snapshotFlagsRefusal({ 'update-snapshots': true, 'prune-snapshots': true }, {}), null);
+  assert.equal(snapshotFlagsRefusal({}, { CI: 'true' }), null);
 });
