@@ -1,3 +1,4 @@
+// @ts-check
 // The one findings module: constants, severity, builder, ids. What the fields mean: references/findings.md.
 import { createHash } from 'node:crypto';
 
@@ -13,7 +14,9 @@ export const SOURCE = Object.freeze({
 
 export const DEFAULT_TARGET = Object.freeze({ wcag: '2.2', level: 'AA' });
 
+/** @type {Record<string, number>} */
 const TARGET_RANK = { '2.0': 0, '2.1': 1, '2.2': 2 };
+/** @type {Record<string, number>} */
 const LEVEL_RANK = { a: 0, aa: 1, aaa: 2 };
 // Criteria introduced after WCAG 2.0, and the criteria above level A. Anything unlisted is a 2.0 level-A criterion.
 const ADDED_IN_21 = new Set(['1.3.4', '1.3.5', '1.3.6', '1.4.10', '1.4.11', '1.4.12', '1.4.13', '2.1.4', '2.2.6', '2.3.3', '2.5.1', '2.5.2', '2.5.3', '2.5.4', '2.5.5', '2.5.6', '4.1.3']);
@@ -21,9 +24,16 @@ const ADDED_IN_22 = new Set(['2.4.11', '2.4.12', '2.4.13', '2.5.7', '2.5.8', '3.
 const AA = new Set(['1.2.4', '1.2.5', '1.3.4', '1.3.5', '1.4.3', '1.4.4', '1.4.5', '1.4.10', '1.4.11', '1.4.12', '1.4.13', '2.4.5', '2.4.6', '2.4.7', '2.4.11', '2.5.7', '2.5.8', '3.1.2', '3.2.3', '3.2.4', '3.3.3', '3.3.4', '3.3.8', '4.1.3']);
 const AAA = new Set(['1.2.6', '1.2.7', '1.2.8', '1.2.9', '1.3.6', '1.4.6', '1.4.7', '1.4.8', '1.4.9', '2.1.3', '2.2.3', '2.2.4', '2.2.5', '2.2.6', '2.3.2', '2.3.3', '2.4.8', '2.4.9', '2.4.10', '2.4.12', '2.4.13', '2.5.5', '2.5.6', '3.1.3', '3.1.4', '3.1.5', '3.1.6', '3.2.5', '3.3.5', '3.3.6', '3.3.9']);
 
+/** @typedef {{ wcag: string, level: string }} Target */
+
+/** @param {Target} [target] */
 const targetRanks = (target = DEFAULT_TARGET) => [TARGET_RANK[target.wcag] ?? 2, LEVEL_RANK[String(target.level).toLowerCase()] ?? 1];
 
-/** Is a WCAG criterion such as "1.4.11" within the target (version and level)? */
+/**
+ * Is a WCAG criterion such as "1.4.11" within the target (version and level)?
+ * @param {string} criterion
+ * @param {Target} [target]
+ */
 export function criterionWithinTarget(criterion, target = DEFAULT_TARGET) {
   const [tv, tl] = targetRanks(target);
   const version = ADDED_IN_22.has(criterion) ? 2 : ADDED_IN_21.has(criterion) ? 1 : 0;
@@ -31,23 +41,32 @@ export function criterionWithinTarget(criterion, target = DEFAULT_TARGET) {
   return version <= tv && level <= tl;
 }
 
-/** Is an axe tag such as `wcag21aa` within the target? */
+/**
+ * Is an axe tag such as `wcag21aa` within the target?
+ * @param {string} tag
+ * @param {Target} [target]
+ */
 export function tagWithinTarget(tag, target = DEFAULT_TARGET) {
   const m = /^wcag(2|21|22)(a|aa|aaa)$/.exec(tag);
   if (!m) return false;
   const [tv, tl] = targetRanks(target);
-  return { 2: 0, 21: 1, 22: 2 }[m[1]] <= tv && LEVEL_RANK[m[2]] <= tl;
+  return /** @type {number} */ ({ 2: 0, 21: 1, 22: 2 }[m[1]]) <= tv && LEVEL_RANK[m[2]] <= tl;
 }
 
 /**
  * The one severity path. `required` when a cited criterion is within the target (default 2.2 AA); otherwise `recommended`
  * (best practice, AAA, or a criterion above the target). Criteria, not conventions.
+ * @param {string[]} [wcagCriteria]
+ * @param {Target} [target]
  */
 export function severityFor(wcagCriteria = [], target = DEFAULT_TARGET) {
   return wcagCriteria.some((c) => criterionWithinTarget(c, target)) ? SEVERITY.REQUIRED : SEVERITY.RECOMMENDED;
 }
 
-/** Stable finding id: sha1 of `flow|checkpoint|rule|target`. */
+/**
+ * Stable finding id: sha1 of `flow|checkpoint|rule|target`.
+ * @param {{ flow: string, checkpoint: string, rule: string, target: string }} parts
+ */
 export function fingerprint({ flow, checkpoint, rule, target }) {
   return createHash('sha1').update([flow, checkpoint, rule, target].join('|')).digest('hex');
 }
