@@ -4,7 +4,7 @@ import { openSync, closeSync, mkdirSync } from 'node:fs';
 import { join } from 'node:path';
 import { spawn } from 'node:child_process';
 import { clockEnv } from '../clock.mjs';
-import { HANDLED_SIGNALS, signalExitCode } from '../signals.mjs';
+import { withSignalScope } from '../signals.mjs';
 import { startProc, stopProc, gone } from '../proc/proc.mjs';
 
 import { waitForUrl, answers, STACK_TIMEOUT_MS } from '../http.mjs';
@@ -60,24 +60,13 @@ const timed = (onEvent, step, extra = {}) => {
 };
 
 /** Runs `stack.app.setup` once, in order; a failing command throws with the log path. */
-export async function runSetup(config, { logDir, env = {}, onEvent = () => {}, timeoutMs = STACK_TIMEOUT_MS * 5 }) {
+export async function runSetup(config, { logDir, env = {}, onEvent = () => {}, timeoutMs = STACK_TIMEOUT_MS * 5, exit }) {
   const commands = config.stack?.app?.setup ?? [];
   if (!commands.length) return;
   const done = timed(onEvent, STACK_STEP.setup, { log: join(logDir, 'app-setup.log') });
-  const running = { child: null }; // the setup command in flight, for the signal handlers
-  let stopping = false;
-  const onSignal = (sig) => {
-    if (stopping) return; // repeats must not interrupt the exit
-    stopping = true;
-    killGroup(running.child);
-    done(STACK_STATUS.fail);
-    process.exit(signalExitCode(sig));
-  };
-  const handlers = HANDLED_SIGNALS.map((sig) => [sig, () => onSignal(sig)]);
-  for (const [sig, h] of handlers) process.on(sig, h);
-  try { await setupCommands(config, commands, { logDir, env, timeoutMs, running }); } catch (e) { done(STACK_STATUS.fail); throw e; } finally {
-    for (const [sig, h] of handlers) process.off(sig, h);
-  }
+  const running = { child: null }; // the setup command in flight, for the signal cleanup
+  const cleanup = () => { killGroup(running.child); done(STACK_STATUS.fail); };
+  try { await withSignalScope(() => setupCommands(config, commands, { logDir, env, timeoutMs, running }), { cleanup, exit }); } catch (e) { done(STACK_STATUS.fail); throw e; }
   done(STACK_STATUS.ok);
 }
 
@@ -121,7 +110,7 @@ export async function withStack(config, state, fn, opts = {}) {
   }
 }
 
-async function runStack(config, state, label, fn, { logDir, timeoutMs = STACK_TIMEOUT_MS, stopMs = 5000, onEvent = () => {} }) {
+async function runStack(config, state, label, fn, { logDir, timeoutMs = STACK_TIMEOUT_MS, stopMs = 5000, onEvent = () => {}, exit }) {
   const safe = label.replace(/[^a-z0-9._-]/gi, '-');
   const { mockStart, appEnv } = stackFor(config, state);
   const ready = config.stack?.mockBackend?.ready;
@@ -131,7 +120,7 @@ async function runStack(config, state, label, fn, { logDir, timeoutMs = STACK_TI
   }
   const started = [];
   const stopErrors = [];
-  let stopping = false, starting = null;
+  let starting = null;
   const stopAll = async () => {
     const ids = started.splice(0).reverse();
     if (!ids.length) return; // nothing was started, so nothing to say was stopped
@@ -142,36 +131,28 @@ async function runStack(config, state, label, fn, { logDir, timeoutMs = STACK_TI
     }
     done(stopErrors.length > before ? STACK_STATUS.fail : STACK_STATUS.ok);
   };
-  const onSignal = (sig) => {
-    if (stopping) return; // a terminal's Ctrl-C and the bin's forward both arrive: the second must not interrupt the stop
-    stopping = true;
-    Promise.resolve(starting).catch(() => {}).then(stopAll).finally(() => process.exit(signalExitCode(sig)));
-  };
-  const handlers = HANDLED_SIGNALS.map((sig) => [sig, () => onSignal(sig)]);
-  for (const [sig, h] of handlers) process.on(sig, h);
   let result, failure;
   try {
-    const up = async (what, command, env, url) => {
-      const log = join(logDir, `${safe}-${what}.log`);
-      const done = timed(onEvent, what, { state: label, log, url });
-      try {
-        starting = startProc({ command, log, env });
-        const id = await starting;
-        started.push(id);
-        if (stopping) throw new Error('stopped by a signal');
-        if (url) await waitForUrl(url, { timeoutMs, abortIf: () => (gone(id) ? `the process exited before ${url} answered` : null) });
-        done(STACK_STATUS.ok);
-      } catch (e) { done(STACK_STATUS.fail); throw new Error(`the ${what} did not come up: ${e.message}; log: ${log}. Open the log and check ${what === STACK_STEP.mock ? 'stack.mockBackend' : 'stack.app.start'} in the config`); }
-    };
-    const clock = config.stack.clock;
-    if (mockStart) await up(STACK_STEP.mock, mockStart, clockEnv(clock), ready);
-    await up(STACK_STEP.app, config.stack.app.start, { ...appEnv, ...clockEnv(clock, { ...process.env, ...appEnv }) }, baseUrl);
-    onEvent({ step: STACK_STEP.ready, status: STACK_STATUS.ok, state: label });
-    result = await fn();
-  } catch (e) { failure = e; } finally {
-    await stopAll();
-    if (!stopping) for (const [sig, h] of handlers) process.off(sig, h); // when stopping, the handler exits and keeps swallowing repeats
-  }
+    result = await withSignalScope(async ({ isStopping }) => {
+      const up = async (what, command, env, url) => {
+        const log = join(logDir, `${safe}-${what}.log`);
+        const done = timed(onEvent, what, { state: label, log, url });
+        try {
+          starting = startProc({ command, log, env });
+          const id = await starting;
+          started.push(id);
+          if (isStopping()) throw new Error('stopped by a signal');
+          if (url) await waitForUrl(url, { timeoutMs, abortIf: () => (gone(id) ? `the process exited before ${url} answered` : null) });
+          done(STACK_STATUS.ok);
+        } catch (e) { done(STACK_STATUS.fail); throw new Error(`the ${what} did not come up: ${e.message}; log: ${log}. Open the log and check ${what === STACK_STEP.mock ? 'stack.mockBackend' : 'stack.app.start'} in the config`); }
+      };
+      const clock = config.stack.clock;
+      if (mockStart) await up(STACK_STEP.mock, mockStart, clockEnv(clock), ready);
+      await up(STACK_STEP.app, config.stack.app.start, { ...appEnv, ...clockEnv(clock, { ...process.env, ...appEnv }) }, baseUrl);
+      onEvent({ step: STACK_STEP.ready, status: STACK_STATUS.ok, state: label });
+      return await fn();
+    }, { cleanup: () => Promise.resolve(starting).catch(() => {}).then(stopAll), exit });
+  } catch (e) { failure = e; } finally { await stopAll(); }
   if (failure) { if (stopErrors.length) failure.message += `; also could not stop: ${stopErrors.join('; ')}`; throw failure; }
   if (stopErrors.length) throw Object.assign(new Error(`could not stop the stack: ${stopErrors.join('; ')}`), { results: result });
   return result;

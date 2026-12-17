@@ -188,20 +188,17 @@ test('SIGINT during app setup kills the setup, reports the step failed and exits
   const { dir, config } = await setup();
   const pidFile = join(dir, 'pid');
   config.stack.app.setup = [`sleep 30 & echo $! > ${pidFile}; wait`];
-  const script = join(dir, 'setup-run.mjs');
-  writeFileSync(script, `import { runSetup } from ${JSON.stringify(new URL('./stack.mjs', import.meta.url).href)};
-await runSetup(${JSON.stringify(config)}, { logDir: ${JSON.stringify(join(dir, 'logs'))}, onEvent: (e) => console.log(JSON.stringify(e)) });`);
-  const p = spawn(process.execPath, [script], { stdio: ['ignore', 'pipe', 'inherit'] });
-  let out = '';
-  p.stdout.on('data', (d) => { out += d; });
-  const exited = new Promise((r) => p.once('close', (code) => r(code)));
+  const events = [];
+  let exit;
+  const exited = new Promise((r) => { exit = r; });
+  const run = runSetup(config, { logDir: join(dir, 'logs'), onEvent: (e) => events.push(e), exit }).catch(() => {});
   const pid = await waitFor(readPid(pidFile));
-  p.kill('SIGINT');
-  p.kill('SIGINT'); // a repeat is swallowed
+  process.emit('SIGINT');
+  process.emit('SIGINT'); // a repeat is swallowed
   assert.equal(await exited, 130);
   await waitFor(() => !alive(pid));
-  const events = out.trim().split('\n').map((l) => JSON.parse(l));
-  assert.deepEqual(events.map((e) => [e.step, e.status]), [['setup', 'start'], ['setup', 'fail']]);
+  await run;
+  assert.deepEqual(events.slice(0, 2).map((e) => [e.step, e.status]), [['setup', 'start'], ['setup', 'fail']]); // a real exit ends the process before the failed setup reports again
 });
 
 test('the stack events use the exported step and status names', () => {
