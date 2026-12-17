@@ -14,17 +14,19 @@ export const SOURCE = Object.freeze({
 
 export const DEFAULT_TARGET = Object.freeze({ wcag: '2.2', level: 'AA' });
 
-/** @type {Record<string, number>} */
+/** @type {Partial<Record<string, number>>} */
 const TARGET_RANK = { '2.0': 0, '2.1': 1, '2.2': 2 };
-/** @type {Record<string, number>} */
+/** @type {Partial<Record<string, number>>} */
 const LEVEL_RANK = { a: 0, aa: 1, aaa: 2 };
+/** @type {Partial<Record<string, number>>} */
+const TAG_VERSION_RANK = { 2: 0, 21: 1, 22: 2 };
 // Criteria introduced after WCAG 2.0, and the criteria above level A. Anything unlisted is a 2.0 level-A criterion.
 const ADDED_IN_21 = new Set(['1.3.4', '1.3.5', '1.3.6', '1.4.10', '1.4.11', '1.4.12', '1.4.13', '2.1.4', '2.2.6', '2.3.3', '2.5.1', '2.5.2', '2.5.3', '2.5.4', '2.5.5', '2.5.6', '4.1.3']);
 const ADDED_IN_22 = new Set(['2.4.11', '2.4.12', '2.4.13', '2.5.7', '2.5.8', '3.2.6', '3.3.7', '3.3.8', '3.3.9']);
 const AA = new Set(['1.2.4', '1.2.5', '1.3.4', '1.3.5', '1.4.3', '1.4.4', '1.4.5', '1.4.10', '1.4.11', '1.4.12', '1.4.13', '2.4.5', '2.4.6', '2.4.7', '2.4.11', '2.5.7', '2.5.8', '3.1.2', '3.2.3', '3.2.4', '3.3.3', '3.3.4', '3.3.8', '4.1.3']);
 const AAA = new Set(['1.2.6', '1.2.7', '1.2.8', '1.2.9', '1.3.6', '1.4.6', '1.4.7', '1.4.8', '1.4.9', '2.1.3', '2.2.3', '2.2.4', '2.2.5', '2.2.6', '2.3.2', '2.3.3', '2.4.8', '2.4.9', '2.4.10', '2.4.12', '2.4.13', '2.5.5', '2.5.6', '3.1.3', '3.1.4', '3.1.5', '3.1.6', '3.2.5', '3.3.5', '3.3.6', '3.3.9']);
 
-/** @typedef {{ wcag: string, level: string }} Target */
+/** @typedef {{ wcag: '2.0' | '2.1' | '2.2', level: 'A' | 'AA' | 'AAA' }} Target  The values `target` may hold in `schema/a11y.config.schema.json`. */
 
 /** @param {Target} [target] */
 const targetRanks = (target = DEFAULT_TARGET) => [TARGET_RANK[target.wcag] ?? 2, LEVEL_RANK[String(target.level).toLowerCase()] ?? 1];
@@ -50,7 +52,7 @@ export function tagWithinTarget(tag, target = DEFAULT_TARGET) {
   const m = /^wcag(2|21|22)(a|aa|aaa)$/.exec(tag);
   if (!m) return false;
   const [tv, tl] = targetRanks(target);
-  return /** @type {number} */ ({ 2: 0, 21: 1, 22: 2 }[m[1]]) <= tv && LEVEL_RANK[m[2]] <= tl;
+  return (TAG_VERSION_RANK[m[1]] ?? 0) <= tv && (LEVEL_RANK[m[2]] ?? 0) <= tl;
 }
 
 /**
