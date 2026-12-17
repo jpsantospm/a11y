@@ -77,7 +77,13 @@ export function detectProject(dir) {
   return { nodeVersionFile, packageManager: yarnClassic ? 'yarn-classic' : lock[1] };
 }
 
-const KIT_NODE_MAJOR = 24;
+// The kit's minimum Node major, read from its own package.json engines.node (`>=N`); package.json ships with the package.
+export const KIT_NODE_MAJOR = (() => {
+  const range = JSON.parse(readFileSync(resolve(import.meta.dirname, '..', '..', '..', 'package.json'), 'utf8')).engines?.node;
+  const m = /^>=(\d+)$/.exec(range ?? '');
+  if (!m) throw new Error(`package.json engines.node is ${JSON.stringify(range)}: expected ">=N" (the Node minimum the CI workflow is filled from)`);
+  return Number(m[1]);
+})();
 
 // The Node major each old LTS codename stands for (`lts/iron` in .nvmrc); newer or unknown codenames and `lts/*` are not checked.
 const LTS_MAJOR = Object.freeze({ argon: 4, boron: 6, carbon: 8, dubnium: 10, erbium: 12, fermium: 14, gallium: 16, hydrogen: 18, iron: 20, jod: 22 });
@@ -128,7 +134,7 @@ export function fillTemplate(template, config, { commit, project = { nodeVersion
   const map = {
     '<PROJECT_PATH>': projectPath, '<PROJECT_PREFIX>': projectPath ? `${projectPath}/` : '', '<LOCKFILE>': lockfile,
     '<A11Y>': kitCommand(COMMIT_VAR, kitSource(config)), '<COMMIT>': commit, '<LINT_COMMAND>': expandKit(lint.command, COMMIT_VAR, kitSource(config)).replace(/\n/g, '\n          '), '<LINT_ARGS>': report ? `--lint ${/\s/.test(report) ? `"${report}"` : report}` : '', '<LINT_REPORT>': report,
-    '<NODE_VERSION_FILE>': project.nodeVersionFile, '<PM_CACHE>': pmName === 'yarn-classic' ? 'yarn' : pmName, '<INSTALL_COMMAND>': INSTALL[pmName],
+    '<NODE_VERSION_FILE>': project.nodeVersionFile, '<NODE_MAJOR>': String(KIT_NODE_MAJOR), '<PM_CACHE>': pmName === 'yarn-classic' ? 'yarn' : pmName, '<INSTALL_COMMAND>': INSTALL[pmName],
   };
   const lines = render(parseBlocks(body), used).flatMap((line) => {
     if (line.includes('<ENV_NAMES>')) return env.map((n) => line.replace('<ENV_NAMES>', `${n}: \${{ secrets.${n} }}`));
