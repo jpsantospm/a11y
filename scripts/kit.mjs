@@ -1,7 +1,7 @@
 // @ts-check
 // The kit's source, its pin and how a command names the CLI. One place for all three.
-import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
+import { readJson } from './json.mjs';
 
 /** A full, lower-case git commit sha: the only form `kit.commit` accepts. */
 export const FULL_SHA = /^[0-9a-f]{40}$/;
@@ -45,22 +45,27 @@ export function repoFromSource(source) {
 }
 
 /** Where a raw source came from → the note said when it is not valid. */
-export const SOURCE_FROM = /** @type {const} */ ({
+export const SOURCE_FROM = Object.freeze(/** @type {const} */ ({
   config: ' kit.source is not a valid source; using the default.',
   lock: " The skill's source in skills-lock.json is not a valid source; using the default.",
-});
+}));
 
-/** A raw source and its origin (`SOURCE_FROM` key) → `{ url, slug, source, note }`. An empty or invalid source falls back to the mirror (never let an unchecked value reach git): `source` is null then, and `note` says so when it was invalid.
+/** A raw source and its origin (`SOURCE_FROM` key) → `{ url, slug, source, note }`. From the config only the forms `kit.source` accepts count (`KIT_SOURCE`); the lock-only forms are valid for the lock alone. An empty or invalid source falls back to the mirror (never let an unchecked value reach git): `source` is null then, and `note` says so when it was invalid.
  * @param {string | null | undefined} raw @param {keyof typeof SOURCE_FROM} from */
 export function resolveSource(raw, from) {
   if (!Object.hasOwn(SOURCE_FROM, from)) throw new Error(`resolveSource: unknown origin ${from}`);
-  const repo = raw ? repoFromSource(raw) : null;
+  const repo = raw && (from !== 'config' || KIT_SOURCE.test(raw)) ? repoFromSource(raw) : null;
   if (repo) return { ...repo, source: raw, note: '' };
   return { ...repoFromSource(null), source: null, note: raw ? SOURCE_FROM[from] : '' };
 }
 
-/** Parsed JSON of a file, or null when it is missing or broken. @param {string} path @returns {any} */
-export function readJson(path) { try { return JSON.parse(readFileSync(path, 'utf8')); } catch { return null; } }
+/** The source to compare with: the config's (`pinSource`, as `kitPin` reads it; an empty one means the mirror), else the lock's, else the mirror. A lock's `ref` belongs to the lock's own valid source, so it is set only then.
+ * @param {string | null} pinSource @param {{ source?: string, ref?: string }} lockVersion */
+export function resolveKitSource(pinSource, lockVersion) {
+  const resolved = resolveSource(pinSource ?? lockVersion.source, pinSource === null ? 'lock' : 'config');
+  const ref = pinSource === null && lockVersion.source && !resolved.note ? lockVersion.ref : undefined;
+  return { ...resolved, ref };
+}
 
 /** The pin in `<dir>/a11y.config.json` (only in `dir` itself): `kit.commit` (a full sha, else null) and `kit.source` as written (null when not set). Tolerant: a missing or broken config gives nulls, never an error. It stays apart from config.mjs so update-check works on a broken config. */
 export function kitPin(dir = process.cwd()) {
