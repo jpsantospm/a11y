@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { mkdtempSync, readFileSync, mkdirSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { diffLines, compareSnapshot, snapshotPath, snapshotFinding, orphanSnapshots, ciRefusal, snapshotFlagsRefusal, SNAPSHOT_STATUS } from './snapshot.mjs';
+import { diffLines, compareSnapshot, snapshotPath, snapshotFinding, orphanSnapshots, snapshotFlagsRefusal, SNAPSHOT_STATUS } from './snapshot.mjs';
 
 test('diffLines shows removed and added lines with one line of context', () => {
   const d = diffLines('- navigation:\n  - link "Home"\n  - link "Docs"\n  - link "Help"\n', '- navigation:\n  - link "Home"\n  - link "Guides"\n  - link "Help"\n');
@@ -62,12 +62,6 @@ test('orphanSnapshots: yml files no step of the flow produces', () => {
   assert.deepEqual(orphanSnapshots(dir, { id: 'none', steps: [] }), [], 'no folder, no orphans');
 });
 
-test('ciRefusal: --update-snapshots is refused when CI is set', () => {
-  assert.match(ciRefusal({ CI: 'true' }), /CI/);
-  assert.equal(ciRefusal({}), null);
-  assert.equal(ciRefusal({ CI: '' }), null);
-});
-
 test('hasSnapshotFiles: false for no folder or no .yml, true for a .yml at any depth', async () => {
   const { mkdtempSync, mkdirSync, writeFileSync } = await import('node:fs');
   const { tmpdir } = await import('node:os');
@@ -86,5 +80,6 @@ test('snapshotFlagsRefusal: CI refuses --update-snapshots, --prune-snapshots nee
   assert.match(snapshotFlagsRefusal({ 'update-snapshots': true, 'prune-snapshots': true }, { CI: 'true' }), /CI/);
   assert.equal(snapshotFlagsRefusal({ 'prune-snapshots': true }, {}), '--prune-snapshots needs --update-snapshots');
   assert.equal(snapshotFlagsRefusal({ 'update-snapshots': true, 'prune-snapshots': true }, {}), null);
+  assert.equal(snapshotFlagsRefusal({ 'update-snapshots': true }, { CI: '' }), null);
   assert.equal(snapshotFlagsRefusal({}, { CI: 'true' }), null);
 });

@@ -98,7 +98,7 @@ test('--quiet prints no progress; --verbose adds urls, logs and timings; both to
   assert.doesNotMatch(v.stdout, /\d+ ms|\.log/);
   const err = t.mock.method(console, 'error', () => {});
   assert.equal((await run(p, ['--quiet', '--verbose'])).code, 2);
-  assert.equal(err.mock.calls[0].arguments[0], 'Gate could not run: --quiet and --verbose cannot be used together');
+  assert.deepEqual(err.mock.calls.map((c) => c.arguments[0]), ['Gate could not run: --quiet and --verbose cannot be used together']);
 });
 
 test('colour follows each stream; result.txt is never coloured', async () => {

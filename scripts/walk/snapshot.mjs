@@ -17,7 +17,7 @@ export const snapshotPath = (dir, flow, name, width) => join(dir, flow, `${name}
 export const hasSnapshotFiles = (dir) => existsSync(dir) && readdirSync(dir, { recursive: true }).some((f) => String(f).endsWith('.yml'));
 
 /** Exit-2 reason when --update-snapshots is asked for in CI (it would rewrite the baseline of the run it should judge), else null. */
-export const ciRefusal = (env = process.env) => (env.CI ? '--update-snapshots is refused when CI is set: update snapshots locally and commit the files' : null);
+const ciRefusal = (env = process.env) => (env.CI ? '--update-snapshots is refused when CI is set: update snapshots locally and commit the files' : null);
 
 /** Exit-2 reason for a bad --update-snapshots / --prune-snapshots combination in the parsed `values` (CI refusal first), else null. */
 export const snapshotFlagsRefusal = (values, env = process.env) => (values['update-snapshots'] ? ciRefusal(env) : values['prune-snapshots'] ? '--prune-snapshots needs --update-snapshots' : null);
