@@ -313,3 +313,12 @@ test('a cache entry without a url is not trusted', async () => {
   writeFileSync(join(projectDir, '.a11y', 'update-check.json'), JSON.stringify({ checkedAt: 1_000_000, local: A, remote: A }));
   assert.match(await updateCheck(base({ projectDir, lsRemote: async () => B })), /newer kit/);
 });
+
+test('a lock-only form in kit.source is refused like any invalid config source: mirror and note', async () => {
+  const { commitToPin } = await import('./update-check.mjs');
+  const d = dir();
+  writeFileSync(join(d, 'a11y.config.json'), JSON.stringify({ kit: { source: 'u@git.example.com:team/a11y.git' } }));
+  const r = await commitToPin({ cwd: d, lsRemote: async (url) => { assert.equal(url, DEFAULT_SOURCE); return A; } });
+  assert.equal(r.commit, A);
+  assert.match(r.note, /kit\.source is not a valid source/);
+});

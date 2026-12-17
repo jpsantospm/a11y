@@ -8,7 +8,8 @@ import { createHash } from 'node:crypto';
 import { tmpdir } from 'node:os';
 import { join, dirname, resolve } from 'node:path';
 import { runIfMain } from './cli.mjs';
-import { FULL_SHA, KIT_SLUG, resolveSource, readJson, kitPin } from './kit.mjs';
+import { readJson } from './json.mjs';
+import { FULL_SHA, KIT_SLUG, resolveSource, resolveKitSource, kitPin } from './kit.mjs';
 
 const SKILL = 'a11y';
 const DAY = 24 * 3600 * 1000;
@@ -100,9 +101,7 @@ export async function updateCheck({ projectDir = process.cwd(), skillDir = resol
     const lockVersion = localVersion({ projectDir: lockDir, skillDir, gitHead });
     const { local } = lockVersion;
     const pin = kitPin(projectDir);
-    // The source to compare with: the config's, then the lock's, then the mirror. A lock's ref belongs to the lock's source.
-    const { url, slug, note } = resolveSource(pin.source ?? lockVersion.source, pin.source === null ? 'lock' : 'config');
-    const ref = pin.source === null && lockVersion.source && !note ? lockVersion.ref : undefined;
+    const { url, slug, note, ref } = resolveKitSource(pin.source, lockVersion);
     const say = (line) => (line && note ? line + note : line);
     if (!local && !pin.commit && isLocalSource(lockEntry(lockDir))) return say("The skill was installed from a local folder, so there is no remote to compare it with; no update check.");
     if (!local && !pin.commit) return say(`Can't tell which kit version is installed (no commit in skills-lock.json). Reinstall the skill with \`npx skills add ${KIT_SLUG}\` to get update checks.`);

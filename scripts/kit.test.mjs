@@ -4,7 +4,7 @@ import { readFileSync, readdirSync, mkdtempSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join, relative } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { FULL_SHA, KIT_SOURCE, KIT_REPO, DEFAULT_SOURCE, repoFromSource, resolveSource, SOURCE_FROM, kitPin, kitSource, kitCommand, expandKit } from './kit.mjs';
+import { FULL_SHA, KIT_SOURCE, KIT_REPO, DEFAULT_SOURCE, repoFromSource, resolveSource, resolveKitSource, SOURCE_FROM, kitPin, kitSource, kitCommand, expandKit } from './kit.mjs';
 
 const sha = 'a'.repeat(40);
 
@@ -76,6 +76,27 @@ test('resolveSource: a valid source is kept; empty or invalid falls back to the 
   assert.equal(resolveSource('null', 'config').note, SOURCE_FROM.config);
   assert.throws(() => resolveSource('x/y', 'other'), /unknown origin/);
   assert.deepEqual(resolveSource('ext::sh -c id', 'lock'), { ...mirror, note: " The skill's source in skills-lock.json is not a valid source; using the default." });
+});
+
+test('resolveSource: a config accepts only the kit.source forms; lock-only forms are valid for the lock alone', () => {
+  const mirror = { url: DEFAULT_SOURCE, slug: 'jpsantospm/a11y', source: null };
+  for (const lockOnly of ['someone/a11y', 'https://git.example.com/team/a11y.git', 'u@git.example.com:team/a11y.git']) {
+    assert.deepEqual(resolveSource(lockOnly, 'config'), { ...mirror, note: SOURCE_FROM.config }, lockOnly);
+    assert.equal(resolveSource(lockOnly, 'lock').note, '', lockOnly);
+  }
+  for (const ok of ['github:someone/a11y', 'git+ssh://u@git.example.com/team/a11y.git', 'git+https://git.example.com/team/a11y.git'])
+    assert.equal(resolveSource(ok, 'config').note, '', ok);
+  assert.equal(Object.isFrozen(SOURCE_FROM), true);
+});
+
+test('resolveKitSource: the config source, else the lock\'s, else the mirror; a lock ref only goes with the lock\'s own valid source', () => {
+  const lock = { source: 'someone/a11y', ref: 'br' };
+  assert.deepEqual(resolveKitSource(null, lock), { url: 'https://github.com/someone/a11y.git', slug: 'someone/a11y', source: 'someone/a11y', note: '', ref: 'br' });
+  assert.equal(resolveKitSource('github:other/a11y', lock).ref, undefined);
+  assert.equal(resolveKitSource('', lock).ref, undefined);
+  assert.equal(resolveKitSource(null, { source: 'ext::sh -c id', ref: 'br' }).ref, undefined);
+  assert.equal(resolveKitSource(null, { source: undefined, ref: 'br' }).ref, undefined);
+  assert.equal(resolveKitSource(null, lock).url, 'https://github.com/someone/a11y.git');
 });
 
 test('kitPin reads kit.commit and kit.source; null per missing field, broken or missing file', () => {
