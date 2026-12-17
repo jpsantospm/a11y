@@ -1,18 +1,41 @@
+// @ts-check
 // The gate's verdict: what gates, and the order of the rules. Plain data in, plain data out: no text, no I/O.
 import { compare, seed as seedEntriesOf, confirm as confirmDiff, flowsToConfirm, pairUp } from './ratchet.mjs';
 import { SEVERITY, SOURCE } from '../findings.mjs';
 import { isSnapshotFinding, SNAPSHOT_RULES } from '../walk/snapshot.mjs';
 
+/**
+ * @typedef {import('../findings.mjs').Finding} Finding
+ * @typedef {import('./ratchet.mjs').KnownFailure} KnownFailure
+ * @typedef {import('../walk/result.mjs').FlowResult} FlowResult
+ * @typedef {{ kind: 'new' | 'stale', entry: Finding | KnownFailure }} Unstable  An entry seen in only one of the two walks.
+ * @typedef {{ file: string, force?: boolean, dryRun?: boolean, reason: string, ticket?: string, today: string }} SeedOpts
+ *
+ * The verdicts, one type per kind (VERDICT_KINDS); every one has `code` (0 pass, 1 fail, 2 no valid result) and the gated `findings`.
+ * @typedef {{ kind: typeof VERDICT_KINDS.REFUSED, code: 2, findings: Finding[], file: string, entries: number }} Refused
+ * @typedef {{ kind: typeof VERDICT_KINDS.CONFIRM_FAILED, code: 2, findings: Finding[], ids: string[], problems: string[] }} ConfirmFailed
+ * @typedef {{ kind: typeof VERDICT_KINDS.SEED, code: 0, findings: Finding[], seedEntries: KnownFailure[], unstable: Unstable[], snapshotFails: Finding[] }} Seeded
+ * @typedef {{ kind: typeof VERDICT_KINDS.JUDGED, code: 0 | 1, findings: Finding[], newFailures: Finding[], stale: KnownFailure[], snapshotFails: Finding[], unstable: Unstable[], confirmed: string[], skipped: KnownFailure[], judged: KnownFailure[], acceptedCount: number, ignoredCount: number }} Judged
+ * @typedef {{ kind: typeof VERDICT_KINDS.REPORT, code: 0 | 1, findings: Finding[], required: Finding[], others: Record<string, number>, snapshotFails: Finding[] }} Report
+ * @typedef {Refused | ConfirmFailed | Seeded | Judged | Report} Verdict
+ */
+
 // Heuristic checks (focus visibility, contrast estimates, order, reflow...) are too noisy for a gate.
+/** @type {string[]} */
 export const GATE_SOURCES = [SOURCE.AXE, SOURCE.DIALOG, SOURCE.RENDERED_HTML, SOURCE.LINT];
 
+/** @param {FlowResult[]} results @returns {Finding[]} */
 const findingsOf = (results) => results.flatMap((r) => (Array.isArray(r.findings) ? r.findings : []));
 /** Snapshot differences gate on their own: a snapshot is accepted by updating the file, never by a known-failures entry. */
+/** @type {(results: FlowResult[]) => Finding[]} */
 export const snapshotsOf = (results) => findingsOf(results).filter(isSnapshotFinding);
+/** @type {(results: FlowResult[]) => Finding[]} */
 export const gatedOf = (results) => findingsOf(results).filter((f) => GATE_SOURCES.includes(f.source));
 /** What gates: the walk's gated findings plus the lint report's. */
+/** @type {(flows: FlowResult[], lintFindings: Finding[]) => Finding[]} */
 export const gatedFindings = (flows, lintFindings) => [...gatedOf(flows), ...lintFindings.filter((f) => GATE_SOURCES.includes(f.source))];
 /** A missing file is a failure at once: a second walk could not change it. Only a difference is confirmed. */
+/** @type {(f: Finding) => boolean} */
 export const isDifference = (f) => f.rule === SNAPSHOT_RULES.CHANGED;
 
 /** What kind of verdict: the shape of the result depends on it. */
@@ -29,6 +52,8 @@ export const VERDICT_KINDS = Object.freeze({ REFUSED: 'refused', CONFIRM_FAILED:
  *   JUDGED          { newFailures, stale, snapshotFails, unstable, confirmed, skipped, judged, acceptedCount, ignoredCount }
  *   REPORT          { required, others, snapshotFails }: no known-failures file (knownFailures null) and not seeding; nothing is compared,
  *                   there is no second walk. others: the count of each other severity. Code 1 when anything required was found.
+ * @param {{ flows: FlowResult[], lintFindings?: Finding[], linted?: boolean, knownFailures?: KnownFailure[] | null, seed?: SeedOpts, confirm?: (ids: string[]) => Promise<FlowResult[]> }} input
+ * @returns {Promise<Verdict>}
  */
 export async function verdict({ flows, lintFindings = [], linted = false, knownFailures = [], seed: seedOpts, confirm }) {
   const findings = gatedFindings(flows, lintFindings);
@@ -54,8 +79,9 @@ export async function verdict({ flows, lintFindings = [], linted = false, knownF
     const ids = [...new Set([...flowsToConfirm({ newFailures, stale }), ...snapshotFails.filter(isDifference).map((x) => x.flow)])];
     if (ids.length) {
       let second;
-      try { second = await confirm(ids); } catch (e) { return { kind: VERDICT_KINDS.CONFIRM_FAILED, code: 2, findings: allFindings(), ids, problems: e.problems ?? [e.message] }; }
+      try { second = await confirm(ids); } catch (err) { const e = /** @type {Error & { problems?: string[] }} */ (err); return { kind: VERDICT_KINDS.CONFIRM_FAILED, code: 2, findings: allFindings(), ids, problems: e.problems ?? [e.message] }; }
       confirmed = ids;
+      /** @param {{ flow: string }} e */
       const inIds = (e) => ids.includes(e.flow);
       const gatedConfirm = confirmDiff(
         { newFailures: newFailures.filter(inIds), stale: stale.filter(inIds) },

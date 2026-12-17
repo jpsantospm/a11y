@@ -1,11 +1,24 @@
+// @ts-check
 // The walk's result contract: how a walk's return value is read, and when it is valid.
 
+/**
+ * @typedef {{ flow: string, findings: import('../findings.mjs').Finding[], checkpoints: string[], errors?: string[], snapshots?: { file: string, status: string }[], orphans?: string[], html?: { name: string, content: string }[] }} FlowResult
+ *   One flow's walk: its findings, the checkpoints scanned, the errors that stopped it, the snapshot files it matched or wrote, orphan snapshot files and the rendered HTML.
+ * @typedef {{ state?: string | null, flows: string[], count?: number, error?: string, skipped?: boolean }} Group  One data state of a managed walk: the flow ids it walked and the error that stopped it.
+ * @typedef {{ results?: FlowResult[], groups: Group[] }} Walk  A normalised walk (see `asWalk`); `results` is missing when the walk returned something else.
+ */
+
 /** A walk returns the results (unmanaged) or { results, groups } (managed, per data state). */
+/** @param {FlowResult[] | { results?: FlowResult[], groups?: Group[] }} w @returns {Walk} */
 export const asWalk = (w) => (Array.isArray(w) ? { results: w, groups: [] } : { results: w?.results, groups: w?.groups ?? [] });
 
-/** Problems of one normalised walk ({ results, groups }): a failed group, a flow with errors, no findings list or no scan checkpoint; with `flows` (the ids asked for), also a flow that returned no result. Throws when the walk returned no flows. */
+/** Problems of one normalised walk ({ results, groups }): a failed group, a flow with errors, no findings list or no scan checkpoint; with `flows` (the ids asked for), also a flow that returned no result. Throws when the walk returned no flows.
+ * @param {Walk} walk
+ * @param {{ flows?: string[] }} [opts]
+ * @returns {string[]}
+ */
 export function walkProblems({ results, groups }, { flows } = {}) {
-  const problems = groups.filter((g) => g.error).map((g) => g.error);
+  const problems = groups.flatMap((g) => (g.error ? [g.error] : []));
   if (!Array.isArray(results) || (!results.length && !problems.length)) throw new Error('the walk returned no flows');
   for (const r of results) {
     const look = `run \`a11y walk --flow ${r.flow}\` and open its summary.md in the evidence folder to see the step`;

@@ -1,20 +1,45 @@
+// @ts-check
 // The gate's result as text: one place turns a verdict (verdict.mjs, plain data) into result lines. No I/O.
 import { addedSince, volatileEntries } from './ratchet.mjs';
 import { VERDICT_KINDS, gatedOf } from './verdict.mjs';
 import { plural, ROLES, resultLine, section } from '../output.mjs';
 import { SNAPSHOT_STATUS, snapshotSummary } from '../walk/snapshot.mjs';
 
+/**
+ * @typedef {import('../findings.mjs').Finding} Finding
+ * @typedef {import('./ratchet.mjs').KnownFailure} KnownFailure
+ * @typedef {import('../output.mjs').ResultLine} ResultLine
+ * @typedef {import('./verdict.mjs').Unstable} Unstable
+ * @typedef {import('../walk/result.mjs').FlowResult} FlowResult
+ * @typedef {import('../walk/result.mjs').Group} Group
+ * @typedef {{ file: string, status: string }} SnapshotResult
+ * @typedef {{ results: SnapshotResult[], orphans: string[], dir: string, update: boolean }} SnapshotContext
+ * @typedef {{ groups: Group[], flows: FlowResult[], snapshots: SnapshotContext, knownFailuresPath: string, walked: boolean, knownFailures: KnownFailure[] | null, baseRef?: string, baseKnown?: KnownFailure[] | null | 'failed', configFlows?: string[], seedOpts?: import('./verdict.mjs').SeedOpts, newEntriesPath?: string }} Context  What the text needs besides the verdict (see `resultText`).
+ */
+
+/** @typedef {{ flow: string, checkpoint: string, rule: string, target: string }} Where  What every finding and known failure has: where a rule broke.
+ * @typedef {Where & { id: string }} Entry */
+
+/** @param {Where} f */
 const line = (f) => `  - ${f.rule} at ${f.flow} / ${f.checkpoint}: ${f.target}`;
+/** @param {Entry} f */
 const lineWithId = (f) => `${line(f)} (id ${f.id})`;
+/** @param {string} text @param {Partial<ResultLine>} [opts] */
 const fail = (text, opts) => resultLine(ROLES.FAIL, text, opts);
+/** @param {string} text @param {Partial<ResultLine>} [opts] */
 const plain = (text, opts) => resultLine(ROLES.PLAIN, text, opts);
+/** @param {string} text @param {Partial<ResultLine>} [opts] */
 const dim = (text, opts) => resultLine(ROLES.DIM, text, opts);
+/** @param {string} text @param {Partial<ResultLine>} [opts] */
 const warn = (text, opts) => resultLine(ROLES.WARN, text, opts);
+/** @param {number} code @param {string} text */
 const verdictLine = (code, text) => resultLine(code ? ROLES.FAIL : ROLES.PASS, text);
 const verboseHint = () => plain('  Run with --verbose to see their ids and selectors.', { view: 'brief' });
+/** @param {Group} g */
 const stateLabel = (g) => g.state ?? 'base';
 
-/** Count by rule, most frequent first: what a person reads before seeding for real. */
+/** Count by rule, most frequent first: what a person reads before seeding for real.
+ * @param {KnownFailure[]} entries */
 export function seedSummary(entries) {
   const counts = new Map();
   for (const e of entries) counts.set(e.rule, (counts.get(e.rule) ?? 0) + 1);
@@ -25,7 +50,8 @@ export function seedSummary(entries) {
   return `Seed summary: ${plural(entries.length, 'required finding')} in ${plural(counts.size, 'rule')}\n${rows.join('\n')}${rows.length ? '\n' : ''}Flows: ${flowRow || 'none'}\n`;
 }
 
-/** One heading per state group: its flows with their gated finding counts (one line when none was walked), and an error line when the group failed. */
+/** One heading per state group: its flows with their gated finding counts (one line when none was walked), and an error line when the group failed.
+ * @param {Group[]} groups @param {FlowResult[]} results @returns {ResultLine[]} */
 export function groupLines(groups, results) {
   const byFlow = new Map(results.map((r) => [r.flow, gatedOf([r]).length]));
   return groups.flatMap((g) => [
@@ -36,7 +62,8 @@ export function groupLines(groups, results) {
   ]);
 }
 
-/** Entries seen in only one of the two walks: listed, never failing. The selector shows only in the full detail. */
+/** Entries seen in only one of the two walks: listed, never failing. The selector shows only in the full detail.
+ * @param {Unstable[]} unstable @returns {ResultLine[]} */
 export function unstableLines(unstable) {
   if (!unstable.length) return [];
   return section([warn(`Unstable (${unstable.length}): seen in only one of two walks, so not failing. Look again if they keep coming back.`),
@@ -46,19 +73,23 @@ export function unstableLines(unstable) {
     })]);
 }
 
-/** Entries by rule, one row per rule (most first) with the count and where it occurs; each entry's id and selector in the full detail. */
+/** Entries by rule, one row per rule (most first) with the count and where it occurs; each entry's id and selector in the full detail.
+ * @param {Entry[]} entries @returns {ResultLine[]} */
 function ruleRows(entries) {
   const byRule = new Map();
   for (const e of entries) byRule.set(e.rule, [...(byRule.get(e.rule) ?? []), e]);
+  /** @param {Entry[]} es @param {(e: Entry) => string} pick */
   const distinct = (es, pick) => [...new Set(es.map(pick))].sort();
+  /** @param {Entry[]} es */
   const where = (es) => { const spots = distinct(es, (e) => `${e.flow} / ${e.checkpoint}`); return (spots.length === 1 ? spots : distinct(es, (e) => e.flow)).join(', '); };
   return [...byRule].sort((a, b) => b[1].length - a[1].length || a[0].localeCompare(b[0])).flatMap(([rule, es]) => [
     plain(`  - ${rule}: ${es.length} (${where(es)})`),
-    ...es.map((e) => plain(`      ${e.id} at ${e.flow} / ${e.checkpoint}: ${e.target}`, { view: 'full' })),
+    ...es.map((/** @type {Entry} */ e) => plain(`      ${e.id} at ${e.flow} / ${e.checkpoint}: ${e.target}`, { view: 'full' })),
   ]);
 }
 
-/** Known failures that match on a position or state selector, one line per rule (most first) and where it occurs; ids and selectors in the full detail. */
+/** Known failures that match on a position or state selector, one line per rule (most first) and where it occurs; ids and selectors in the full detail.
+ * @param {KnownFailure[]} knownFailures @returns {ResultLine[]} */
 export function volatileLines(knownFailures) {
   const entries = volatileEntries(knownFailures);
   if (!entries.length) return [];
@@ -70,10 +101,12 @@ export function volatileLines(knownFailures) {
   ]);
 }
 
-/** The state groups as one section; nothing for an unmanaged walk. */
+/** The state groups as one section; nothing for an unmanaged walk.
+ * @param {Group[]} groups @param {FlowResult[]} flows @returns {ResultLine[]} */
 const groupSection = (groups, flows) => (groups.length ? section(groupLines(groups, flows)) : []);
 
-/** The problems of a walk or a lint report, under the state groups: the gate could not finish. */
+/** The problems of a walk or a lint report, under the state groups: the gate could not finish.
+ * @param {Group[]} groups @param {FlowResult[]} flows @param {string[]} problems @returns {ResultLine[]} */
 export function problemLines(groups, flows, problems) {
   return [...groupSection(groups, flows),
     ...section([fail(`Gate could not finish: ${plural(problems.length, 'problem')}.`), ...problems.map((p) => plain(`  - ${p}`))]),
@@ -81,23 +114,30 @@ export function problemLines(groups, flows, problems) {
       fail(`COULD NOT FINISH: ${plural(problems.length, 'problem')}.`)])];
 }
 
+/** @param {Finding[]} fails @param {string} heading @returns {ResultLine[]} */
 const snapshotDifferences = (fails, heading) => (fails.length ? section([fail(`ARIA snapshot differences (${fails.length}): ${heading}`),
   ...fails.map((x) => plain(`  - ${x.checkpoint} at ${x.flow} (${x.target}):\n${x.message.split('\n').map((l) => `    ${l}`).join('\n')}`))]) : []);
 
-/** Snapshots written this run, the summary under --update-snapshots, and the note when there are no snapshot files. */
+/** Snapshots written this run, the summary under --update-snapshots, and the note when there are no snapshot files.
+ * @param {SnapshotContext} snapshots @returns {ResultLine[]} */
 function snapshotLines({ results: snapshotResults, update: updateSnapshots, dir: snapshotsDir }) {
-  const written = [...snapshotResults.filter((s) => ![SNAPSHOT_STATUS.SAME, SNAPSHOT_STATUS.SKIPPED].includes(s.status)).map((x) => plain(`Snapshot ${x.status}: ${x.file}`)),
+  const written = [...snapshotResults.filter((s) => !(/** @type {string[]} */ ([SNAPSHOT_STATUS.SAME, SNAPSHOT_STATUS.SKIPPED])).includes(s.status)).map((x) => plain(`Snapshot ${x.status}: ${x.file}`)),
     ...(updateSnapshots && snapshotResults.length ? [plain(snapshotSummary(snapshotResults))] : [])];
   const skipped = snapshotResults.some((s) => s.status === SNAPSHOT_STATUS.SKIPPED)
     ? section([dim(`No ARIA snapshots in ${snapshotsDir}: snapshot compare skipped (write them with --update-snapshots)`)]) : [];
   return [...section(written), ...skipped];
 }
 
+/** @param {string[]} orphans @returns {ResultLine[]} */
 const orphanLines = (orphans) => (orphans.length ? section([warn(`Orphan snapshot files (${orphans.length}): no step produces them, not failing. Delete them, or run with --update-snapshots --prune-snapshots.`), ...orphans.map((f) => plain(`  - ${f}`))]) : []);
+/** @param {boolean} walked @returns {ResultLine[]} */
 const lintOnlyLines = (walked) => (walked ? [] : section([dim('Lint only: the browser walk was not run.')]));
+/** @param {string} path */
 const pasteReady = (path) => section([plain(`Paste-ready entries for the new findings (fill in each reason): ${path}`)]);
+/** @param {number} code @param {string} text */
 const closing = (code, text) => section([dim('Automated checks cover only part of the problem; this gate is not proof of accessibility.'), verdictLine(code, text)]);
 
+/** @param {import('./verdict.mjs').Seeded} v @param {Context & { seedOpts: import('./verdict.mjs').SeedOpts }} c @returns {ResultLine[]} */
 function seedText({ seedEntries: entries, unstable, snapshotFails }, { groups, flows, seedOpts }) {
   const [title, ...rest] = seedSummary(entries).trimEnd().split('\n');
   const known = plural(entries.length, 'known failure');
@@ -108,6 +148,7 @@ function seedText({ seedEntries: entries, unstable, snapshotFails }, { groups, f
         resultLine(ROLES.PASS, `SEEDED: ${known}.`)]))];
 }
 
+/** @param {import('./verdict.mjs').Report} v @param {Context} c @returns {ResultLine[]} */
 function reportText({ code, required, others, snapshotFails }, c) {
   const out = [...groupSection(c.groups, c.flows)];
   if (required.length) out.push(...section([resultLine(ROLES.HEADING, `Found ${plural(required.length, 'required finding')} in ${plural(new Set(required.map((f) => f.rule)).size, 'rule')}:`), ...ruleRows(required),
@@ -122,6 +163,7 @@ function reportText({ code, required, others, snapshotFails }, c) {
   return [...out, ...closing(code, `FOUND: ${tally}.`)];
 }
 
+/** @param {import('./verdict.mjs').Judged} v @param {Context} c @returns {ResultLine[]} */
 function judgedText({ code, newFailures, stale, snapshotFails, unstable, confirmed, skipped, judged, acceptedCount, ignoredCount }, c) {
   const out = [...groupSection(c.groups, c.flows)];
   if (confirmed.length) out.push(...section([plain(`Confirmed by a second walk of: ${confirmed.join(', ')}.`)]));
@@ -131,13 +173,14 @@ function judgedText({ code, newFailures, stale, snapshotFails, unstable, confirm
   if (stale.length) out.push(...section([fail(`Stale entries (${stale.length}): no longer found. Remove them from known-failures.`), ...stale.map((f) => plain(line(f)))]));
   out.push(...unstableLines(unstable), ...volatileLines(judged));
   if (skipped.length) {
+    /** @param {KnownFailure} e */
     const inConfig = (e) => !c.configFlows || e.flow === 'static' || c.configFlows.includes(e.flow);
     const a = skipped.filter(inConfig).length;
     out.push(...section([dim(`Not judged in this run: ${plural(skipped.length, 'entry', 'entries')} (${a} from flows not walked, ${skipped.length - a} from flows not in the config).`)]));
   }
   if (c.baseRef && c.baseKnown === 'failed') out.push(...section([warn(`Couldn't compare known failures with ${c.baseRef}.`)]));
   else if (c.baseRef && c.baseKnown !== undefined) {
-    const added = addedSince(c.knownFailures, c.baseKnown);
+    const added = addedSince(/** @type {KnownFailure[]} */ (c.knownFailures), /** @type {KnownFailure[] | null} */ (c.baseKnown)) // a JUDGED verdict only exists when a known-failures file was read;
     if (added.length) out.push(...section([plain(`Added to known failures since ${c.baseRef}: ${added.length}`), ...added.map((e) => plain(`  - ${e.id}: ${e.reason || '(no reason)'}`))]));
   }
   out.push(...lintOnlyLines(c.walked), ...(newFailures.length && c.newEntriesPath ? pasteReady(c.newEntriesPath) : []));
@@ -149,6 +192,7 @@ function judgedText({ code, newFailures, stale, snapshotFails, unstable, confirm
  * snapshots ({ results, orphans, dir, update }), knownFailuresPath, walked (a browser walk ran), knownFailures, baseRef,
  * baseKnown, configFlows, seedOpts (for a SEED verdict) and newEntriesPath (where the paste-ready entries are written).
  * The paste-ready line goes before the closing sentence, only when the verdict has new findings and a path is given.
+ * @param {import('./verdict.mjs').Verdict} v @param {Context} context @returns {ResultLine[]}
  */
 export function resultText(v, context) {
   switch (v.kind) {
@@ -158,9 +202,9 @@ export function resultText(v, context) {
     case VERDICT_KINDS.CONFIRM_FAILED: return [...groupSection(context.groups, context.flows),
       ...section([fail(`Gate could not finish: the second walk (${v.ids.join(', ')}) failed.`), ...v.problems.map((p) => plain(`  - ${p}`))]),
       ...section([plain('No valid result, so the gate fails. It never passes silently.'), fail(`COULD NOT FINISH: the second walk failed (${plural(v.problems.length, 'problem')}).`)])];
-    case VERDICT_KINDS.SEED: return seedText(v, context);
+    case VERDICT_KINDS.SEED: return seedText(v, /** @type {Context & { seedOpts: import('./verdict.mjs').SeedOpts }} */ (context)); // a SEED verdict only exists when seeding
     case VERDICT_KINDS.REPORT: return reportText(v, context);
     case VERDICT_KINDS.JUDGED: return judgedText(v, context);
-    default: throw new Error(`unknown verdict kind ${v.kind}`);
+    default: throw new Error(`unknown verdict kind ${/** @type {{ kind: string }} */ (v).kind}`);
   }
 }

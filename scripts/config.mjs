@@ -1,21 +1,37 @@
+// @ts-check
 // The one loader of a11y.config.json: parse, validate (schema + semantic rules), apply the schema's defaults.
 import { readFileSync } from 'node:fs';
 import { validateConfig, withDefaults } from './static/validate-config.mjs';
 
+/**
+ * @typedef {{ id: string, priority?: string, steps: { valueEnv?: string }[] }} Flow  A flow as the kit's scripts read it: its id, whether it is `main` and the steps' env names.
+ * @typedef {{ time: string, timeZone: string, since?: number }} Clock  The pinned time of `stack.clock`; `since` is added when a run starts (`anchored` in clock.mjs).
+ * @typedef {{
+ *   kit: { commit: string, source?: string },
+ *   stack: { clock?: Clock, lint?: { tool: string, command?: string } },
+ *   flows?: Flow[],
+ *   docs: { rawOutput: string, snapshots: string },
+ *   gate: { knownFailures: string },
+ * }} Config  A loaded config (the schema, `schema/a11y.config.schema.json`, with its defaults applied), only the fields the scripts typed so far read.
+ */
+
 export { withDefaults };
 
 /** One Error whose `problems` lists every problem and whose message is ready to print. */
+/** @param {string} path @param {string[]} problems */
 function invalid(path, problems) {
   return Object.assign(new Error(`${path} is not valid:\n${problems.map((p) => `  - ${p}`).join('\n')}`), { problems });
 }
 
-/** The validated config with the schema's defaults applied. */
+/** The validated config with the schema's defaults applied.
+ * @param {string} path
+ * @returns {Config} */
 export function loadConfig(path) {
   let config;
   try {
     config = JSON.parse(readFileSync(path, 'utf8'));
   } catch (e) {
-    const message = `Cannot read ${path}: ${e.message}`;
+    const message = `Cannot read ${path}: ${/** @type {Error} */ (e).message}`;
     throw Object.assign(new Error(message), { problems: [message] });
   }
   const problems = validateConfig(config);
@@ -23,7 +39,8 @@ export function loadConfig(path) {
   return withDefaults(config); // deliberate second pass: validateConfig works on a copy, so the defaults are applied here
 }
 
-/** Flows to walk: 'all', 'main' (priority main), or an array of ids. `source` names the config in the error. */
+/** Flows to walk: 'all', 'main' (priority main), or an array of ids. `source` names the config in the error.
+ * @param {Config} config @param {'all' | 'main' | string[]} selection @param {string} [source] @returns {Flow[]} */
 export function selectFlows(config, selection, source = 'the config') {
   const all = config.flows ?? [];
   if (selection === 'all') return all;
@@ -31,12 +48,14 @@ export function selectFlows(config, selection, source = 'the config') {
   return selection.map((id) => all.find((f) => f.id === id) ?? (() => { throw new Error(`Flow "${id}" is not in ${source}`); })());
 }
 
-/** Environment variable names the flows need: the `valueEnv` of fill steps (also in setup flows). */
+/** Environment variable names the flows need: the `valueEnv` of fill steps (also in setup flows).
+ * @param {Flow[] | undefined} flows @returns {string[]} */
 export function envNames(flows) {
-  return [...new Set((flows ?? []).flatMap((f) => f.steps.map((s) => s.valueEnv).filter(Boolean)))].sort();
+  return [...new Set((flows ?? []).flatMap((f) => f.steps.flatMap((s) => (s.valueEnv ? [s.valueEnv] : []))))].sort();
 }
 
-/** True when the project lints: a tool is set and it is not `none`. */
+/** True when the project lints: a tool is set and it is not `none`.
+ * @param {Config} config */
 export function lintEnabled(config) {
   const tool = config.stack?.lint?.tool;
   return !!tool && tool !== 'none';
