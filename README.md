@@ -49,7 +49,7 @@ pinned to a commit (a project can run its own fork instead of the public mirror:
 
 **What a project commits:** `a11y.config.json`, the known-failures file and the ARIA snapshots (both optional: without them the gate reports its findings; the person opts in), `eslint.a11y.config.mjs` (or `.htmlvalidate.a11y.json`) if any, the CI workflow (`.github/workflows/a11y.yml`, pinned to a commit), `ACCESSIBILITY.md` (with the "how to run" line, also pinned). `kit.commit` in `a11y.config.json` is the only pin. To bump it: edit `kit.commit`, then re-run `<a11y> ci --write --force` (the workflow and `ACCESSIBILITY.md` follow). Update the skill itself with `npx skills update a11y`.
 
-**Every stack, PHP included:** a PHP project root gets no npm files; Node is needed only to run the CLI (no local Node: the Playwright Docker image; CI has Node).
+**Every stack, PHP included:** a PHP project root gets no npm files; Node is needed only to run the CLI (no local Node: the Playwright Docker image; CI uses the project's `.nvmrc` or `.node-version`, else Node 24, and `a11y ci` warns when that is below 24).
 
 ## Layout
 
