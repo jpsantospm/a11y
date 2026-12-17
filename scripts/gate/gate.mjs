@@ -44,19 +44,6 @@ export function knownFailuresAt(ref, path, git = (args) => execFileSync('git', a
 /** A walk returns the results (unmanaged) or { results, groups } (managed, per data state). */
 const asWalk = (w) => (Array.isArray(w) ? { results: w, groups: [] } : { results: w?.results, groups: w?.groups ?? [] });
 
-/** Problems of one walk: a failed group, a flow with errors, no findings list or no scan checkpoint. */
-function walkProblems({ results, groups }) {
-  const problems = groups.filter((g) => g.error).map((g) => g.error);
-  if (!Array.isArray(results) || (!results.length && !problems.length)) throw new Error('the walk returned no flows');
-  for (const r of results) {
-    const look = `run \`a11y walk --flow ${r.flow}\` and open its summary.md in the evidence folder to see the step`;
-    if (r.errors?.length) problems.push(...r.errors.map((e, i) => `${r.flow}: ${e}${i ? '' : `\n    ${look}`}`));
-    else if (!Array.isArray(r.findings)) problems.push(`the walk of "${r.flow}" returned no findings list`);
-    else if (!r.checkpoints?.length) problems.push(`the walk of "${r.flow}" reached no scan checkpoint: ${look}`);
-  }
-  return problems;
-}
-
 /** What a verdict adds to the outcome besides the lines: the seed entries to write (none on a dry run), the paste-ready entries of the new findings. */
 const EXTRA = {
   [VERDICT_KINDS.SEED]: (v, seedOpts) => (seedOpts.dryRun ? undefined : { seedEntries: v.seedEntries }),
@@ -77,6 +64,7 @@ const EXTRA = {
  */
 export async function runGate({ walk, confirm, lint, knownFailures = [], seed: seedOpts, baseRef, baseKnown, configFlows, updateSnapshots = false, snapshotsDir = 'docs.snapshots', knownFailuresPath, newEntriesPath }) {
   let flows = [], groups = [], lintFindings = [];
+  const { walkProblems } = walk || confirm ? await import('../walk/run.mjs') : {}; // loaded only when walking: a lint-only gate needs none of the kit's dependencies
   const problems = [];
   if (!walk && !lint) problems.push('nothing to check: no walk and no lint report');
   if (walk) {
@@ -101,9 +89,7 @@ export async function runGate({ walk, confirm, lint, knownFailures = [], seed: s
   const orphans = flows.flatMap((r) => r.orphans ?? []);
   const secondWalk = confirm && (async (ids) => { // the verdict only sees valid results: any problem is thrown
     const second = asWalk(await confirm(ids));
-    const secondProblems = walkProblems(second);
-    const got = new Set((second.results ?? []).map((r) => r.flow));
-    for (const id of ids) if (!got.has(id)) secondProblems.push(`the second walk returned no result for flow "${id}"`);
+    const secondProblems = walkProblems(second, { flows: ids });
     if (secondProblems.length) throw Object.assign(new Error(secondProblems.join('; ')), { problems: secondProblems });
     return second.results;
   });

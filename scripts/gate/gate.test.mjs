@@ -442,13 +442,6 @@ test('a state that was not walked is one line, not a list of flows', async () =>
   assert.doesNotMatch(r.output, /\(not walked\)/);
 });
 
-test('a flow with errors or no scan checkpoint says how to see it', async () => {
-  const walk = async () => [{ flow: 'help', findings: [], checkpoints: [], errors: ['375px: click timeout'] }, { flow: 'cart', findings: [], checkpoints: [] }];
-  const r = await runGate({ walk, knownFailures: [] });
-  assert.match(r.output, /help: 375px: click timeout\n.*a11y walk --flow help.*evidence/);
-  assert.match(r.output, /"cart" reached no scan checkpoint.*a11y walk --flow cart/);
-});
-
 test('every line carries a role set where it is built, and output is their plain text', async () => {
   const role = (r, start) => r.lines.find((l) => l.text.startsWith(start))?.role;
   const failed = await runGate({ walk: walkOf([f('a')]), knownFailures: [entry('gone')] });

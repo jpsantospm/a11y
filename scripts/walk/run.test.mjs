@@ -5,7 +5,7 @@ import { chromium } from '@playwright/test';
 import { mkdtempSync, readFileSync, existsSync, writeFileSync, mkdirSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { walkFlows, main, spotConfig, resolveRun, probeReady, withSetups, noteScanned } from './run.mjs';
+import { walkFlows, main, spotConfig, resolveRun, probeReady, withSetups, noteScanned, walkProblems } from './run.mjs';
 import { GATE_CHECKS } from './checks.mjs';
 import { withDefaults } from '../config.mjs';
 import { reporter } from '../output.mjs';
@@ -312,4 +312,28 @@ test('main: progress on stderr, result on stdout, levels and flags', async (t) =
   const err = t.mock.method(console, 'error', () => {});
   assert.equal((await run(['--quiet', '--verbose'])).code, 2);
   assert.deepEqual(err.mock.calls.map((c) => c.arguments[0]), ['--quiet and --verbose cannot be used together']);
+});
+
+test('walkProblems: a failed group, then per-flow errors with the way to see the step', () => {
+  const walk = { groups: [{ error: 'data state "x": down' }], results: [{ flow: 'help', findings: [], checkpoints: [], errors: ['375px: click timeout', 'again'] }] };
+  assert.deepEqual(walkProblems(walk), ['data state "x": down', 'help: 375px: click timeout\n    run `a11y walk --flow help` and open its summary.md in the evidence folder to see the step', 'help: again']);
+});
+
+test('walkProblems: no findings list and no scan checkpoint are problems', () => {
+  const [a, b] = walkProblems({ groups: [], results: [{ flow: 'cart', checkpoints: ['cp'] }, { flow: 'pay', findings: [], checkpoints: [] }] });
+  assert.equal(a, 'the walk of "cart" returned no findings list');
+  assert.match(b, /^the walk of "pay" reached no scan checkpoint: run `a11y walk --flow pay`/);
+});
+
+test('walkProblems: no flows throws, unless a failed group explains it', () => {
+  assert.throws(() => walkProblems({ groups: [], results: [] }), /the walk returned no flows/);
+  assert.throws(() => walkProblems({ groups: [], results: undefined }), /the walk returned no flows/);
+  assert.deepEqual(walkProblems({ groups: [{ error: 'down' }], results: [] }), ['down']);
+});
+
+test('walkProblems: requested flows must each return a result, after the other problems', () => {
+  const ok = { flow: 'a', findings: [], checkpoints: ['cp'] };
+  assert.deepEqual(walkProblems({ groups: [], results: [ok] }, { flows: ['a'] }), []);
+  assert.deepEqual(walkProblems({ groups: [], results: [ok] }), []);
+  assert.deepEqual(walkProblems({ groups: [], results: [{ flow: 'b', errors: ['boom'] }] }, { flows: ['a', 'b'] }).map((p) => p.split('\n')[0]), ['b: boom', 'the second walk returned no result for flow "a"']);
 });
