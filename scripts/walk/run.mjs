@@ -10,8 +10,8 @@ import { runChecks, stripOrigin, checkTitles, planChecks, GATE_CHECKS, CHECK_NAM
 import { SEVERITIES, DEFAULT_TARGET } from '../findings.mjs';
 import { afterChain } from '../flows.mjs';
 import { stepperFor } from './steps.mjs';
-import { compareSnapshot, snapshotFinding, snapshotPath, orphanSnapshots, ciRefusal, snapshotSummary, hasSnapshotFiles, SNAPSHOT_STATUS } from './snapshot.mjs';
-import { reporter, styler, useColor, plural, LEVEL_OPTIONS, levelOf, ROLES, resultLine, colorLines } from '../output.mjs';
+import { compareSnapshot, snapshotFinding, snapshotPath, orphanSnapshots, snapshotSummary, hasSnapshotFiles, SNAPSHOT_STATUS } from './snapshot.mjs';
+import { plural, LEVEL_OPTIONS, openOutput, ROLES, resultLine } from '../output.mjs';
 import { loadConfig, selectFlows, withDefaults, envNames } from '../config.mjs';
 
 export const viewportFor = (width) => ({ width, height: width <= 390 ? 800 : 900 });
@@ -289,13 +289,9 @@ export function resolveRun(values) {
 /** `io` is for tests: { stdout, stderr, env }. Progress goes to stderr (a spinner on a TTY), the result to stdout, each coloured by its own stream. */
 export async function main(argv = process.argv.slice(2), { stdout = process.stdout, stderr = process.stderr, env = process.env } = {}) {
   const { values } = parseArgs({ args: argv, options: { config: { type: 'string' }, url: { type: 'string' }, out: { type: 'string' }, flow: { type: 'string' }, widths: { type: 'string' }, evidence: { type: 'string', default: 'browser' }, 'update-snapshots': { type: 'boolean', default: false }, 'prune-snapshots': { type: 'boolean', default: false }, ...LEVEL_OPTIONS } });
-  const level = levelOf(values);
-  if (!level) { console.error('--quiet and --verbose cannot be used together'); return 2; }
-  const report = reporter({ stream: stderr, env, level });
-  const style = styler(useColor(stdout, env));
-  const out = (...lines) => stdout.write(colorLines(lines, style));
-  const refusal = values['update-snapshots'] ? ciRefusal() : values['prune-snapshots'] ? '--prune-snapshots needs --update-snapshots' : null;
+  const { refusal, report, print } = openOutput(values, { stdout, stderr, env });
   if (refusal) { console.error(refusal); return 2; }
+  const out = (...lines) => print(lines);
   let run;
   try { run = resolveRun({ ...values, config: values.config ?? 'a11y.config.json', configGiven: values.config !== undefined }); } catch (e) { console.error(e.message); return 1; }
   const { config, flows, only, raw, widths, note } = run;

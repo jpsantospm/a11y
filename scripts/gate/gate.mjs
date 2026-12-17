@@ -13,10 +13,9 @@ import { readLintReportFiles } from './lint-readers.mjs';
 import { FULL_SHA, expandKit, kitSource } from '../kit.mjs';
 import { managedStack, walkPerState } from './stack.mjs';
 import { anchored } from '../clock.mjs';
-import { reporter, styler, useColor, LEVEL, LEVEL_OPTIONS, levelOf, colorLines, linesText } from '../output.mjs';
+import { LEVEL_OPTIONS, openOutput, linesText } from '../output.mjs';
 import { stackProgress } from './progress.mjs';
 import { loadConfig, selectFlows, lintEnabled } from '../config.mjs';
-import { ciRefusal } from '../walk/snapshot.mjs';
 
 export { GATE_SOURCES };
 
@@ -127,10 +126,7 @@ export async function main(argv = process.argv.slice(2), { stdout = process.stdo
     evidence: { type: 'string', default: 'browser' }, 'base-ref': { type: 'string' }, seed: { type: 'boolean', default: false }, force: { type: 'boolean', default: false },
     'no-stack': { type: 'boolean', default: false }, 'update-snapshots': { type: 'boolean', default: false }, 'prune-snapshots': { type: 'boolean', default: false }, ...LEVEL_OPTIONS,
   } });
-  const level = levelOf(values);
-  if (!level) { console.error('Gate could not run: --quiet and --verbose cannot be used together'); return 2; }
-  const report = reporter({ stream: stderr, env, level });
-  const refusal = values['update-snapshots'] ? ciRefusal() : values['prune-snapshots'] ? '--prune-snapshots needs --update-snapshots' : null;
+  const { refusal, report, view, print } = openOutput(values, { stdout, stderr, env });
   if (refusal) { console.error(`Gate could not run: ${refusal}`); return 2; }
   if (values['dry-run'] && !values.seed) { console.error('Gate could not run: --dry-run only works with --seed'); return 2; }
   const lintOnly = values['lint-only'];
@@ -173,7 +169,7 @@ export async function main(argv = process.argv.slice(2), { stdout = process.stdo
     mkdirSync(dirname(resolve(kfPath)), { recursive: true });
     writeFileSync(kfPath, JSON.stringify(res.seedEntries, null, 2) + '\n');
   }
-  stdout.write(colorLines(res.lines, styler(useColor(stdout, env)), level === LEVEL.VERBOSE ? 'full' : 'brief'));
+  print(res.lines, view);
   if (values['dry-run']) { rmSync(logDir, { recursive: true, force: true }); return res.code; } // a dry run writes nothing, not even the CI artifact
   // Leave something for the CI artifact: the findings, the verdict and the rendered HTML.
   mkdirSync(dir, { recursive: true });
