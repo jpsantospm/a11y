@@ -60,10 +60,10 @@ export function knownFailuresAt(ref, path, git = (args) => execFileSync('git', a
   }
 }
 
-/** What a verdict adds to the outcome besides the lines: the seed entries to write (none on a dry run), the paste-ready entries of the new findings. */
-/** @type {{ [K in Verdict['kind']]?: (v: Extract<Verdict, { kind: K }>, seedOpts: SeedOpts) => object | undefined }} */
+/** What a verdict adds to the outcome besides the lines: the seed entries to write (none on a dry run), the paste-ready entries of the new findings.
+ * @type {Partial<Record<Verdict['kind'], (v: any, seedOpts?: SeedOpts) => object | undefined>>} */
 const EXTRA = {
-  [VERDICT_KINDS.SEED]: (v, seedOpts) => (seedOpts.dryRun ? undefined : { seedEntries: v.seedEntries }),
+  [VERDICT_KINDS.SEED]: (v, seedOpts) => (/** @type {SeedOpts} */ (seedOpts).dryRun ? undefined : { seedEntries: v.seedEntries }),
   [VERDICT_KINDS.JUDGED]: (v) => ({ newEntries: newEntries(v.newFailures) }),
 };
 
@@ -115,7 +115,7 @@ export async function runGate({ walk, confirm, lint, knownFailures = [], seed: s
   });
   const result = await verdict({ flows, lintFindings, linted: Boolean(lint), knownFailures, seed: seedOpts, confirm: secondWalk });
   const lines = resultText(result, { groups, flows, snapshots: { results: snapshotResults, orphans, dir: snapshotsDir, update: updateSnapshots }, knownFailuresPath: knownFailuresPath ?? 'the known-failures file', walked: Boolean(walk), knownFailures, baseRef, baseKnown, configFlows, seedOpts, newEntriesPath });
-  return outcome(result.code, result.findings, lines, /** @type {((v: Verdict, seedOpts?: SeedOpts) => object | undefined) | undefined} */ (EXTRA[result.kind])?.(result, seedOpts));
+  return outcome(result.code, result.findings, lines, EXTRA[result.kind]?.(result, seedOpts));
 }
 
 /** Real walk through the shared walkFlows: only axe, the dialog check and rendered-html run.
@@ -124,8 +124,7 @@ export async function runGate({ walk, confirm, lint, knownFailures = [], seed: s
 export async function browserWalk(config, flows, { evidence, updateSnapshots = false, pruneSnapshots = false, report }) {
   const { GATE_CHECKS } = await import('../walk/checks.mjs'); // the gate's checks live with the walk
   const { walkFlows } = await import('../walk/run.mjs'); // loaded only when walking: a lint-only gate needs none of the kit's dependencies
-  const options = { evidence, only: GATE_CHECKS, updateSnapshots, pruneSnapshots, report, snapshotsOptional: true }; // not inline: walkFlows' options type is inferred from its `= {}` default, which has no `only`
-  return walkFlows(config, flows, options);
+  return walkFlows(config, flows, { evidence, only: GATE_CHECKS, updateSnapshots, pruneSnapshots, report, snapshotsOptional: true });
 }
 
 /** `io` is for tests: { stdout, stderr, env }. Progress goes to stderr, the result to stdout, each coloured by its own stream; result.txt is always plain. */

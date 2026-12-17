@@ -17,8 +17,7 @@ import { validateConfig, withDefaults } from './static/validate-config.mjs';
 
 export { withDefaults };
 
-/** One Error whose `problems` lists every problem and whose message is ready to print. */
-/** @param {string} path @param {string[]} problems */
+/** One Error whose `problems` lists every problem and whose message is ready to print. @param {string} path @param {string[]} problems */
 function invalid(path, problems) {
   return Object.assign(new Error(`${path} is not valid:\n${problems.map((p) => `  - ${p}`).join('\n')}`), { problems });
 }

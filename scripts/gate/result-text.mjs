@@ -180,7 +180,8 @@ function judgedText({ code, newFailures, stale, snapshotFails, unstable, confirm
   }
   if (c.baseRef && c.baseKnown === 'failed') out.push(...section([warn(`Couldn't compare known failures with ${c.baseRef}.`)]));
   else if (c.baseRef && c.baseKnown !== undefined) {
-    const added = addedSince(/** @type {KnownFailure[]} */ (c.knownFailures), /** @type {KnownFailure[] | null} */ (c.baseKnown)) // a JUDGED verdict only exists when a known-failures file was read;
+    // knownFailures is set for a JUDGED verdict (no file means REPORT); baseKnown is not 'failed' here, the branch above handles it
+    const added = addedSince(/** @type {KnownFailure[]} */ (c.knownFailures), /** @type {KnownFailure[] | null} */ (c.baseKnown));
     if (added.length) out.push(...section([plain(`Added to known failures since ${c.baseRef}: ${added.length}`), ...added.map((e) => plain(`  - ${e.id}: ${e.reason || '(no reason)'}`))]));
   }
   out.push(...lintOnlyLines(c.walked), ...(newFailures.length && c.newEntriesPath ? pasteReady(c.newEntriesPath) : []));

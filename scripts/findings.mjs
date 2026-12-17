@@ -55,6 +55,9 @@ export function fingerprint({ flow, checkpoint, rule, target }) {
 /**
  * Build a finding. `ctx` = { flow, checkpoint, width, evidence, url }. `idTarget` (optional) is a more stable
  * form of `target` used only for the id (see stableAxeTarget; lint uses an occurrence index).
+ * @param {{ flow: string, checkpoint: string, width?: number | null, evidence?: string, url?: string | null }} ctx
+ * @param {{ source: string, rule: string, wcag?: string[], severity: string, impact?: string | null, target?: string, message: string, idTarget?: string }} f
+ * @returns {Finding}
  */
 export function makeFinding(ctx, f) {
   const finding = {

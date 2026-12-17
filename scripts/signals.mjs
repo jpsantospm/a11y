@@ -6,7 +6,7 @@ import { constants } from 'node:os';
 export const HANDLED_SIGNALS = Object.freeze(['SIGHUP', 'SIGINT', 'SIGTERM']);
 
 /** @param {NodeJS.Signals} sig a name in HANDLED_SIGNALS @returns {number} */
-export const signalExitCode = (sig) => 128 + constants.signals[/** @type {NodeJS.Signals} */ (sig)];
+export const signalExitCode = (sig) => 128 + constants.signals[sig];
 
 /**
  * Runs `fn({ isStopping })` with HANDLED_SIGNALS handled: the first signal runs `cleanup(sig)` once (awaited; a failing cleanup still
