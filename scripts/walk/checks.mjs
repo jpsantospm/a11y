@@ -57,7 +57,29 @@ export async function structure(page) {
 
 const FOCUSABLE = 'a[href],button,input:not([type=hidden]),select,textarea,summary,[tabindex],[role=button],[role=link],[role=radio],[role=switch],[role=tab]';
 
+// Smooth scrolling (Bootstrap's reboot sets it on :root) leaves the focused element mid-scroll when it is measured right
+// after Tab, so a link below the fold looks off-screen. The walk turns it off inline on html and body, and restores it.
+const SMOOTH_KEY = '__a11yScrollBehavior';
+const setScrollBehavior = (page, off) => page.evaluate(([off, key]) => {
+  for (const el of [document.documentElement, document.body]) {
+    if (!el) continue;
+    if (off) {
+      el[key] = [el.style.getPropertyValue('scroll-behavior'), el.style.getPropertyPriority('scroll-behavior')];
+      el.style.setProperty('scroll-behavior', 'auto', 'important');
+    } else if (el[key]) {
+      const [v, pr] = el[key];
+      if (v) el.style.setProperty('scroll-behavior', v, pr); else el.style.removeProperty('scroll-behavior');
+      delete el[key];
+    }
+  }
+}, [off, SMOOTH_KEY]);
+
 export async function tabWalk(page, max = 70) {
+  await setScrollBehavior(page, true);
+  try { return await tabWalkInner(page, max); } finally { await setScrollBehavior(page, false); }
+}
+
+async function tabWalkInner(page, max) {
   await page.evaluate((sel) => {
     let i = 0;
     for (const e of document.querySelectorAll(sel)) {
