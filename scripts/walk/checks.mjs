@@ -4,6 +4,7 @@
 import AxeBuilder from '@axe-core/playwright';
 import { SEVERITY, SOURCE, DEFAULT_TARGET, severityFor, makeFinding } from '../findings.mjs';
 import { checkRenderedHtml } from './rendered-html.mjs';
+import { GATE_CHECKS, CHECK_NAMES } from './check-names.mjs';
 
 export { DEFAULT_TARGET, makeFinding };
 
@@ -479,8 +480,7 @@ export async function checkDialog(page, ctx, { opener } = {}) {
 
 // ---------- all checks at one checkpoint ----------
 
-// What the gate runs (runChecks `only`).
-export const GATE_CHECKS = ['dialog', 'axe', 'rendered-html'];
+export { GATE_CHECKS, CHECK_NAMES }; // defined in check-names.mjs (no imports), so the gate's text can read them without loading axe
 
 /**
  * Which widths run the width-sensitive checks: reflow at 320 if present, else the narrowest
@@ -492,8 +492,6 @@ export function planChecks(widths) {
   const widest = sorted[sorted.length - 1];
   return { reflowAt, zoomAt: widest >= 1280 ? widest : null };
 }
-
-export const CHECK_NAMES = Object.freeze(['dialog', 'axe', 'rendered-html', 'structure', 'keyboard', 'labels', 'contrast', 'reflow', 'zoom', 'spacing']);
 
 /**
  * Run the checks that apply at this width, in this order: dialog first (it presses Esc and re-opens, so it must run
