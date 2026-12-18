@@ -31,6 +31,7 @@ export function portPool(from, to) {
  * after a failing test, then removes the dir. Only a process leading its own group gets the group kill: a spawned gate shares ours.
  */
 export function reap(dir) {
+  // `ps -axo pid=,pgid=,args=` is the BSD/macOS and procps form; it is not checked on busybox.
   for (const row of execFileSync('ps', ['-axo', 'pid=,pgid=,args='], { encoding: 'utf8' }).split('\n')) {
     const m = /^\s*(\d+)\s+(\d+)\s(.*)$/.exec(row);
     if (!m || !m[3].includes(dir) || +m[1] === process.pid) continue;

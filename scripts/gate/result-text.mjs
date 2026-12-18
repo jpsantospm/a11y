@@ -130,7 +130,7 @@ const snapshotDifferences = (fails, heading) => (fails.length ? section([fail(`A
 /** Snapshots written this run, the summary under --update-snapshots, and the note when there are no snapshot files.
  * @param {SnapshotContext} snapshots @returns {ResultLine[]} */
 function snapshotLines({ results: snapshotResults, update: updateSnapshots, dir: snapshotsDir }) {
-  const written = [...snapshotResults.filter((s) => LISTED_SNAPSHOT_STATUSES.has(s.status)).map((x) => plain(`Snapshot ${x.status}: ${x.file}`)),
+  const written = [...snapshotResults.filter((s) => LISTED_SNAPSHOT_STATUSES.includes(s.status)).map((x) => plain(`Snapshot ${x.status}: ${x.file}`)),
     ...(updateSnapshots && snapshotResults.length ? [plain(snapshotSummary(snapshotResults))] : [])];
   const skipped = snapshotResults.some((s) => s.status === SNAPSHOT_STATUS.SKIPPED)
     ? section([dim(`No ARIA snapshots in ${snapshotsDir}: snapshot compare skipped (write them with --update-snapshots)`)]) : [];

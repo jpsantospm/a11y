@@ -325,7 +325,7 @@ export async function main(argv = process.argv.slice(2), { stdout = process.stdo
     writeFileSync(join(dir, 'findings.json'), JSON.stringify(r.findings, null, 2) + '\n');
     writeFileSync(join(dir, 'summary.md'), summarize(r.findings, { flow: r.flow, date, widths: r.widths, checkpoints: r.checkpoints, skipped: r.skipped, evidence: values.evidence, errors: r.errors, ran: r.ran, scanned: r.scanned, snapshots: r.snapshots }));
     writeRenderedHtml(dir, r.html);
-    for (const x of r.snapshots.filter((s) => LISTED_SNAPSHOT_STATUSES.has(s.status))) out(resultLine(ROLES.DIM, ` snapshot ${x.status}: ${x.file}`));
+    for (const x of r.snapshots.filter((s) => LISTED_SNAPSHOT_STATUSES.includes(s.status))) out(resultLine(ROLES.DIM, ` snapshot ${x.status}: ${x.file}`));
     if (values['update-snapshots']) out(resultLine(ROLES.PLAIN, ` ${snapshotSummary(r.snapshots)}`));
     if (r.orphans.length) out(resultLine(ROLES.WARN, ` ${plural(r.orphans.length, 'orphan snapshot file')}, no step produces ${r.orphans.length === 1 ? 'it' : 'them'} (--update-snapshots --prune-snapshots deletes them):`), ...r.orphans.map((f) => resultLine(ROLES.DIM, `   ${f}`)));
     report.verbose(`evidence: ${dir}`);
