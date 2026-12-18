@@ -517,3 +517,32 @@ test('gate lint config: a symlink leading outside the project gives no gate key'
   symlinkSync(join(outer, 'outside.mjs'), join(d, 'link.mjs'));
   assert.ok(!('gate' in detectStack(d).hints.react));
 });
+
+test('baseUrlHint from a11y.config.json stack.app.baseUrl: not unknown, wins over guesses', () => {
+  const d = project({
+    'package.json': JSON.stringify({ scripts: { dev: 'next dev' } }),
+    '.env.example': 'PORT=3002\n',
+    'a11y.config.json': JSON.stringify({ stack: { app: { start: 'npm run dev', baseUrl: 'http://localhost:3000' } } }),
+  });
+  const r = detectStack(d);
+  assert.deepEqual(r.baseUrlHint, { value: 'http://localhost:3000', from: 'a11y.config.json' });
+  assert.ok(!r.unknown.includes('app.baseUrl'));
+});
+
+test('baseUrlHint: no config, no field, a non-URL or bad JSON behave as before', () => {
+  const cases = {
+    none: undefined,
+    nofield: JSON.stringify({ stack: { app: { start: 'x' } } }),
+    nonurl: JSON.stringify({ stack: { app: { baseUrl: '/app' } } }),
+    bad: '{ not json',
+  };
+  for (const [name, cfg] of Object.entries(cases)) {
+    const d = project({
+      'package.json': JSON.stringify({ scripts: { dev: 'next dev' } }),
+      ...(cfg !== undefined && { 'a11y.config.json': cfg }),
+    });
+    const r = detectStack(d);
+    assert.deepEqual(r.baseUrlHint, { value: 'http://localhost:3000', from: 'package.json scripts.dev' }, name);
+    assert.ok(r.unknown.includes('app.baseUrl'), name);
+  }
+});
