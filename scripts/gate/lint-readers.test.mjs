@@ -105,35 +105,23 @@ test('readLintReportFiles adds up the skips of every file', () => {
 });
 
 test('every message of the gate-only report is read, whatever the plugin names its rules', () => {
-  const ids = ['@angular-eslint/template/alt-text', '@angular-eslint/template/click-events-have-key-events', 'svelte/valid-compile', 'vuejs-accessibility/alt-text', 'jsx-a11y/alt-text'];
-  const report = [{ filePath: 'src/x', messages: ids.map((ruleId, i) => ({ ruleId, severity: 2, message: 'm', line: i + 1, column: 1 })) }];
+  const ids = ['@angular-eslint/template/alt-text', '@angular-eslint/template/no-autofocus', 'svelte/valid-compile', 'vuejs-accessibility/alt-text', 'vuejs-accessibility/no-autofocus', 'jsx-a11y/alt-text'];
+  const report = [{ filePath: 'src/x', messages: ids.map((ruleId, i) => ({ ruleId, severity: 2, message: ruleId === 'svelte/valid-compile' ? 'img needs alt (a11y_missing_attribute)' : 'm', line: i + 1, column: 1 })) }];
   const fs = readLintReport(report).findings;
   assert.deepEqual(fs.map((x) => x.rule), ids);
   assert.ok(fs.every((x) => x.source === 'lint'));
-  assert.deepEqual(fs.map((x) => x.severity), ['recommended', 'recommended', 'recommended', 'recommended', 'required']); // only the jsx-a11y map cites criteria
+  assert.deepEqual(fs.map((x) => x.severity), ['required', 'recommended', 'required', 'required', 'recommended', 'required']); // the criteria map decides, not the plugin
+});
+
+test('svelte/valid-compile: the compiler warning code at the end of the message decides; a non-accessibility warning cites none', () => {
+  const m = (message) => ({ ruleId: 'svelte/valid-compile', severity: 2, message, line: 1, column: 1 });
+  const fs = readLintReport([{ filePath: 'a.svelte', messages: [m('A11y: <img> element should have an alt attribute\n(a11y_missing_attribute)'), m('A11y: autofocus\n(a11y_autofocus)'), m('Unused CSS selector "x"\n(css_unused_selector)'), m('A11y: <img> element should have an alt attribute (a11y-missing-attribute)')] }]).findings;
+  assert.deepEqual(fs.map((x) => [x.severity, x.wcag.length > 0]), [['required', true], ['recommended', false], ['recommended', false], ['required', true]]);
 });
 
 test('messages without a rule id (parse errors) are still skipped', () => {
   const report = [{ filePath: 'a.js', messages: [{ ruleId: null, severity: 2, message: 'Parsing error', line: 1, column: 1 }] }];
   assert.deepEqual(readLintReport(report).findings, []);
-});
-
-test('rules whose docs cite no WCAG criterion map to none', async () => {
-  const { JSX_A11Y_CRITERIA } = await import('./lint-readers.mjs');
-  assert.deepEqual(JSX_A11Y_CRITERIA['jsx-a11y/aria-activedescendant-has-tabindex'], []);
-});
-
-test('jsx-a11y criteria follow each rule docs page (6.10.2)', async () => {
-  const { JSX_A11Y_CRITERIA: C } = await import('./lint-readers.mjs');
-  assert.deepEqual(C['jsx-a11y/control-has-associated-label'], ['1.3.1', '3.3.2', '4.1.2']);
-  assert.deepEqual(C['jsx-a11y/iframe-has-title'], ['2.4.1', '4.1.2']);
-  assert.deepEqual(C['jsx-a11y/label-has-associated-control'], ['1.3.1', '3.3.2', '4.1.2']);
-  assert.deepEqual(C['jsx-a11y/media-has-caption'], ['1.2.2', '1.2.3']);
-  assert.deepEqual(C['jsx-a11y/no-noninteractive-tabindex'], ['2.1.1']);
-  assert.deepEqual(C['jsx-a11y/no-noninteractive-element-interactions'], ['4.1.2']);
-  assert.deepEqual(C['jsx-a11y/no-static-element-interactions'], ['4.1.2']);
-  assert.deepEqual(C['jsx-a11y/anchor-is-valid'], ['2.1.1']);
-  assert.deepEqual(C['jsx-a11y/scope'], ['1.3.1']); // docs also cite 4.1.1, which WCAG 2.2 removed
 });
 
 test('a fatal message (parse error) makes the report a problem, naming file and message', () => {

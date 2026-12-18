@@ -196,15 +196,12 @@ test('`only` limits the checks; the dialog check runs first; focus and scroll ar
   assert.ok(['in', 'open'].includes(r.state.active)); // focus is where the dialog left it, not wherever the tab walk ended
 });
 
-test('rendered-html: rules with no WCAG criterion are warnings, so recommended; criterion rules stay required', async (t) => {
+test('rendered-html: rules that map to no WCAG criterion are recommended; criterion rules stay required', async (t) => {
   if (skip) return t.skip(skip);
   const html = '<!DOCTYPE html><html lang="en"><head><title>t</title></head><body><main><h1>x</h1><button role="button">ok</button><img src="a.png"></main></body></html>';
   const r = await withPage(html, (p) => runChecks(p, { flow: 'f', checkpoint: 'c' }, { only: ['rendered-html'] }));
   assert.equal(has(r.findings, 'no-redundant-role').severity, 'recommended');
   assert.equal(has(r.findings, 'wcag/h37').severity, 'required');
-  for (const rule of ['no-abstract-role', 'no-dup-id', 'no-redundant-aria-label', 'no-redundant-for', 'no-redundant-role', 'prefer-native-element', 'unique-landmark', 'valid-autocomplete']) {
-    assert.equal(RENDERED_CONFIG.rules[rule], 'warn', rule);
-  }
 });
 
 test('GATE_CHECKS lives in checks.mjs', () => {

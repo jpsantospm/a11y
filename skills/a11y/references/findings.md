@@ -6,7 +6,7 @@
 
 ## Severity (the order every report uses)
 
-The rule lives in one place, `severityFor` in [`scripts/findings.mjs`](https://github.com/jpsantospm/a11y/blob/main/scripts/findings.mjs). The walk checks go through it. Lint findings go through it too: a warning is `recommended`, an error is `required` only when a criterion the kit knows for the rule is within the target (the jsx-a11y and html-validate `wcag/h*` tables; other plugins' rules cite none here, so their errors are `recommended`). Rendered-HTML findings take their severity from the lint config (error → `required`, warning → `recommended`); the kit's configs set rules that cite no WCAG criterion to warn (list in `stacks.md`). This table explains the levels.
+The rule lives in one place, `severityFor` in [`scripts/findings.mjs`](https://github.com/jpsantospm/a11y/blob/main/scripts/findings.mjs). The walk checks go through it. Lint and rendered-HTML findings go through it too: a warning is `recommended`; an error is `required` only when a criterion the kit lists for the rule is within the target. The list is [`scripts/wcag-by-rule.mjs`](https://github.com/jpsantospm/a11y/blob/main/scripts/wcag-by-rule.mjs): every rule of the linters the kit sets up (jsx-a11y, vuejs-accessibility, angular-eslint template, Svelte compiler warnings by code, html-validate) has an entry, either its criteria or `[]` for a best practice; a test fails when a rule has none. A rule outside the list cites no criterion, so its errors are `recommended`. This table explains the levels.
 
 | Level | Meaning |
 |---|---|
@@ -15,15 +15,15 @@ The rule lives in one place, `severityFor` in [`scripts/findings.mjs`](https://g
 | **optional** | Nice to have |
 | **needs-human** | A check that cannot decide alone (never claim a contrast ratio from a screenshot) |
 
-Axe impact (critical … minor) is input, not the verdict: judge by who is blocked from what. A walk check that cites no criterion (best practice) is never `required`; a lint rule that cites none is a warning in the kit's configs, so the same holds. Only `required` fails the gate (`failure-baseline-gate.md`).
+Axe impact (critical … minor) is input, not the verdict: judge by who is blocked from what. A walk check that cites no criterion (best practice) is never `required`; a lint rule that maps to none is never `required` either. Only `required` fails the gate (`failure-baseline-gate.md`).
 
 ## Sources and evidence
 
 | `source` | Comes from |
 |---|---|
 | `axe`, `dialog`, `keyboard`, `order`, `label`, `structure`, `contrast`, `reflow`, `zoom`, `spacing` | The walk, at each scan |
-| `lint` | An ESLint or html-validate report on source files. Warning → `recommended`; error → `required` only with a known criterion within the target (`severityFor`) |
-| `rendered-html` | html-validate run by the walk on each scan's rendered HTML (the `html-validate:a11y` preset plus `heading-level` as a warning). Error → `required`, warning → `recommended`; the HTML is saved next to `findings.json` |
+| `lint` | An ESLint or html-validate report on source files. Warning → `recommended`; error → `required` only when the rule's criteria in `scripts/wcag-by-rule.mjs` include one within the target (`severityFor`) |
+| `rendered-html` | html-validate run by the walk on each scan's rendered HTML (the `html-validate:a11y` preset plus `heading-level` as a warning). Warning → `recommended`; error → `required` by the same rule as `lint` (`severityFor`); the HTML is saved next to `findings.json` |
 | `manual` | Entered by a person in the audit or plan, never by a tool. Never goes in `known-failures.json` |
 
 | `evidence` | Meaning |

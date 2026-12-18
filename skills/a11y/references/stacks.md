@@ -9,7 +9,7 @@ Lint reads source, not the page. It misses contrast, focus order, reflow and wha
 ## How the gate uses lint
 
 - The gate reads two report formats: ESLint JSON and html-validate JSON (`gate.mjs --lint <report>`, repeatable; the format is detected from the content).
-- A lint **warning** is `recommended`. A lint **error** is `required` only when a WCAG criterion the rule cites is within the project's `target`, otherwise `recommended` (`findings.md`); the kit knows the criteria of the jsx-a11y and html-validate `wcag/h*` rules only. Only `required` fails the gate.
+- A lint **warning** is `recommended`. A lint **error** is `required` only when a WCAG criterion the rule cites is within the project's `target`, otherwise `recommended` (`findings.md`); the criteria of every rule the kit sets up are in `scripts/wcag-by-rule.mjs`. Only `required` fails the gate.
 - Config: `stack.lint` = `{ tool: "eslint" | "html-validate" | "none", config, command }`. `config` is the gate-only file below, not the project's main config. `command` is what CI runs to produce the report, and it mentions `config`.
 - Rendered HTML (the walk lints each scan with html-validate) needs no setup, and covers every stack.
 
@@ -30,15 +30,7 @@ export default [
     ...jsxA11y.flatConfigs.strict,
     files: ['**/*.{js,jsx,ts,tsx}'],
     settings: { 'jsx-a11y': { components: { Button: 'button' } } }, // design-system wrappers only, not router links
-    // Rules whose docs page cites no WCAG criterion: warnings, so they never fail the gate (list below).
-    rules: {
-      ...jsxA11y.flatConfigs.strict.rules,
-      'jsx-a11y/aria-activedescendant-has-tabindex': 'warn',
-      'jsx-a11y/img-redundant-alt': 'warn',
-      'jsx-a11y/no-access-key': 'warn',
-      'jsx-a11y/no-autofocus': 'warn',
-      'jsx-a11y/no-redundant-roles': 'warn',
-    },
+    rules: jsxA11y.flatConfigs.strict.rules, // severity comes from the criteria map, not from the level here (list below)
   },
 ];
 ```
@@ -57,19 +49,21 @@ It is a standalone file: don't extend the project's main ESLint config. Copy fro
 
 Command: `npx eslint -c eslint.a11y.config.mjs -f json -o .a11y/eslint-report.json .`. Legacy ESLint 8 (`.eslintrc`): a second file `.eslintrc.a11y.json` run with `--no-eslintrc -c`.
 
-### Rules with no WCAG reference: `warn`
+### Rules with no WCAG criterion
 
-A warning is `recommended`; an error is `required` only when a criterion the rule cites (the kit's table, `JSX_A11Y_CRITERIA` and `HTML_VALIDATE_CRITERIA`) is within the target (`findings.md`). A rule that cites no WCAG criterion never blocks, and the kit's examples also set these to `warn`. This is the one list; each was checked on the rule's own docs page (2026-11-26), and "no criterion" means the page names no WCAG criterion or technique.
+Severity does not depend on how a rule is set in the config: it comes from the criteria map `scripts/wcag-by-rule.mjs` (`findings.md`). Every rule of the linters below has an entry there, with the criteria it cites or `[]` for a best practice; a test (`wcag-by-rule.test.mjs`) fails when a plugin adds a rule that has none. So a new rule you turn on, or a plugin upgrade, never silently stops blocking: map it, then it blocks (or not) by its criteria.
 
-| Tool | Rules set to `warn` |
+Rules that map to `[]` (an error there is `recommended` and never fails the gate):
+
+| Tool | Rules |
 |---|---|
-| `eslint-plugin-jsx-a11y` (6.10.2) | `aria-activedescendant-has-tabindex`, `img-redundant-alt`, `no-access-key`, `no-autofocus`, `no-redundant-roles` |
-| `angular-eslint` (`@angular-eslint/template/`) | `no-autofocus`, `table-scope`, `valid-aria` |
-| `eslint-plugin-vuejs-accessibility` | `no-access-key`, `no-autofocus`, `no-redundant-roles` (its docs pages cite no criterion for any rule; the kit warns only these three (the plugin's recommended preset sets them to error), which mirror the jsx-a11y ones, and leaves the rest as errors: its own choice) |
-| `html-validate` | `no-abstract-role`, `no-dup-id`, `no-redundant-aria-label`, `no-redundant-for`, `no-redundant-role`, `prefer-native-element`, `unique-landmark`, `valid-autocomplete` |
-| Svelte | none: `svelte/valid-compile` is one rule id for every compiler warning, so it cannot be split |
+| `eslint-plugin-jsx-a11y` (6.10.2) | `anchor-ambiguous-text`, `aria-activedescendant-has-tabindex`, `img-redundant-alt`, `no-access-key`, `no-aria-hidden-on-focusable`, `no-autofocus`, `no-redundant-roles`, `prefer-tag-over-role` |
+| `eslint-plugin-vuejs-accessibility` (2.6.3) | `no-access-key`, `no-aria-hidden-on-focusable`, `no-autofocus`, `no-redundant-roles`, `no-role-presentation-on-focusable` |
+| `angular-eslint` (`@angular-eslint/template/`) | `no-autofocus` |
+| Svelte compiler warnings (`svelte/valid-compile`, by the code at the end of the message) | `a11y_accesskey`, `a11y_aria_activedescendant_has_tabindex`, `a11y_autofocus`, `a11y_figcaption_index`, `a11y_figcaption_parent`, `a11y_hidden`, `a11y_img_redundant_alt`, `a11y_no_redundant_roles` (and any non-accessibility warning of that rule) |
+| `html-validate` | `deprecated-rule`, `heading-level`, `no-deprecated-aria-attr`, `no-dup-id` (4.1.1, removed in WCAG 2.2), `no-implicit-button-type`, `no-redundant-aria-label`, `no-redundant-for`, `no-redundant-role`, `prefer-native-element`, `svg-focusable`, `unique-landmark` |
 
-Rule ids with a WCAG reference (for example `wcag/h37`) stay errors. Re-check the list when you upgrade a plugin.
+The example configs leave every rule at its preset level: the gate reads severity from the map, so there is no `warn` list to keep in step. Re-check the map when you upgrade a plugin.
 
 **Check once, at setup, that the rules are active:** `npx eslint -c eslint.a11y.config.mjs --print-config <a source file>` lists the plugin's rules. No rules listed means the gate reads an empty report and passes for nothing: fix the config first.
 
@@ -108,12 +102,6 @@ export default tseslint.config(
   {
     files: ['**/*.html'],
     extends: [...angular.configs.templateAccessibility],
-    // Docs pages cite no WCAG criterion for these three: warnings (list above). The preset sets them to error.
-    rules: {
-      '@angular-eslint/template/no-autofocus': 'warn',
-      '@angular-eslint/template/table-scope': 'warn',
-      '@angular-eslint/template/valid-aria': 'warn',
-    },
     processor: angular.createProcessor(),
   },
 );
@@ -132,15 +120,11 @@ export default tseslint.config(
 ```json
 {
   "extends": ["html-validate:a11y"],
-  "rules": {
-    "no-abstract-role": "warn", "no-dup-id": "warn",
-    "no-implicit-button-type": "off", "no-redundant-aria-label": "warn", "no-redundant-for": "warn", "no-redundant-role": "warn",
-    "prefer-native-element": "warn", "unique-landmark": "warn", "valid-autocomplete": "warn"
-  }
+  "rules": { "no-implicit-button-type": "off" }
 }
 ```
 
-  The `warn` rules are the html-validate row of the list above. `no-implicit-button-type` is off: it is not an accessibility rule. Point `<folder>` at the HTML (`public/`, or the project root).
+  `no-implicit-button-type` is off: it is not an accessibility rule. Point `<folder>` at the HTML (`public/`, or the project root).
 - **Editor:** html-validate has an editor extension (see its docs); the ESLint extension adds nothing here.
 - **Serve for the walk:** any static server, for example `python3 -m http.server <port> -d <folder>` or `npx serve <folder> -l <port>` (`serve` is downloaded on first run). No mock backend, no project install in CI.
 

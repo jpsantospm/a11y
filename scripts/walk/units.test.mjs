@@ -156,9 +156,10 @@ test('stripOrigin strips the origin and keeps path, search and hash', () => {
 
 test('rendered-html severity goes through severityFor: an error with no criterion is recommended', async () => {
   const { checkRenderedHtml } = await import('./rendered-html.mjs');
-  const html = '<!DOCTYPE html><html lang="en"><head><title>t</title></head><body><main><h1>x</h1><video autoplay src="a.mp4"></video><img src="a.png"></main></body></html>';
+  const html = '<!DOCTYPE html><html lang="en"><head><title>t</title></head><body><main><h1>x</h1><video autoplay src="a.mp4"></video><button role="button">ok</button><img src="a.png"></main></body></html>';
   const sev = async (rule, ctx = {}) => (await checkRenderedHtml(html, { flow: 'f', checkpoint: 'c', ...ctx })).find((f) => f.rule === rule)?.severity;
-  assert.equal(await sev('no-autoplay'), SEVERITY.RECOMMENDED);
+  assert.equal(await sev('no-redundant-role'), SEVERITY.RECOMMENDED); // maps to no criterion
+  assert.equal(await sev('no-autoplay'), SEVERITY.REQUIRED); // 1.4.2
   assert.equal(await sev('wcag/h37'), SEVERITY.REQUIRED);
   assert.equal(await sev('wcag/h37', { target: { wcag: '2.0', level: 'A' } }), SEVERITY.REQUIRED);
   assert.equal(await sev('wcag/h37', { target: { wcag: '2.1', level: 'AAA' } }), SEVERITY.REQUIRED);
