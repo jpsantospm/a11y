@@ -262,6 +262,22 @@ export function stableAxeTarget(node) {
   return stableSelector((node.target ?? []).flat().join(' '));
 }
 
+const CONTRAST_RULES = new Set(['color-contrast', 'color-contrast-enhanced']);
+
+/** axe's node data for a contrast rule as `measured` (undefined for other rules or when axe gave none). `messageKey` (bgImage, bgGradient, bgOverlap…) is the reason axe could not decide. */
+function contrastMeasured(rule, node, { needsHuman }) {
+  if (!CONTRAST_RULES.has(rule)) return undefined;
+  const d = (node.any ?? []).find((c) => CONTRAST_RULES.has(c.id))?.data;
+  if (!d) return undefined;
+  const num = (x) => (typeof x === 'number' ? x : undefined);
+  const size = typeof d.fontSize === 'string' ? (/\((\d[\d.]*px)\)/.exec(d.fontSize)?.[1] ?? d.fontSize.replace(/\s+/g, '')) : undefined; // axe: "12.0pt (16px)"
+  const m = {
+    fg: d.fgColor, bg: d.bgColor, ratio: num(d.contrastRatio), expected: typeof d.expectedContrastRatio === 'string' ? Number.parseFloat(d.expectedContrastRatio) : num(d.expectedContrastRatio),
+    fontSize: size, fontWeight: d.fontWeight, ...(needsHuman && d.messageKey ? { reason: d.messageKey } : {}),
+  };
+  return Object.fromEntries(Object.entries(m).filter(([, v]) => v !== undefined && !Number.isNaN(v)));
+}
+
 export async function checkAxe(page, ctx) {
   const { violations, incomplete } = await runAxe(page);
   const out = [];
@@ -276,6 +292,7 @@ export async function checkAxe(page, ctx) {
       idTarget: idx ? `${stable}#${idx}` : stable,
       severity: needsHuman ? SEVERITY.NEEDS_HUMAN : severityFromAxe(v, { target: ctx.target }),
       message: needsHuman ? `axe could not decide: ${v.help}` : v.help,
+      measured: contrastMeasured(v.id, n, { needsHuman }),
     }));
   };
   for (const v of violations) for (const n of v.nodes) add(v, n, { needsHuman: false });
