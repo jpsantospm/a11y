@@ -71,9 +71,9 @@ export function compare(findings, knownFailures) {
   const newFailures = gated.filter((_, i) => at[i] < 0);
   const used = new Set(at);
   const unused = knownFailures.filter((_, j) => !used.has(j));
-  const nowSeverity = new Map(ignored.map((f) => [f.id, f.severity]));
-  const downgraded = unused.filter((e) => nowSeverity.has(e.id)).map((e) => ({ ...e, severity: /** @type {string} */ (nowSeverity.get(e.id)) })); // the entry as it reads now: its finding's current severity
-  const stale = unused.filter((e) => !nowSeverity.has(e.id));
+  const into = pairUp(unused, ignored); // the same pairing as the gate: a volatile target moves between walks
+  const downgraded = unused.flatMap((e, k) => (into[k] >= 0 ? [{ ...e, severity: ignored[into[k]].severity }] : [])); // the entry as it reads now: its finding's current severity
+  const stale = unused.filter((_, k) => into[k] < 0);
   return { newFailures, stale, downgraded, accepted, ignored };
 }
 

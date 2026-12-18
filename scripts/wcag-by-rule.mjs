@@ -197,7 +197,7 @@ export const SVELTE_COMPILE_RULE = 'svelte/valid-compile';
 export function wcagFor(ruleId, message = '') {
   if (ruleId === SVELTE_COMPILE_RULE) {
     const code = /\(([a-z0-9_-]+)\)\s*$/i.exec(message)?.[1]?.replaceAll('-', '_');
-    return (code && SVELTE_A11Y_CRITERIA[code]) || [];
+    return code && Object.hasOwn(SVELTE_A11Y_CRITERIA, code) ? SVELTE_A11Y_CRITERIA[code] : []; // own keys only: `constructor` is not a code
   }
-  return WCAG_BY_RULE[ruleId] ?? [];
+  return Object.hasOwn(WCAG_BY_RULE, ruleId) ? WCAG_BY_RULE[ruleId] : [];
 }
