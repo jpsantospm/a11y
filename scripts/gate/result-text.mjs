@@ -193,7 +193,7 @@ function judgedText({ code, newFailures, stale, downgraded, snapshotFails, unsta
   out.push(...snapshotDifferences(snapshotFails, 'not known failures. Fix the page, or accept the change with --update-snapshots and review the file in the PR.'),
     ...snapshotLines(c.snapshots), ...orphanLines(c.snapshots.orphans));
   if (stale.length) out.push(...section([fail(`Stale entries (${stale.length}): no longer found. Remove them from known-failures.`), ...stale.map((f) => plain(line(f)))]));
-  if (downgraded.length) out.push(...section([warn(`${plural(downgraded.length, 'known failure is', 'known failures are')} now recommended (no WCAG criterion in your target): ${downgraded.length === 1 ? 'it no longer gates' : 'they no longer gate'}; remove ${downgraded.length === 1 ? 'it' : 'them'} from ${c.knownFailuresPath}.`), ...downgraded.map((f) => plain(line(f)))]));
+  if (downgraded.length) out.push(...section([warn(`${downgraded.length === 1 ? '1 known failure is no longer required (its finding has' : `${downgraded.length} known failures are no longer required (their findings have`} no WCAG criterion in your target): ${downgraded.length === 1 ? 'it no longer gates' : 'they no longer gate'}; remove ${downgraded.length === 1 ? 'it' : 'them'} from ${c.knownFailuresPath}.`), ...downgraded.map((f) => plain(`${line(f)} (now ${f.severity})`))]));
   out.push(...unstableLines(unstable), ...volatileLines(judged));
   if (skipped.length) {
     /** @param {KnownFailure} e */

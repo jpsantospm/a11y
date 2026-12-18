@@ -217,9 +217,15 @@ test('the checks line is not in the could-not-finish text', () => {
   assert.doesNotMatch(linesText(resultText({ kind: VERDICT_KINDS.CONFIRM_FAILED, code: 2, findings: [], ids: ['a'], problems: ['p'] }, ctx())), /Checks run/);
 });
 
-test('JUDGED: entries now recommended are a warning that names the file, not a failure', () => {
+test('JUDGED: entries no longer required are a warning that names the file, not a failure', () => {
   const lines = resultText(judged({ downgraded: [f('a'), f('b')] }), ctx());
-  assert.ok(lines.some((l) => l.role === ROLES.WARN && l.text === `2 known failures are now recommended (no WCAG criterion in your target): they no longer gate; remove them from ${ctx().knownFailuresPath}.`));
+  assert.ok(lines.some((l) => l.role === ROLES.WARN && l.text === `2 known failures are no longer required (their findings have no WCAG criterion in your target): they no longer gate; remove them from ${ctx().knownFailuresPath}.`));
   assert.equal(last(lines).role, ROLES.PASS);
   assert.match(last(lines).text, /^PASSED: 0 new, 0 stale/);
+});
+
+test('JUDGED: the warning for one entry is singular and shows the current severity', () => {
+  const lines = resultText(judged({ downgraded: [{ ...f('a'), severity: 'optional' }] }), ctx());
+  assert.ok(lines.some((l) => l.role === ROLES.WARN && l.text === `1 known failure is no longer required (its finding has no WCAG criterion in your target): it no longer gates; remove it from ${ctx().knownFailuresPath}.`));
+  assert.ok(lines.some((l) => /\(now optional\)$/.test(l.text)));
 });
