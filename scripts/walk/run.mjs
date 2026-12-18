@@ -12,7 +12,7 @@ import { withSetups, localeContext, localizedFlows } from '../flows.mjs';
 import { stepperFor } from './steps.mjs';
 import { compareSnapshot, snapshotFinding, snapshotPath, orphanSnapshots, snapshotFlagsRefusal, snapshotSummary, hasSnapshotFiles, SNAPSHOT_STATUS } from './snapshot.mjs';
 import { plural, LEVEL_OPTIONS, openOutput, ROLES, resultLine } from '../output.mjs';
-import { loadConfig, selectFlows, withDefaults, missingEnv, missingEnvMessage } from '../config.mjs';
+import { loadConfig, selectFlows, withDefaults, missingEnv, missingEnvMessage, walkedFlows } from '../config.mjs';
 
 export const viewportFor = (width) => ({ width, height: width <= 390 ? 800 : 900 });
 
@@ -183,7 +183,7 @@ export async function walkFlows(config, flows, { widths, baseUrl, evidence = 'br
   const known = config.flows ? localizedFlows(config) : flows; // setup flows too: a localized run may use `<setup>@<locale>`
   if (!baseUrl && flows.some((f) => f.locale?.cookie)) throw new Error('A locale cookie needs the app address: set stack.app.baseUrl');
   const setups = new Map();
-  const withSetup = withSetups(flows, known);
+  const withSetup = config.flows ? walkedFlows(config, flows) : withSetups(flows, known); // the one rule the gate and CI share
   for (const f of withSetup) {
     const todo = f.steps.find((st) => st.todo);
     if (todo) throw new Error(`Flow "${f.id}" has a step marked todo: ${todo.todo}. Check it against the real page, fix the step, then walk.`);

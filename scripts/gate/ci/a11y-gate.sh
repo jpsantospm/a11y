@@ -25,7 +25,7 @@ if [ "$node_major" -lt <NODE_MAJOR> ]; then
 fi
 
 # a11y:block env
-# Secrets: one name per `valueEnv` of the flows. They must come from the CI's secret store; their values are never printed.
+# Secrets: the `valueEnv` of the main flows and the setup flows they run `after`, plus `stack.app.secretEnv`. Their values must come from the CI's secret store; they are never printed.
 missing=""
 for name in <ENV_NAMES>; do
   if [ -z "${!name:-}" ]; then missing="$missing $name"; fi
