@@ -316,13 +316,13 @@ test('a finding without measured data has no measured key', () => {
   assert.equal('measured' in makeFinding(ctx, { source: 'axe', rule: 'r', severity: 'required', message: 'm' }), false);
 });
 
-const OVERLAY_BODY = (tag) => `<html lang="en"><head><title>t</title></head><body><main><h1>x</h1><button>ok</button></main><${tag}><a href="#z" style="position:absolute;left:-500px;top:-500px">Off</a><p style="color:#ddd;background:#fff">Pale text</p><input id="u"></${tag}></body></html>`;
+const OVERLAY_BODY = (tag, attrs = '') => `<html lang="en"><head><title>t</title></head><body><main><h1>x</h1><button>ok</button></main><${tag}${attrs}><a href="#z" style="position:absolute;left:-500px;top:-500px">Off</a><p style="color:#ddd;background:#fff">Pale text</p><input id="u"></${tag}></body></html>`;
 
 test('dev overlays are ignored by axe and the own checks, the same content outside them is found', async (t) => {
   if (skip) return t.skip(skip);
-  for (const tag of ['nextjs-portal', 'vite-error-overlay', 'astro-dev-toolbar', 'nuxt-devtools-container']) {
-    const inside = await withPage(OVERLAY_BODY(tag), async (p) => [...await checkAxe(p, ctx), ...await checkKeyboard(p, ctx), ...await checkLabels(p, ctx), ...await checkContrastNonText(p, ctx)]);
-    assert.deepEqual(inside.map((f) => f.rule), [], tag);
+  for (const [tag, attrs] of [['nextjs-portal', ''], ['vite-error-overlay', ''], ['astro-dev-toolbar', ''], ['div', ' id="nuxt-devtools-container"'], ['div', ' id="nuxt-devtools-anchor"']]) {
+    const inside = await withPage(OVERLAY_BODY(tag, attrs), async (p) => [...await checkAxe(p, ctx), ...await checkKeyboard(p, ctx), ...await checkLabels(p, ctx), ...await checkContrastNonText(p, ctx)]);
+    assert.deepEqual(inside.map((f) => f.rule), [], tag + attrs);
   }
   const outside = await withPage(OVERLAY_BODY('div'), async (p) => [...await checkAxe(p, ctx), ...await checkKeyboard(p, ctx), ...await checkLabels(p, ctx)]);
   assert.ok(has(outside, 'color-contrast'));
@@ -341,4 +341,45 @@ test('dev overlays: a focus stop inside one is not counted, and reflow, zoom and
     assert.deepEqual((await zoom200(p, { width: 1280, height: 800 })).clipped, []);
     assert.deepEqual((await textSpacing(p)).newlyClipped, []);
   });
+});
+
+test('look-alikes of the Nuxt overlay (another id, a class, a tag) are the app: they are not skipped', async (t) => {
+  if (skip) return t.skip(skip);
+  for (const attrs of [' id="nuxt-devtools-container-x"', ' class="nuxt-devtools-container"', ' id="my-nuxt-devtools-anchor"']) {
+    const found = await withPage(OVERLAY_BODY('div', attrs), async (p) => [...await checkAxe(p, ctx), ...await checkKeyboard(p, ctx), ...await checkLabels(p, ctx)]);
+    assert.ok(has(found, 'color-contrast') && has(found, 'focus-offscreen') && has(found, 'input-no-name'), attrs);
+  }
+  const tagged = await withPage(OVERLAY_BODY('nuxt-devtools-container'), async (p) => checkLabels(p, ctx));
+  assert.ok(has(tagged, 'input-no-name'));
+});
+
+test('rendered-html skips a light-DOM dev overlay, and still reads the same markup in the app', async (t) => {
+  if (skip) return t.skip(skip);
+  const page = (attrs) => `<!doctype html><html lang="en"><head><title>t</title></head><body><main><h1>x</h1></main><div${attrs}><h4>skipped levels</h4></div></body></html>`;
+  const rules = async (attrs) => (await withPage(page(attrs), async (p) => runChecks(p, ctx, { only: ['rendered-html'] }))).findings.map((f) => f.rule);
+  assert.deepEqual(await rules(' id="nuxt-devtools-container"'), []);
+  assert.deepEqual(await rules(' id="nuxt-devtools-anchor"'), []);
+  assert.deepEqual(await rules(' id="nuxt-devtools-container-x"'), ['heading-level']);
+  assert.deepEqual(await rules(' class="nuxt-devtools-container"'), ['heading-level']);
+  const r = await withPage(page(' id="nuxt-devtools-container"'), (p) => runChecks(p, ctx, { only: ['rendered-html'] }));
+  assert.match(r.html, /^<!DOCTYPE html>/);
+  assert.doesNotMatch(r.html, /nuxt-devtools/);
+});
+
+test('a dev overlay holding an open dialog (in its shadow root or not) gives one warning for the checkpoint', async (t) => {
+  if (skip) return t.skip(skip);
+  const shadow = '<body><main><h1>x</h1></main><nextjs-portal></nextjs-portal><script>document.querySelector("nextjs-portal").attachShadow({ mode: "open" }).innerHTML = "<div role=dialog>Runtime Error</div>";</script></body>';
+  const r = await withPage(shadow, (p) => runChecks(p, { ...ctx, checkpoint: 'home' }, { only: ['keyboard'] }));
+  assert.deepEqual(r.warnings, ["warning: a dev overlay is open at home (nextjs-portal); an error may be showing, the scan may not be the app's real state"]);
+  const light = await withPage('<body><main><h1>x</h1></main><div id="nuxt-devtools-container"><dialog open>d</dialog></div></body>', (p) => runChecks(p, { ...ctx, checkpoint: 'home' }, { only: ['keyboard'] }));
+  assert.equal(light.warnings.length, 1);
+  assert.match(light.warnings[0], /#nuxt-devtools-container/);
+  const none = await withPage('<body><main><h1>x</h1></main><nextjs-portal><button>dev</button></nextjs-portal></body>', (p) => runChecks(p, ctx, { only: ['axe'] }));
+  assert.deepEqual(none.warnings, []);
+});
+
+test('focus landing inside a dev overlay during the tab walk gives one warning', async (t) => {
+  if (skip) return t.skip(skip);
+  const r = await withPage('<body><button>A</button><nextjs-portal><button>P</button></nextjs-portal><button>B</button></body>', (p) => runChecks(p, { ...ctx, checkpoint: 'cp' }, { only: ['keyboard'] }));
+  assert.deepEqual(r.warnings, ["warning: a dev overlay is open at cp (nextjs-portal); an error may be showing, the scan may not be the app's real state"]);
 });
