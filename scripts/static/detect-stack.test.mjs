@@ -490,7 +490,7 @@ test('ciFile: none, no key', () => {
   assert.ok(!('ciFile' in r) && !('ciFile' in r.stack));
 });
 
-test('gate lint config: trial case reports the gate file next to the main state', () => {
+test('gate lint config: a gate config with the strict preset is reported next to the main state', () => {
   const r = detectStack(proj({
     'package.json': REACT, 'eslint.config.mjs': 'export default [];\n',
     'a11y.config.json': cfg('eslint.a11y.config.mjs'), 'eslint.a11y.config.mjs': STRICT,
