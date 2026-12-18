@@ -151,6 +151,27 @@ test('a state that is not in the config stops the run before anything starts', a
   assert.equal(existsSync(join(dir, 'logs')), false);
 });
 
+test('stackFor: app.env, then mockBackend.env, then the state env; later wins; works without a mock', () => {
+  const config = { stack: { app: { env: { A: 'app', B: 'app', C: 'app', D: 'app' } }, mockBackend: { start: 'm', env: { B: 'mock', C: 'mock', D: 'mock' }, states: { s: { env: { C: 'state', D: 'state' } } } } } };
+  assert.deepEqual(stackFor(config, null).appEnv, { A: 'app', B: 'mock', C: 'mock', D: 'mock' });
+  assert.deepEqual(stackFor(config, 's').appEnv, { A: 'app', B: 'mock', C: 'state', D: 'state' });
+  assert.deepEqual(stackFor({ stack: { app: { env: { A: '1' } } } }, null), { mockStart: undefined, appEnv: { A: '1' } });
+});
+
+test('the app and the setup commands get the same env: process, app.env, mockBackend.env, state env', async () => {
+  const { dir, config } = await setup();
+  process.env.A11Y_TEST_LAYER = 'process';
+  try {
+    config.stack.app.env = { A11Y_TEST_LAYER: 'app', A11Y_TEST_APP: 'app' };
+    config.stack.app.setup = [`echo "$A11Y_TEST_LAYER $A11Y_TEST_APP" > ${join(dir, 'setup-env.txt')}`];
+    await runSetup(config, { logDir: join(dir, 'logs') });
+    assert.equal(readFileSync(join(dir, 'setup-env.txt'), 'utf8'), 'app app\n'); // app.env over the process env
+    config.stack.mockBackend.env.A11Y_TEST_LAYER = 'mock';
+    await runSetup(config, { logDir: join(dir, 'logs') });
+    assert.equal(readFileSync(join(dir, 'setup-env.txt'), 'utf8'), 'mock app\n'); // mockBackend.env over app.env
+  } finally { delete process.env.A11Y_TEST_LAYER; }
+});
+
 test('a failing app.setup command stops the run, naming the command and the log', async () => {
   const { dir, config } = await setup();
   config.stack.app.setup = ['echo first', 'echo nope >&2; exit 3'];

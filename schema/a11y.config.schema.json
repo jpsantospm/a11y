@@ -315,6 +315,21 @@
               },
               "description": "Optional. Shell commands CI runs after the installs and before the app starts (for Laravel: composer install, cp .env.example .env, key:generate, migrate)."
             },
+            "env": {
+              "type": "object",
+              "additionalProperties": {
+                "type": "string"
+              },
+              "description": "Optional. Env vars the app and stack.app.setup are started with: plain, non-secret values, committed in this file; secrets go in secretEnv. Merged over the process env, under mockBackend.env and a data state's env. See references/config.md \u00a7 stack.app.env."
+            },
+            "secretEnv": {
+              "type": "array",
+              "uniqueItems": true,
+              "items": {
+                "$ref": "#/$defs/envName"
+              },
+              "description": "Optional. Names (never values) of env vars the app needs from the CI's secrets or the developer's shell. The gate and the walk stop before starting anything if one is unset or empty."
+            },
             "errorText": {
               "type": "array",
               "minItems": 1,

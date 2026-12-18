@@ -3,7 +3,8 @@ import assert from 'node:assert/strict';
 import { fingerprint } from '../findings.mjs';
 import { locatorSpec, describeStep } from './steps.mjs';
 import { severityFromAxe, wcagFromTags, visualOrderJumps } from './checks.mjs';
-import { summarize, dedupe, countBySeverity, missingEnv } from './run.mjs';
+import { summarize, dedupe, countBySeverity } from './run.mjs';
+import { missingEnv } from '../config.mjs';
 import { stableAxeTarget, stableSelector, planChecks, stripOrigin } from './checks.mjs';
 import { severityFor, SEVERITY, SOURCE } from '../findings.mjs';
 
@@ -118,13 +119,6 @@ test('axe ids survive class-hash, nth-child and markup churn', () => {
   assert.equal(stableAxeTarget(node('x', '<input id="email">')), 'input#email');
   assert.equal(stableAxeTarget(node('x', '<input id=":r1:" name="email">')), 'input[name=email]');
   assert.equal(stableAxeTarget(node('x', '<div role="img" aria-label="Logo">')), 'img "Logo"');
-});
-
-test('missingEnv names the variables that are not set, never their values', () => {
-  const flows = [{ steps: [{ fill: { label: 'x' }, valueEnv: 'T' }, { fill: { label: 'y' }, valueEnv: 'P' }] }];
-  assert.deepEqual(missingEnv(flows, { T: 'secret' }), ['P']);
-  assert.deepEqual(missingEnv(flows, { P: '2', T: '3' }), []);
-  assert.deepEqual(missingEnv(flows, { P: '', T: '3' }), ['P']); // an empty secret counts as unset
 });
 
 test('check plan: reflow at 320 or the narrowest up to 400; zoom at the widest from 1280', () => {

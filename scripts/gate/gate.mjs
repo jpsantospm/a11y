@@ -18,7 +18,8 @@ import { LEVEL_OPTIONS, openOutput, linesText } from '../output.mjs';
 import { asWalk, walkProblems } from '../walk/result.mjs';
 import { snapshotFlagsRefusal } from '../walk/snapshot.mjs';
 import { stackProgress } from './progress.mjs';
-import { loadConfig, selectFlows, lintEnabled } from '../config.mjs';
+import { loadConfig, selectFlows, lintEnabled, missingEnv, missingEnvMessage } from '../config.mjs';
+import { withSetups } from '../flows.mjs';
 
 /**
  * @typedef {import('../findings.mjs').Finding} Finding
@@ -152,6 +153,10 @@ export async function main(argv = process.argv.slice(2), { stdout = process.stdo
   if (!lintOnly) {
     const sel = values.flows;
     flows = selectFlows(config, sel === 'all' || sel === 'main' ? sel : sel.split(','), values.config);
+  }
+  if (!lintOnly) { // before anything starts: the flows' valueEnv and stack.app.secretEnv, all in one message
+    const unset = missingEnv(config, withSetups(flows, config.flows ?? flows)); // the setup flows they run `after` count too
+    if (unset.length) { console.error(`Gate could not run: ${missingEnvMessage(unset)}`); return 2; }
   }
   const kfPath = config.gate.knownFailures;
   const knownFailures = existsSync(kfPath) ? JSON.parse(readFileSync(kfPath, 'utf8')) : null; // null: no file, so the gate reports (see verdict.mjs)

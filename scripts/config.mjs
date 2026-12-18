@@ -9,7 +9,7 @@ import { validateConfig, withDefaults } from './static/validate-config.mjs';
  * @typedef {{ tool: string, command?: string }} Lint  `stack.lint`: the lint tool, and the command that produces its report (required unless the tool is `none`).
  * @typedef {{
  *   kit: { commit: string, source?: string },
- *   stack: { clock?: Clock, lint?: Lint },
+ *   stack: { clock?: Clock, lint?: Lint, app?: { env?: Record<string, string>, secretEnv?: string[] } },
  *   flows?: Flow[],
  *   docs: { rawOutput: string, snapshots: string },
  *   gate: { knownFailures: string },
@@ -53,6 +53,19 @@ export function selectFlows(config, selection, source = 'the config') {
 export function envNames(flows) {
   return [...new Set((flows ?? []).flatMap((f) => f.steps.flatMap((s) => (s.valueEnv ? [s.valueEnv] : []))))].sort();
 }
+
+/** Every env var name the project needs from outside: the flows' `valueEnv` and `stack.app.secretEnv`; sorted, once each. Names only.
+ * @param {Pick<Config, 'stack'>} config @param {Flow[] | undefined} [flows] @returns {string[]} */
+export function requiredEnv(config, flows) {
+  return [...new Set([...envNames(flows), ...(config.stack?.app?.secretEnv ?? [])])].sort();
+}
+
+/** The required names (`requiredEnv`) that are unset or empty in `env`. Names only, never values.
+ * @param {Pick<Config, 'stack'>} config @param {Flow[] | undefined} flows @param {NodeJS.ProcessEnv} [env] */
+export const missingEnv = (config, flows, env = process.env) => requiredEnv(config, flows).filter((n) => !env[n]);
+
+/** The one message for unset env names. @param {string[]} names */
+export const missingEnvMessage = (names) => `Environment variables not set: ${names.join(', ')}`;
 
 /** True when the project lints: a tool is set and it is not `none`.
  * @param {Config} config */

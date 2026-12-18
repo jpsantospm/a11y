@@ -38,15 +38,17 @@ export function groupByState(flows) {
 }
 
 /**
- * What to start for a state: { mockStart, appEnv }. A state's `start` replaces `mockBackend.start`; its `env` is merged over
- * `mockBackend.env` and is what the app is started with. Throws for a state the config does not define.
+ * What to start for a state: { mockStart, appEnv }. A state's `start` replaces `mockBackend.start`. `appEnv` is the one place
+ * the app's env is computed, over the process env (which the caller adds), later wins: `stack.app.env`, then `mockBackend.env`,
+ * then the state's `env`. The app and `stack.app.setup` both use it. Throws for a state the config does not define.
  */
 export function stackFor(config, state) {
   const mock = config.stack?.mockBackend ?? {};
-  if (state === null) return { mockStart: mock.start, appEnv: { ...mock.env } };
+  const app = config.stack?.app?.env;
+  if (state === null) return { mockStart: mock.start, appEnv: { ...app, ...mock.env } };
   const s = mock.states?.[state];
   if (!s) throw new Error(`a flow needs data state "${state}", which is not in stack.mockBackend.states`);
-  return { mockStart: s.start ?? mock.start, appEnv: { ...mock.env, ...s.env } };
+  return { mockStart: s.start ?? mock.start, appEnv: { ...app, ...mock.env, ...s.env } };
 }
 
 /**
@@ -77,7 +79,7 @@ const killGroup = (child) => { if (child?.pid) try { process.kill(-child.pid, 'S
 async function setupCommands(config, commands, { logDir, env, timeoutMs, running }) {
   mkdirSync(logDir, { recursive: true });
   const log = join(logDir, 'app-setup.log');
-  const base = { ...process.env, ...config.stack?.mockBackend?.env, ...env };
+  const base = { ...process.env, ...stackFor(config, null).appEnv, ...env };
   const fd = openSync(log, 'a');
   try {
     for (const command of commands) {

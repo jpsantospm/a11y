@@ -8,11 +8,11 @@ import { runIfMain } from '../cli.mjs';
 import { newContext, anchored } from '../clock.mjs';
 import { runChecks, stripOrigin, checkTitles, planChecks, GATE_CHECKS, CHECK_NAMES } from './checks.mjs';
 import { SEVERITIES, DEFAULT_TARGET } from '../findings.mjs';
-import { afterChain } from '../flows.mjs';
+import { withSetups } from '../flows.mjs';
 import { stepperFor } from './steps.mjs';
 import { compareSnapshot, snapshotFinding, snapshotPath, orphanSnapshots, snapshotFlagsRefusal, snapshotSummary, hasSnapshotFiles, SNAPSHOT_STATUS } from './snapshot.mjs';
 import { plural, LEVEL_OPTIONS, openOutput, ROLES, resultLine } from '../output.mjs';
-import { loadConfig, selectFlows, withDefaults, envNames } from '../config.mjs';
+import { loadConfig, selectFlows, withDefaults, missingEnv, missingEnvMessage } from '../config.mjs';
 
 export const viewportFor = (width) => ({ width, height: width <= 390 ? 800 : 900 });
 
@@ -158,19 +158,6 @@ export function noteScanned(scanned, p) {
   else if (have.url !== p.url || (have.from ?? '') !== (p.from ?? '')) scanned.set(key, { ...have, url: noQuery(have.url), ...(have.from ? { from: noQuery(have.from) } : {}), queryVaries: true });
 }
 
-/** Names of the environment variables the flows' fill steps need (`valueEnv`) that are not set. Names only, never values. An empty value counts as unset. */
-export const missingEnv = (flows, env = process.env) => envNames(flows).filter((n) => !env[n]);
-
-/** `flows` plus the setup flows they run `after`, following chains, each once. Throws on an unknown setup flow or a cycle. */
-export function withSetups(flows, known) {
-  const byId = new Map([...known, ...flows].map((k) => [k.id, k]));
-  const out = new Map(flows.map((f) => [f.id, f]));
-  for (const flow of flows) {
-    for (const id of afterChain(flow.id, byId)) if (!out.has(id)) out.set(id, byId.get(id));
-  }
-  return [...out.values()];
-}
-
 /**
  * Walk flows at every width, narrowest first, one fresh browser context per flow x width. A flow with `after` starts
  * from the Playwright storageState of that setup flow, run once per width. `widths` on a flow or step limits where it runs.
@@ -192,8 +179,8 @@ export async function walkFlows(config, flows, { widths, baseUrl, evidence = 'br
     const todo = f.steps.find((st) => st.todo);
     if (todo) throw new Error(`Flow "${f.id}" has a step marked todo: ${todo.todo}. Check it against the real page, fix the step, then walk.`);
   }
-  const missing = missingEnv(withSetup, env);
-  if (missing.length) throw new Error(`Environment variables not set: ${missing.join(', ')}`);
+  const missing = missingEnv(config, withSetup, env);
+  if (missing.length) throw new Error(missingEnvMessage(missing));
   const target = config.target ?? DEFAULT_TARGET;
   const clock = anchored(config.stack?.clock); // the gate anchors it at its start; a walk on its own, here
   const errorText = config.stack?.app?.errorText ?? [];
