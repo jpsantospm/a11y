@@ -326,7 +326,7 @@ test('main: progress on stderr, result on stdout, levels and flags', async (t) =
   const errLine = /^ {3}✗ bad @ 320px: .+\n$/m;
   const bd = await runBad([]);
   assert.equal(bd.code, 1);
-  assert.match(bd.stdout, /\(\d+ findings?, 1 error\)\n/);
+  assert.match(bd.stdout, /\(\d+ findings?(: [\w, -]+)?, 1 error\)\n/);
   assert.match(bd.stdout, errLine);
   assert.doesNotMatch(bd.stdout, /\x1b/);
   const bq = await runBad(['--quiet']);
@@ -338,7 +338,7 @@ test('main: progress on stderr, result on stdout, levels and flags', async (t) =
   const d = await run([]);
   assert.equal(d.code, 0, d.stderr);
   assert.equal(d.stderr, '✓ mainp @ 320px\n');
-  assert.match(d.stdout, /^ wrote .+ \(\d+ findings?\)\n$/);
+  assert.match(d.stdout, /^ wrote .+ \(\d+ findings?(: \d+ [\w-]+(, \d+ [\w-]+)*)?\)\n$/);
   const q = await run(['--quiet']);
   assert.equal(q.stderr, '');
   assert.match(q.stdout, /wrote/);
