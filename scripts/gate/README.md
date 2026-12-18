@@ -98,7 +98,19 @@ It reads the project next to the config instead of taking flags:
 - **Install.** The lockfile picks the package manager: `package-lock.json` → `npm ci`; `pnpm-lock.yaml` → `pnpm/action-setup` and `pnpm install --frozen-lockfile`; `yarn.lock` with a `.yarnrc.yml` (Yarn 2+) → `corepack enable` and `yarn install --immutable`; `yarn.lock` without one (Yarn 1) → `yarn install --frozen-lockfile`, no corepack (the Ubuntu runners ship Yarn 1.22). The `setup-node` cache matches. A `package.json` with no lockfile stops the fill (commit a lockfile first). No `package.json` (plain HTML) means no install step and no cache. For pnpm, the action reads the pnpm version from `packageManager` in `package.json`; if it is not set, add `version` to the step.
 - **App and mock.** The workflow has no step for them: the gate starts them per data state (see **The stack**), so a project whose flows need different mock states works in CI. `stack.app.start` and `stack.app.baseUrl` are required to keep the walk; `stack.app.setup` runs inside the gate, once. Their logs are in `.a11y/`, which the artifact step uploads.
 
-The kit's browser is installed with `<A11Y> install-browser --with-deps`, and `~/.npm/_npx` (where npx keeps the kit download) is cached by `actions/cache`, keyed on the commit (the rest of `~/.npm` is `setup-node`'s `cache`). The lint step has no `|| true`: exit 1 (problems found) is tolerated, exit 2 or more fails the job. One blocking job on hosted Linux; no pre-commit hook. Other CI systems come later.
+The kit's browser is installed with `<A11Y> install-browser --with-deps`, and `~/.npm/_npx` (where npx keeps the kit download) is cached by `actions/cache`, keyed on the commit (the rest of `~/.npm` is `setup-node`'s `cache`). The lint step has no `|| true`: exit 1 (problems found) is tolerated, exit 2 or more fails the job. One blocking job on hosted Linux; no pre-commit hook.
+
+### Other CI systems: the script
+
+`ci/a11y-gate.sh` is the second template, filled by the same `fill.mjs` from the same values (same blocks and the same errors; `kit.commit`, package manager, lint command and report, env names, walk or lint-only):
+
+```sh
+a11y ci --script --config a11y.config.json [--write [--force] [--out <file>]]
+```
+
+It prints a bash script; `--write` saves `a11y-gate.sh` next to `a11y.config.json` (also in a monorepo subfolder), mode 0755, refusing to replace a file unless `--force`. The script changes into its own directory, checks Node (exit 2 below the kit minimum) and the env names (all missing names listed, exit 2), installs the project, runs the lint command (exit 2 or more fails), installs the browser when walking, then runs the gate and exits with its code. It does not set up Node, cache or upload artifacts: the CI file does (examples for Jenkins, Bitbucket Pipelines and GitLab CI: `skills/a11y/references/ci.md`).
+
+Base branch, first set and not empty: `A11Y_BASE_REF`, `CHANGE_TARGET` (Jenkins), `BITBUCKET_PR_DESTINATION_BRANCH` (Bitbucket), `CI_MERGE_REQUEST_TARGET_BRANCH_NAME` (GitLab). It must pass `git check-ref-format --branch` (else exit 2); the script fetches it with `--depth=1` and passes `--base-ref origin/<branch>`. None set: no `--base-ref`.
 
 ## Seed (legacy projects)
 
