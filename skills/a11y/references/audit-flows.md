@@ -15,7 +15,7 @@
 
 ## Checks per checkpoint
 
-Run by [`scripts/walk`](https://github.com/jpsantospm/a11y/blob/main/scripts/walk) at every `scan`, after the page settles (network idle, finite animations finished, the DOM unchanged for 300 ms and one animation frame):
+Run by [`scripts/walk`](https://github.com/jpsantospm/a11y/blob/main/scripts/walk) at every `scan`, after the page settles (network idle, finite animations finished, the DOM unchanged for 300 ms, at most 2 s, and one animation frame):
 
 | Check | What it looks at | WCAG |
 |---|---|---|
