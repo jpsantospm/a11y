@@ -12,8 +12,7 @@ import { parseArgs } from 'node:util';
 import { spawnSync } from 'node:child_process';
 import { realpathSync } from 'node:fs';
 import { FULL_SHA, kitCommand, expandKit, kitSource } from '../../kit.mjs';
-import { loadConfig, requiredEnv, lintEnabled, selectFlows } from '../../config.mjs';
-import { withSetups } from '../../flows.mjs';
+import { loadConfig, requiredEnv, lintEnabled, selectFlows, walkedFlows } from '../../config.mjs';
 
 const TEMPLATE = resolve(import.meta.dirname, 'github-actions.yml');
 const SCRIPT_TEMPLATE = resolve(import.meta.dirname, 'a11y-gate.sh');
@@ -165,7 +164,7 @@ function finish(out) {
 }
 
 /** The env names CI must provide, for both outputs: only when walking, the names the `main` flows and the setup flows they run `after` fill in (`valueEnv`), plus `stack.app.secretEnv` (the gate starts the app itself). Names only. */
-export const ciEnvNames = (config, hasWalk) => (hasWalk ? requiredEnv(config, withSetups(selectFlows(config, 'main'), config.flows ?? []), { secrets: true }) : []);
+export const ciEnvNames = (config, hasWalk) => (hasWalk ? requiredEnv(config, walkedFlows(config, selectFlows(config, 'main')), { secrets: true }) : []);
 
 /**
  * The values both outputs are filled from; throws when something the used blocks need is missing.
