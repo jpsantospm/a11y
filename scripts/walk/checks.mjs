@@ -167,13 +167,18 @@ export async function reflow(page, vp) {
   return r;
 }
 
+// Shared by the 200% zoom and the text-spacing checks. Text hidden on purpose for screen readers (Bootstrap's
+// `.visually-hidden`, Tailwind's `sr-only`: clip rect(0,0,0,0) or clip-path inset(50%), or a box of 1x1px or less with
+// overflow hidden) is clipped by design and skipped.
 const CLIP = () => {
   const out = [];
+  const hiddenOnPurpose = (s, b) => /^rect\(0(px)?,? 0(px)?,? 0(px)?,? 0(px)?\)$/.test(s.clip) || /^inset\(50%/.test(s.clipPath)
+    || (b.width <= 1 && b.height <= 1 && (s.overflowX !== 'visible' || s.overflowY !== 'visible'));
   for (const e of document.querySelectorAll('body *')) {
     const s = getComputedStyle(e);
     if (![...e.childNodes].some((n) => n.nodeType === 3 && n.textContent.trim())) continue;
     const b = e.getBoundingClientRect();
-    if (!b.width || !b.height) continue;
+    if (!b.width || !b.height || hiddenOnPurpose(s, b)) continue;
     const clipX = (s.overflowX !== 'visible' && e.scrollWidth > e.clientWidth + 1);
     const clipY = (s.overflowY !== 'visible' && e.scrollHeight > e.clientHeight + 1 && s.overflowY !== 'auto' && s.overflowY !== 'scroll');
     if (clipX || clipY) out.push(e.tagName.toLowerCase() + (typeof e.className === 'string' && e.className ? '.' + e.className.split(' ')[0] : '') + `:"${e.textContent.trim().slice(0, 30)}"` + (s.textOverflow === 'ellipsis' ? ' (ellipsis)' : ''));
