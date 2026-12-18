@@ -7,7 +7,7 @@ import { ROLES, linesText } from '../output.mjs';
 const f = (id, rule = 'r', flow = 'sign-in', target = id) => ({ id, flow, checkpoint: 'cp', rule, target, severity: 'required', source: 'axe' });
 const entry = (id, flow = 'sign-in', rule = 'r', target = id) => ({ ...f(id, rule, flow, target), reason: 'x', addedOn: '2026-11-25', ticket: '' });
 const snap = (id) => ({ id, flow: 'sign-in', checkpoint: 'nav', rule: 'aria-snapshot-changed', target: 'getByRole("navigation")', severity: 'required', source: 'structure', message: 'ARIA snapshot "nav" differs\n- a\n+ b' });
-const judged = (over = {}) => ({ kind: VERDICT_KINDS.JUDGED, code: 0, findings: [], newFailures: [], stale: [], downgraded: [], snapshotFails: [], unstable: [], confirmed: [], skipped: [], judged: [], acceptedCount: 0, ignoredCount: 0, ...over });
+const judged = (over = {}) => ({ kind: VERDICT_KINDS.JUDGED, code: 0, findings: [], newFailures: [], stale: [], downgraded: [], retired: [], snapshotFails: [], unstable: [], confirmed: [], skipped: [], judged: [], acceptedCount: 0, ignoredCount: 0, ...over });
 const report = (over = {}) => ({ kind: VERDICT_KINDS.REPORT, code: 0, findings: [], required: [], others: { recommended: 0, optional: 0, 'needs-human': 0 }, snapshotFails: [], ...over });
 const snaps = (over = {}) => ({ results: [], orphans: [], dir: 'docs.snapshots', update: false, ...over });
 const ctx = (over = {}) => ({ groups: [], flows: [], snapshots: snaps(), knownFailuresPath: 'docs/kf.json', walked: true, knownFailures: [], ...over });
@@ -228,4 +228,15 @@ test('JUDGED: the warning for one entry is singular and shows the current severi
   const lines = resultText(judged({ downgraded: [{ ...f('a'), severity: 'optional' }] }), ctx());
   assert.ok(lines.some((l) => l.role === ROLES.WARN && l.text === `1 known failure is no longer required (its finding has no WCAG criterion in your target): it no longer gates; remove it from ${ctx().knownFailuresPath}.`));
   assert.ok(lines.some((l) => /\(now optional\)$/.test(l.text)));
+});
+
+const ret = (id, rule, axe) => ({ ...f(id), rule, axe });
+
+test('JUDGED: retired entries are a warning naming the rules and the file, not a failure; singular form too', () => {
+  const lines = resultText(judged({ retired: [ret('a', 'wcag/h37', 'image-alt'), ret('b', 'valid-autocomplete', 'autocomplete-valid')] }), ctx());
+  assert.ok(lines.some((l) => l.role === ROLES.WARN && l.text === `2 known failures are for rendered-html rules now left to axe (wcag/h37 → image-alt, valid-autocomplete → autocomplete-valid): remove them from ${ctx().knownFailuresPath}.`));
+  assert.equal(lines.filter((l) => /\(now axe /.test(l.text)).length, 2);
+  assert.equal(last(lines).role, ROLES.PASS);
+  const one = resultText(judged({ retired: [ret('a', 'wcag/h37', 'image-alt')] }), ctx());
+  assert.ok(one.some((l) => l.role === ROLES.WARN && l.text === `1 known failure is for a rendered-html rule now left to axe (wcag/h37 → image-alt): remove it from ${ctx().knownFailuresPath}.`));
 });

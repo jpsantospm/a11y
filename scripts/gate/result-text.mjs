@@ -186,7 +186,7 @@ function reportText({ code, required, others, snapshotFails }, c) {
 }
 
 /** @param {import('./verdict.mjs').Judged} v @param {Context} c @returns {ResultLine[]} */
-function judgedText({ code, newFailures, stale, downgraded, snapshotFails, unstable, confirmed, skipped, judged, acceptedCount, ignoredCount }, c) {
+function judgedText({ code, newFailures, stale, downgraded, retired, snapshotFails, unstable, confirmed, skipped, judged, acceptedCount, ignoredCount }, c) {
   const out = [...groupSection(c.groups, c.flows)];
   if (confirmed.length) out.push(...section([plain(`Confirmed by a second walk of: ${confirmed.join(', ')}.`)]));
   if (newFailures.length) out.push(...section([fail(`New required failures (${newFailures.length}): fix them, or add to known-failures with a reason and ticket.`), ...newFailures.map((f) => plain(lineWithId(f)))]));
@@ -194,6 +194,7 @@ function judgedText({ code, newFailures, stale, downgraded, snapshotFails, unsta
     ...snapshotLines(c.snapshots), ...orphanLines(c.snapshots.orphans));
   if (stale.length) out.push(...section([fail(`Stale entries (${stale.length}): no longer found. Remove them from known-failures.`), ...stale.map((f) => plain(line(f)))]));
   if (downgraded.length) out.push(...section([warn(`${downgraded.length === 1 ? '1 known failure is no longer required (its finding has' : `${downgraded.length} known failures are no longer required (their findings have`} no WCAG criterion in your target): ${downgraded.length === 1 ? 'it no longer gates' : 'they no longer gate'}; remove ${downgraded.length === 1 ? 'it' : 'them'} from ${c.knownFailuresPath}.`), ...downgraded.map((f) => plain(`${line(f)} (now ${f.severity})`))]));
+  if (retired.length) out.push(...section([warn(`${retired.length === 1 ? '1 known failure is' : `${retired.length} known failures are`} for ${retired.length === 1 ? 'a rendered-html rule' : 'rendered-html rules'} now left to axe (${[...new Set(retired.map((f) => `${f.rule} → ${f.axe}`))].join(', ')}): remove ${retired.length === 1 ? 'it' : 'them'} from ${c.knownFailuresPath}.`), ...retired.map((f) => plain(`${line(f)} (now axe ${f.axe})`))]));
   out.push(...unstableLines(unstable), ...volatileLines(judged));
   if (skipped.length) {
     /** @param {KnownFailure} e */

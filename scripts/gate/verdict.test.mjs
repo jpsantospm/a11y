@@ -158,3 +158,23 @@ test('an entry whose finding is now recommended is a downgrade: exit 0, no secon
   assert.deepEqual(mixed.downgraded.map((e) => e.id), ['kept']);
   assert.deepEqual(mixed.stale.map((e) => e.id), ['gone']);
 });
+
+test('an entry for a rendered-html rule now left to axe is retired: exit 0, no second walk; with a real stale one it still fails; with a downgrade both warn', async () => {
+  const old = { ...entry('old'), rule: 'wcag/h37' };
+  const rec = { ...f('kept'), severity: 'recommended' };
+  const { asked, confirm } = counting([]);
+  const only = await verdict({ flows: [res([])], knownFailures: [old], confirm });
+  assert.equal(only.code, 0);
+  assert.deepEqual(only.retired.map((e) => [e.id, e.axe]), [['old', 'image-alt']]);
+  assert.deepEqual(only.stale, []);
+  assert.deepEqual(asked, []);
+  const mixed = await verdict({ flows: [res([])], knownFailures: [old, entry('gone')], confirm: counting([res([])]).confirm });
+  assert.equal(mixed.code, 1);
+  assert.deepEqual(mixed.retired.map((e) => e.id), ['old']);
+  assert.deepEqual(mixed.stale.map((e) => e.id), ['gone']);
+  const both = await verdict({ flows: [res([rec])], knownFailures: [old, entry('kept')], confirm });
+  assert.equal(both.code, 0);
+  assert.deepEqual(both.retired.map((e) => e.id), ['old']);
+  assert.deepEqual(both.downgraded.map((e) => e.id), ['kept']);
+  assert.deepEqual(asked, []);
+});
