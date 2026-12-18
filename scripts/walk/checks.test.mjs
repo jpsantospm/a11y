@@ -101,6 +101,19 @@ test('clip checks skip text hidden on purpose for screen readers, but not genuin
   assert.match(z[0].target, /genuinely/);
 });
 
+test('focus-offscreen: smooth scrolling does not fake an off-screen focus on links below the fold', async (t) => {
+  if (skip) return t.skip(skip);
+  const links = Array.from({ length: 30 }, (_, i) => `<p style="margin:0;height:300px"><a href="#l${i}">Link ${i}</a></p>`).join('');
+  const page = `<style>html{scroll-behavior:smooth}</style><body>${links}</body>`;
+  const fs = await withPage(page, async (p) => {
+    const out = await checkKeyboard(p, ctx);
+    const smooth = await p.evaluate(() => getComputedStyle(document.documentElement).scrollBehavior);
+    assert.equal(smooth, 'smooth'); // restored after the walk
+    return out;
+  }, { width: 390, height: 800 });
+  assert.equal(fs.filter((f) => f.rule === 'focus-offscreen').length, 0);
+});
+
 const dialogPage = (closeOnEsc, focusIn) => `<body><button id="o">Open</button><div id="d" role="dialog" aria-label="D" hidden><button id="x">Close</button></div><script>
   const close=()=>{d.hidden=true;o.focus()};
   o.onclick=()=>{d.hidden=false;${focusIn ? 'x.focus()' : ''}};
