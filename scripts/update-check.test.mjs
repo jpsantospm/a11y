@@ -45,7 +45,7 @@ test('up to date, newer available (with compare URL), unknown local', async () =
   writeFileSync(join(projectDir, 'skills-lock.json'), lock({ source: MIRROR, commit: A }));
   assert.match(await updateCheck(base({ projectDir, lsRemote: async () => A })), /up to date/i);
   const out = await updateCheck(base({ projectDir }));
-  assert.match(out, /newer kit is available/);
+  assert.match(out, /latest commit is/);
   assert.match(out, /npx skills update a11y/);
   assert.match(out, new RegExp(`github.com/${MIRROR}/compare/${A}...${B}`));
   assert.equal(out.split('\n').length, 1);
@@ -72,7 +72,7 @@ test('throttle: once a day, cached in .a11y/ when it exists, else in tmp; --forc
   assert.equal(calls, 1);
   const cache = JSON.parse(readFileSync(join(projectDir, '.a11y', 'update-check.json'), 'utf8'));
   assert.deepEqual([cache.local, cache.remote, cache.checkedAt], [A, B, 1_000_000]);
-  assert.match(await updateCheck(o({ now: 1_000_000 + 3600_000 })), /newer kit/);
+  assert.match(await updateCheck(o({ now: 1_000_000 + 3600_000 })), /latest commit is/);
   assert.equal(calls, 1, 'cached within a day');
   await updateCheck(o({ now: 1_000_000 + 25 * 3600_000 }));
   assert.equal(calls, 2);
@@ -124,7 +124,7 @@ test('a failed check is cached for the day: the failure line shows once, --force
   let called = false;
   assert.equal(await updateCheck(o({ now: 1_000_000 + 1000, lsRemote: async () => { called = true; return B; } })), null);
   assert.equal(called, false);
-  assert.match(await updateCheck(o({ now: 1_000_000 + 1000, force: true })), /newer kit/);
+  assert.match(await updateCheck(o({ now: 1_000_000 + 1000, force: true })), /latest commit is/);
   assert.match(await updateCheck(o({ now: 1_000_000 + 25 * 3600 * 1000, lsRemote: fail })), /Couldn't check/);
 });
 
@@ -168,19 +168,19 @@ test('the cache is written under the working folder', async () => {
   assert.equal(readdirSync(join(kit, '.a11y')).length, 0);
 });
 
-test('compares the project\'s kit.commit too: a pin behind says to re-pin, and names nothing else', async () => {
+test('compares the project\'s kit.commit too: a differing pin says to re-pin, and names nothing else', async () => {
   const projectDir = dir();
   writeFileSync(join(projectDir, 'skills-lock.json'), lock({ source: MIRROR, commit: B }));
   writeFileSync(join(projectDir, 'a11y.config.json'), JSON.stringify({ kit: { commit: A } }));
   const out = await updateCheck(base({ projectDir, lsRemote: async () => B }));
-  assert.match(out, /The pin \(`kit.commit`\) is behind: change it to b{40}, then run `npx -y github:jpsantospm\/a11y#b{40} a11y ci --write --force` \(add `--script`/);
-  assert.doesNotMatch(out, /skill is behind|npx skills update|<a11y>/);
+  assert.match(out, /The pin \(`kit.commit`\) differs from the latest: change it to b{40}, then run `npx -y github:jpsantospm\/a11y#b{40} a11y ci --write --force` \(add `--script`/);
+  assert.doesNotMatch(out, /skill differs|npx skills update|<a11y>/);
   writeFileSync(join(projectDir, 'a11y.config.json'), JSON.stringify({ kit: { commit: B } }));
   assert.match(await updateCheck(base({ projectDir, lsRemote: async () => B })), /up to date/i);
   // global install: no lock, the pin alone is compared
   const g = dir();
   writeFileSync(join(g, 'a11y.config.json'), JSON.stringify({ kit: { commit: A } }));
-  assert.match(await updateCheck(base({ projectDir: g })), /The pin \(`kit.commit`\) is behind/);
+  assert.match(await updateCheck(base({ projectDir: g })), /The pin \(`kit.commit`\) differs from the latest/);
 });
 
 test('commitToPin: kit.commit, then the lock, then the public repo\'s head (no commit in a lock entry)', async () => {
@@ -226,7 +226,7 @@ test('the source to compare with: kit.source, then the lock, then the mirror; no
   writeFileSync(join(projectDir, 'a11y.config.json'), JSON.stringify({ kit: { source: 'git+https://git.example.com/team/a11y.git' } }));
   const out = await updateCheck(base({ projectDir, lsRemote }));
   assert.deepEqual(asked, ['https://github.com/someone/a11y.git', 'https://git.example.com/team/a11y.git']);
-  assert.match(out, /newer kit is available/);
+  assert.match(out, /latest commit is/);
   assert.ok(out.includes(`Installed ${A}, latest ${B}.`));
   assert.doesNotMatch(out, /compare/);
   const bare = dir();
@@ -249,7 +249,7 @@ test('a lock naming its fork in scp form is compared with that fork, without a c
   writeFileSync(join(projectDir, 'skills-lock.json'), lock({ source: 'someone@git.example.com:team/a11y.git', sourceType: 'git', commit: A }));
   const out = await updateCheck(base({ projectDir, lsRemote: async (url) => { asked.push(url); return B; } }));
   assert.deepEqual(asked, ['someone@git.example.com:team/a11y.git']);
-  assert.match(out, /newer kit is available/);
+  assert.match(out, /latest commit is/);
   assert.doesNotMatch(out, /compare/);
 });
 
@@ -310,7 +310,7 @@ test('a cache entry without a url is not trusted', async () => {
   const projectDir = dir(); mkdirSync(join(projectDir, '.a11y'));
   writeFileSync(join(projectDir, 'skills-lock.json'), lock({ source: MIRROR, commit: A }));
   writeFileSync(join(projectDir, '.a11y', 'update-check.json'), JSON.stringify({ checkedAt: 1_000_000, local: A, remote: A }));
-  assert.match(await updateCheck(base({ projectDir, lsRemote: async () => B })), /newer kit/);
+  assert.match(await updateCheck(base({ projectDir, lsRemote: async () => B })), /latest commit is/);
 });
 
 test('a lock-only form in kit.source is refused like any invalid config source: mirror and note', async () => {
@@ -385,7 +385,7 @@ test('kit.commit still wins over a global install: compared, and pinned', async 
   const projectDir = dir();
   const C = 'c'.repeat(40);
   writeFileSync(join(projectDir, 'a11y.config.json'), JSON.stringify({ kit: { commit: C } }));
-  assert.match(await updateCheck(base({ projectDir, ...where, lsRemote: async () => A })), /The pin \(`kit.commit`\) is behind/);
+  assert.match(await updateCheck(base({ projectDir, ...where, lsRemote: async () => A })), /The pin \(`kit.commit`\) differs from the latest/);
   assert.deepEqual(await commitToPin({ cwd: projectDir, ...where, lsRemote: async () => { throw new Error('no'); } }), { commit: C, note: null });
 });
 
@@ -458,23 +458,31 @@ test('a bad global lock next to a project lock with the kit: the project result,
   const projectDir = lockedProject({ source: MIRROR, commit: A });
   assert.equal(kitLock(projectDir, where).place, 'project');
   assert.match(await updateCheck(base({ projectDir, ...where, lsRemote: async () => A })), /up to date/i);
-  assert.match(await updateCheck(base({ projectDir, ...where })), /newer kit is available/);
+  assert.match(await updateCheck(base({ projectDir, ...where })), /latest commit is/);
 });
 
-test('advice per part: only the pin is current, only the global skill is behind: no re-pin text, no raw placeholder', async () => {
+test('advice per part: only the pin is current, only the global skill differs: no re-pin text, no raw placeholder', async () => {
   const where = putGlobal(globalLock({ commit: A }));
   const projectDir = dir();
   writeFileSync(join(projectDir, 'a11y.config.json'), JSON.stringify({ kit: { commit: B } }));
   const out = await updateCheck(base({ projectDir, ...where, lsRemote: async () => B }));
-  assert.match(out, /^A newer kit is available\. The installed skill is behind: run `npx skills update -g a11y`\. See what changed: .*\/compare\/a{40}\.\.\.b{40}$/);
+  assert.match(out, /^The kit's latest commit is b{7}\. The installed skill differs from the latest: run `npx skills update -g a11y`\. See what changed: .*\/compare\/a{40}\.\.\.b{40}$/);
   assert.doesNotMatch(out, /pin|re-pin|ci --write|<a11y>/);
 });
 
-test('advice per part: both behind gives both sentences, with the project\'s kit.source in the command', async () => {
+test('advice per part: both differing gives both sentences, with the project\'s kit.source in the command', async () => {
   const projectDir = dir();
   writeFileSync(join(projectDir, 'skills-lock.json'), lock({ source: 'someone/a11y', commit: A }));
   writeFileSync(join(projectDir, 'a11y.config.json'), JSON.stringify({ kit: { commit: A, source: 'github:someone/a11y' } }));
   const out = await updateCheck(base({ projectDir, lsRemote: async () => B }));
-  assert.match(out, /The installed skill is behind: run `npx skills update a11y`\. The pin \(`kit.commit`\) is behind: change it to b{40}, then run `npx -y github:someone\/a11y#b{40} a11y ci --write --force` \(add `--script` if your CI uses the script\)\./);
+  assert.match(out, /^The kit's latest commit is b{7}\. The installed skill differs from the latest: run `npx skills update a11y`\. The pin \(`kit.commit`\) differs from the latest: change it to b{40}, then run `npx -y github:someone\/a11y#b{40} a11y ci --write --force` \(add `--script` if your CI uses the script\)\./);
   assert.doesNotMatch(out, /<a11y>/);
+});
+
+test('no GitHub slug: the pin-only line says "Pinned", the skill line says "Installed"', async () => {
+  const projectDir = dir();
+  writeFileSync(join(projectDir, 'a11y.config.json'), JSON.stringify({ kit: { commit: A, source: 'git+https://git.example.com/team/a11y.git' } }));
+  const out = await updateCheck(base({ projectDir, lsRemote: async () => B }));
+  assert.match(out, new RegExp(`Pinned ${A}, latest ${B}\\.$`));
+  assert.match(out, /npx -y git\+https:\/\/git\.example\.com\/team\/a11y\.git#b{40} a11y ci/);
 });

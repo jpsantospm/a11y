@@ -9,7 +9,7 @@ import { tmpdir, homedir } from 'node:os';
 import { join, dirname, resolve } from 'node:path';
 import { runIfMain } from './cli.mjs';
 import { readJson } from './json.mjs';
-import { FULL_SHA, KIT_SOURCE, kitCommand, KIT_SLUG, resolveSource, resolveKitSource, kitPin, sameRepo } from './kit.mjs';
+import { FULL_SHA, kitCommand, KIT_SLUG, resolveSource, resolveKitSource, kitPin, sameRepo } from './kit.mjs';
 
 const SKILL = 'a11y';
 const DAY = 24 * 3600 * 1000;
@@ -104,18 +104,19 @@ const cachePath = (projectDir, tmp) => {
   return join(tmp, `a11y-update-check-${createHash('sha256').update(resolve(projectDir)).digest('hex').slice(0, 12)}.json`);
 };
 
-/** The advice line. It names only what is behind: the installed skill (update it with the skills CLI) and/or the pin (`kit.commit`, re-pinned to `remote` with the full pinned command of the project's `kit.source`).
- * @param {string | null} local @param {string | null} pin @param {string} remote @param {string | null} slug @param {string | undefined} place @param {string | null} pinSource */
-function message(local, pin, remote, slug, place, pinSource) {
-  const skillBehind = !!local && local !== remote;
-  const pinBehind = !!pin && pin !== remote;
-  if (!skillBehind && !pinBehind) return 'Kit is up to date.';
-  const from = skillBehind ? local : pin;
-  const compare = slug ? ` See what changed: https://github.com/${slug}/compare/${from}...${remote}` : ` Installed ${from}, latest ${remote}.`;
+/** The advice line. "Behind" is not claimed (a pin can be ahead of the remote head, a fork's commit): each part that differs from `remote` is named, and only those. `kitSource` is the project's valid `kit.source` for the pinned command, else undefined (the public repo).
+ * @param {string | null} local @param {string | null} pin @param {string} remote @param {string | null} slug @param {string | undefined} place @param {string | undefined} kitSource */
+function message(local, pin, remote, slug, place, kitSource) {
+  const skillDiffers = !!local && local !== remote;
+  const pinDiffers = !!pin && pin !== remote;
+  if (!skillDiffers && !pinDiffers) return 'Kit is up to date.';
+  const from = skillDiffers ? local : pin;
+  const verb = skillDiffers ? 'Installed' : 'Pinned';
+  const compare = slug ? ` See what changed: https://github.com/${slug}/compare/${from}...${remote}` : ` ${verb} ${from}, latest ${remote}.`;
   const advice = [];
-  if (skillBehind) advice.push(`The installed skill is behind: run \`${place === LOCK_PLACE.global ? 'npx skills update -g a11y' : 'npx skills update a11y'}\`.`);
-  if (pinBehind) advice.push(`The pin (\`kit.commit\`) is behind: change it to ${remote}, then run \`${kitCommand(remote, pinSource && KIT_SOURCE.test(pinSource) ? pinSource : undefined)} ci --write --force\` (add \`--script\` if your CI uses the script).`);
-  return `A newer kit is available. ${advice.join(' ')}${compare}`;
+  if (skillDiffers) advice.push(`The installed skill differs from the latest: run \`${place === LOCK_PLACE.global ? 'npx skills update -g a11y' : 'npx skills update a11y'}\`.`);
+  if (pinDiffers) advice.push(`The pin (\`kit.commit\`) differs from the latest: change it to ${remote}, then run \`${kitCommand(remote, kitSource)} ci --write --force\` (add \`--script\` if your CI uses the script).`);
+  return `The kit's latest commit is ${remote.slice(0, 7)}. ${advice.join(' ')}${compare}`;
 }
 
 /** Returns the one line to print, or null for no output (CI). Never throws. */
@@ -128,21 +129,22 @@ export async function updateCheck({ projectDir = process.cwd(), skillDir = resol
     const place = found?.place;
     const lockVersion = localVersion({ entry: found?.entry, skillDir, gitHead });
     const { local } = lockVersion;
-    const { url, slug, note, ref } = resolveKitSource(pin.source, lockVersion);
+    const { url, slug, note, ref, source } = resolveKitSource(pin.source, lockVersion);
+    const kitSource = pin.source === null ? undefined : source ?? undefined; // only the config's kit.source goes into the pinned command; a lock's own source form need not be one npx can pin
     const say = (line) => (line && note ? line + note : line);
     if (!local && !pin.commit && isLocalSource(found?.entry)) return say("The skill was installed from a local folder, so there is no remote to compare it with; no update check.");
     if (!local && !pin.commit) return say(`Can't tell which kit version is installed (${found ? "no commit in the kit's lock entry" : "no lock entry in the project's skills-lock.json or the global skills lock"}). Reinstall the skill with \`npx skills add ${KIT_SLUG}\` to get update checks.`);
     const file = cachePath(projectDir, tmp);
     let cached = readJson(file);
     if (cached?.url !== url) cached = null; // the source changed
-    if (!force && cached && cached.local === local && (cached.pin ?? null) === pin.commit && now - cached.checkedAt < DAY && cached.remote) return say(message(local, pin.commit, cached.remote, slug, place, pin.source));
+    if (!force && cached && cached.local === local && (cached.pin ?? null) === pin.commit && now - cached.checkedAt < DAY && cached.remote) return say(message(local, pin.commit, cached.remote, slug, place, kitSource));
     if (!force && cached?.failed && cached.local === local && (cached.pin ?? null) === pin.commit && now - cached.checkedAt < DAY) return null; // already said so today
     const save = (entry) => { try { writeFileSync(file, JSON.stringify(entry) + '\n'); } catch { /* cache is optional */ } };
     let remote;
     try { remote = await lsRemote(url, ref); } catch { remote = null; }
     if (!FULL_SHA.test(remote ?? '')) { save({ checkedAt: now, local, url, ...(pin.commit ? { pin: pin.commit } : {}), remote: null, failed: true }); return say(FAILED); }
     save({ checkedAt: now, local, url, ...(pin.commit ? { pin: pin.commit } : {}), remote });
-    return say(message(local, pin.commit, remote, slug, place, pin.source));
+    return say(message(local, pin.commit, remote, slug, place, kitSource));
   } catch {
     return FAILED;
   }
