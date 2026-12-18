@@ -15,6 +15,8 @@
 
 ## Checks per checkpoint
 
+On a dev server the checks skip the framework's own overlays and toolbars (`nextjs-portal`, `vite-error-overlay`, `astro-dev-toolbar`, `nuxt-devtools-container`) and everything inside them: they are not the app, and the walk would report their off-screen focus stops and contrast. The list is `DEV_OVERLAYS` in `scripts/walk/dev-overlays.mjs`.
+
 Run by [`scripts/walk`](https://github.com/jpsantospm/a11y/blob/main/scripts/walk) at every `scan`, after the page settles (network idle, finite animations finished, the DOM unchanged for 300 ms, at most 2 s, and one animation frame):
 
 | Check | What it looks at | WCAG |

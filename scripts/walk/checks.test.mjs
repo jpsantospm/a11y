@@ -1,7 +1,7 @@
 import test, { before, after } from 'node:test';
 import assert from 'node:assert/strict';
 import { chromium } from '@playwright/test';
-import { checkAxe, checkZoom, checkLabels, checkKeyboard, checkReflow, checkDialog, checkContrastNonText, checkSpacing, checkStructure, runChecks, GATE_CHECKS } from './checks.mjs';
+import { checkAxe, checkZoom, checkLabels, checkKeyboard, checkReflow, checkDialog, checkContrastNonText, checkSpacing, checkStructure, runChecks, tabWalk, reflow, zoom200, textSpacing, GATE_CHECKS } from './checks.mjs';
 import { RENDERED_CONFIG } from './rendered-html.mjs';
 import { makeFinding, measuredText } from '../findings.mjs';
 
@@ -314,4 +314,31 @@ test('axe contrast over a background image is needs-human and says why', async (
 
 test('a finding without measured data has no measured key', () => {
   assert.equal('measured' in makeFinding(ctx, { source: 'axe', rule: 'r', severity: 'required', message: 'm' }), false);
+});
+
+const OVERLAY_BODY = (tag) => `<html lang="en"><head><title>t</title></head><body><main><h1>x</h1><button>ok</button></main><${tag}><a href="#z" style="position:absolute;left:-500px;top:-500px">Off</a><p style="color:#ddd;background:#fff">Pale text</p><input id="u"></${tag}></body></html>`;
+
+test('dev overlays are ignored by axe and the own checks, the same content outside them is found', async (t) => {
+  if (skip) return t.skip(skip);
+  for (const tag of ['nextjs-portal', 'vite-error-overlay', 'astro-dev-toolbar', 'nuxt-devtools-container']) {
+    const inside = await withPage(OVERLAY_BODY(tag), async (p) => [...await checkAxe(p, ctx), ...await checkKeyboard(p, ctx), ...await checkLabels(p, ctx), ...await checkContrastNonText(p, ctx)]);
+    assert.deepEqual(inside.map((f) => f.rule), [], tag);
+  }
+  const outside = await withPage(OVERLAY_BODY('div'), async (p) => [...await checkAxe(p, ctx), ...await checkKeyboard(p, ctx), ...await checkLabels(p, ctx)]);
+  assert.ok(has(outside, 'color-contrast'));
+  assert.ok(has(outside, 'focus-offscreen'));
+  assert.ok(has(outside, 'input-no-name'));
+});
+
+test('dev overlays: a focus stop inside one is not counted, and reflow, zoom and spacing do not measure it', async (t) => {
+  if (skip) return t.skip(skip);
+  const html = '<body><button>A</button><nextjs-portal><button>P</button><div style="width:900px;overflow:hidden;height:10px">clipped clipped clipped clipped clipped clipped clipped clipped clipped</div></nextjs-portal><button>B</button></body>';
+  await withPage(html, async (p) => {
+    const stops = await tabWalk(p, 6);
+    assert.deepEqual(stops.filter((s) => s.name).map((s) => s.name).slice(0, 2), ['A', 'B']);
+    assert.ok(!stops.some((s) => s.name === 'P'));
+    assert.deepEqual((await reflow(p, { width: 1280, height: 800 })).over, []);
+    assert.deepEqual((await zoom200(p, { width: 1280, height: 800 })).clipped, []);
+    assert.deepEqual((await textSpacing(p)).newlyClipped, []);
+  });
 });

@@ -175,7 +175,8 @@ export function stepperFor(page, { baseUrl = '', env = process.env, errorText = 
       await act(step, action);
       const isScan = action === 'scan';
       const checkpoint = isScan || action === 'waitFor';
-      if (checkpoint && !(await settle(page))) log(`  warning: finite animations still running after ${SETTLE_MS / 1000} s at ${step.scan ?? text}; the scan may measure mid-animation`);
+      const running = checkpoint ? await settle(page) : [];
+      if (running.length) log(`  warning: finite animations still running after ${SETTLE_MS / 1000} s at ${step.scan ?? text}: ${describeRunning(running)}; the scan may measure mid-animation`);
       checkResponse(response, expectStatus);
       if (checkpoint && expectStatus === undefined) {
         const seen = await errorTextVisible(page, errorText);
@@ -191,17 +192,27 @@ export function stepperFor(page, { baseUrl = '', env = process.env, errorText = 
   };
 }
 
-/** Wait until the page has settled: loaded, network idle (best effort, 5 s), then every finite animation and transition finished (fade-ins, same 5 s bound), then the DOM unchanged for 300 ms (bounded at 2 s, silently: a ticker or carousel never stops), then one animation frame. Returns false when the animations were still running at the bound. */
+/** Wait until the page has settled: loaded, network idle (best effort, 5 s), then every finite animation and transition finished (fade-ins, same 5 s bound), then the DOM unchanged for 300 ms (bounded at 2 s, silently: a ticker or carousel never stops), then one animation frame. Returns the finite animations still running at the bound, as `{ target, name, duration, iterations }` (empty: settled). */
 async function settle(page) {
   await page.waitForLoadState('load');
   await page.waitForLoadState('networkidle', { timeout: SETTLE_MS }).catch(() => {});
-  const settled = await page.evaluate(async (limit) => {
+  const running = await page.evaluate(async (limit) => {
     // Re-read until nothing finite is left: a finished fade can start the next one. Endless animations (spinners) are left running.
     const finite = () => document.getAnimations().filter((a) => a.playState === 'running' && Number.isFinite(a.effect?.getComputedTiming().endTime));
     const deadline = performance.now() + limit;
     for (let a = finite(); a.length && performance.now() < deadline; a = finite()) await Promise.race([Promise.allSettled(a.map((x) => x.finished)), new Promise((r) => setTimeout(r, 250))]);
-    return !finite().length;
-  }, SETTLE_MS).catch(() => true);
+    return finite().map((a) => {
+      const e = a.effect?.target;
+      const t = a.effect?.getTiming();
+      const cls = typeof e?.className === 'string' ? e.className.trim().split(/\s+/)[0] : '';
+      return {
+        target: e ? e.tagName.toLowerCase() + (e.id ? '#' + e.id : cls ? '.' + cls : '') : 'document',
+        name: a.animationName ? a.animationName : a.transitionProperty ? 'transition ' + a.transitionProperty : a.id || 'script',
+        duration: Math.round(Number(t?.duration) || 0),
+        iterations: t?.iterations ?? 1,
+      };
+    });
+  }, SETTLE_MS).catch(() => []);
   // A re-render after a server action can leave the page briefly without its <title> or text: wait until nothing in the document, <head> included, has changed for QUIET_MS.
   await page.evaluate(({ quiet, max }) => new Promise((resolve) => {
     let timer;
@@ -212,7 +223,14 @@ async function settle(page) {
     timer = setTimeout(done, quiet);
   }), { quiet: QUIET_MS, max: QUIET_MAX_MS }).catch(() => {});
   await page.evaluate(() => new Promise((r) => requestAnimationFrame(() => r()))).catch(() => {});
-  return settled;
+  return running;
+}
+
+/** `p.lead (fadeIn, 800 ms × 12), div.card (transition opacity, 300 ms), +2 more`: up to 3 animations, the iteration count only when it is not 1. */
+function describeRunning(running) {
+  const one = (r) => `${r.target} (${r.name}, ${r.duration} ms${r.iterations === 1 ? '' : ` × ${r.iterations}`})`;
+  const more = running.length - 3;
+  return [...running.slice(0, 3).map(one), ...(more > 0 ? [`+${more} more`] : [])].join(', ');
 }
 
 /** Throws when the last main-document answer is not the one this step expects (≥ 400 unless `expectStatus` says otherwise). */
