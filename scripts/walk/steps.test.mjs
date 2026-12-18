@@ -271,6 +271,7 @@ test('a scan that cannot settle because a finite animation keeps restarting warn
 
 test('a scan waits for the page to stop changing: a title removed and re-added by a re-render is back', async (t) => {
   if (skip) return t.skip(skip);
+  // The title comes back after 700 ms, not sooner: the network-idle wait before the quiet wait already covers shorter gaps, so a shorter one passes without the quiet wait.
   PAGES['/rerender'] = html('Form', '<h1>Form</h1><button onclick="const t = document.title; document.title = \'\'; document.head.querySelector(\'title\').remove(); document.getElementById(\'o\').textContent = \'Sent\'; setTimeout(() => { const e = document.createElement(\'title\'); e.textContent = t; document.head.append(e); }, 700)">Send</button><p id="o"></p>');
   await withStepper({}, async (stepper, page) => {
     await stepper.run({ goto: '/rerender' });
