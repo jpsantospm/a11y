@@ -101,6 +101,10 @@ export function lintReportProblem(report) {
  * @typedef {{ findings: import('../findings.mjs').Finding[], skipped: LintSkipped }} LintRead
  */
 
+/** Adds up skips: the counts, and the plugins (unique, sorted).
+ * @param {LintSkipped[]} list @returns {LintSkipped} */
+const mergeSkipped = (list) => ({ count: list.reduce((n, x) => n + x.count, 0), plugins: [...new Set(list.flatMap((x) => x.plugins))].sort() });
+
 /** One finding per message. Error → required, warning → recommended. The id is file + rule + occurrence. `skipped` counts the dropped foreign-plugin messages.
  * @returns {LintRead} */
 export function readLintReport(report, { cwd = process.cwd() } = {}) {
@@ -126,7 +130,7 @@ export function readLintReport(report, { cwd = process.cwd() } = {}) {
       ));
     }
   }
-  return { findings: out, skipped: { count, plugins: [...plugins].sort() } };
+  return { findings: out, skipped: mergeSkipped([{ count, plugins: [...plugins] }]) };
 }
 
 /**
@@ -136,8 +140,7 @@ export function readLintReport(report, { cwd = process.cwd() } = {}) {
  */
 export function readLintReportFiles(paths) {
   const problems = [], findings = [];
-  let count = 0;
-  const plugins = new Set();
+  const skips = [];
   for (const path of paths) {
     try {
       const report = JSON.parse(readFileSync(path, 'utf8'));
@@ -146,11 +149,10 @@ export function readLintReportFiles(paths) {
       else {
         const read = readLintReport(report);
         findings.push(...read.findings);
-        count += read.skipped.count;
-        read.skipped.plugins.forEach((p) => plugins.add(p));
+        skips.push(read.skipped);
       }
     } catch (e) { problems.push(`${path}: ${e.message}`); }
   }
   if (problems.length) throw Object.assign(new Error(problems.join('; ')), { problems });
-  return { findings, skipped: { count, plugins: [...plugins].sort() } };
+  return { findings, skipped: mergeSkipped(skips) };
 }

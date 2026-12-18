@@ -76,6 +76,9 @@ test('the result says how many lint messages were skipped and for which plugins;
   assert.ok(judged.lines.some((l) => l.text === line && l.view === undefined)); // in every view, so --quiet prints it too
   assert.ok((await runGate({ lint: () => read([], skipped), knownFailures: null })).output.split('\n').includes(line)); // report mode
   assert.doesNotMatch((await runGate({ lint: () => read([]), knownFailures: [] })).output, /Skipped/);
+  const core = (await runGate({ lint: () => read([], { count: 2, plugins: [] }), knownFailures: [] })).output;
+  assert.ok(core.split('\n').includes("Skipped 2 lint messages about rules this config doesn't know."));
+  assert.match((await runGate({ lint: () => read([], { count: 3, plugins: ['react-hooks'] }), knownFailures: [] })).output, /Skipped 3 lint messages about rules from plugins this config doesn't load \(react-hooks\)\./); // core and plugin together: the list stays
   assert.match((await runGate({ lint: () => read([], { count: 1, plugins: ['react-hooks'] }), knownFailures: [] })).output, /Skipped 1 lint message about/);
 });
 

@@ -140,7 +140,8 @@ function snapshotLines({ results: snapshotResults, update: updateSnapshots, dir:
 const orphanLines = (orphans) => (orphans.length ? section([warn(`Orphan snapshot files (${orphans.length}): no step produces them, not failing. Delete them, or run with --update-snapshots --prune-snapshots.`), ...orphans.map((f) => plain(`  - ${f}`))]) : []);
 /** One line when the lint reader dropped messages about rules of plugins the gate-only config doesn't load. Not a finding, no effect on the exit code.
  * @param {import('./lint-readers.mjs').LintSkipped | undefined} skipped @returns {ResultLine[]} */
-const lintSkippedLines = (skipped) => (skipped?.count ? section([dim(`Skipped ${plural(skipped.count, 'lint message')} about rules from plugins this config doesn't load${skipped.plugins.length ? ` (${skipped.plugins.join(', ')})` : ''}.`)]) : []);
+const lintSkippedLines = (skipped) => (skipped?.count
+  ? section([dim(`Skipped ${plural(skipped.count, 'lint message')} about rules ${skipped.plugins.length ? `from plugins this config doesn't load (${skipped.plugins.join(', ')})` : "this config doesn't know"}.`)]) : []);
 /** @param {boolean} walked @returns {ResultLine[]} */
 const lintOnlyLines = (walked) => (walked ? [] : section([dim('Lint only: the browser walk was not run.')]));
 /** @param {string} path */
