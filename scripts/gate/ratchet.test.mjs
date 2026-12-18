@@ -233,26 +233,20 @@ test('an entry for a rendered-html rule now left to axe, with no finding, is ret
   assert.deepEqual(r.stale.map((x) => x.id), ['gone']);
 });
 
-const same = (id, extra = {}) => ({ ...k(id), rule: 'area-alt', ...extra });
-
-test('a same-named rule (area-alt) is retired when another entry of the same rule, flow and checkpoint still pairs with a finding', () => {
-  const r = compare([f('twin', 'required', { rule: 'area-alt' })], [same('twin'), same('old')]);
-  assert.deepEqual(r.retired.map((x) => [x.id, x.axe]), [['old', 'area-alt']]);
-  assert.deepEqual(r.stale, []);
-});
-
-test('a same-named rule with no twin entry is stale', () => {
+test('a same-named rule (area-alt) with no finding is stale, twin entry or not', () => {
+  const same = (id) => ({ ...k(id), rule: 'area-alt' });
   const r = compare([], [same('a')]);
   assert.deepEqual(r.retired, []);
   assert.deepEqual(r.stale.map((x) => x.id), ['a']);
-  const other = compare([f('t', 'required', { rule: 'area-alt', checkpoint: 'elsewhere' })], [same('t', { checkpoint: 'elsewhere' }), same('a')]);
-  assert.deepEqual(other.stale.map((x) => x.id), ['a']);
+  const twin = compare([f('t', 'required', { rule: 'area-alt' })], [same('t'), same('old')]);
+  assert.deepEqual(twin.retired, []);
+  assert.deepEqual(twin.stale.map((x) => x.id), ['old']);
 });
 
-test('a same-named rule whose twin entry is itself stale: both are stale', () => {
-  const r = compare([], [same('a'), same('b')]);
+test('a static (lint) entry for a rule the rendered check leaves to axe is stale, not retired', () => {
+  const r = compare([], [{ ...k('a'), rule: 'wcag/h37', flow: 'static' }]);
   assert.deepEqual(r.retired, []);
-  assert.deepEqual(r.stale.map((x) => x.id), ['a', 'b']);
+  assert.deepEqual(r.stale.map((x) => x.id), ['a']);
 });
 
 test('seed drops a retired entry even with --force', () => {
