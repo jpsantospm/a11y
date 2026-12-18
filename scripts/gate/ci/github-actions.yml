@@ -1,7 +1,7 @@
 # a11y gate: GitHub Actions job template. `<a11y> ci --config a11y.config.json` fills the
 # <PLACEHOLDERS> and deletes the blocks the project does not use, then prints the workflow (`--write` saves .github/workflows/a11y.yml).
 # Blocks: `# a11y:block <name>` ... `# a11y:end` (they can nest). An optional `# a11y:else` splits a block: the part after it
-# stays when the block is deleted. Block names: node-from-nvmrc, pnpm, yarn, project-install, env, lint, walk, mock, app, subfolder (only when the project is not the git root).
+# stays when the block is deleted. Block names: node-from-nvmrc, pnpm, yarn, project-install, env, lint, walk, mock, subfolder (only when the project is not the git root).
 # Pin the action versions to a full commit SHA once you have checked them (tags shown for readability).
 name: a11y
 on:
@@ -86,9 +86,7 @@ jobs:
       # The gate itself starts the mock and the app for each data state (stack.app.setup, stack.app.start and
       # stack.mockBackend in the config) and stops them; their logs are in `.a11y/`.
       # a11y:else
-      # a11y:block app
       # The gate itself starts the app (stack.app.setup and stack.app.start in the config) and stops it; its log is in `.a11y/`.
-      # a11y:end
       # a11y:end
       - run: <A11Y> install-browser --with-deps
 

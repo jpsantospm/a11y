@@ -286,13 +286,13 @@ test('walk script refuses Alpine (exit 2) before installing anything; a lint-onl
   const text = fillScript(walkConfig, { project: npm });
   const guard = text.indexOf('/etc/alpine-release');
   assert.notEqual(guard, -1);
-  assert.ok(guard < text.search(/^npx .* install-browser --with-deps$/m));
+  assert.ok(guard < text.search(/^npm ci$/m) && guard < text.indexOf('npx eslint'));
   assert.match(text, /if \[ -e \/etc\/alpine-release \]; then\n  echo "a11y-gate: [^"]*Debian-based[^"]*node:24-bookworm-slim[^"]*mcr\.microsoft\.com\/playwright[^"]*not -alpine[^"]*" >&2\n  exit 2\nfi/);
   assert.doesNotMatch(fillScript(lintOnlyConfig, { project: npm }), /alpine/i);
   assert.doesNotMatch(fillTemplate(workflowTemplate, walkConfig, { commit: COMMIT, project: npm }), /alpine/i);
 });
 
-test('the start comment follows the project: mock and app, app only, or nothing', () => {
+test('the start comment follows the project: mock and app, or app only', () => {
   const withMock = { ...walkConfig, stack: { ...walkConfig.stack, mockBackend: { start: 'npm run mock' } } };
   const wf = (c) => fillTemplate(workflowTemplate, c, { commit: COMMIT, project: npm });
   assert.match(fillScript(withMock, { project: npm }), /starts the mock and the app for each data state and stops them/);
@@ -302,16 +302,13 @@ test('the start comment follows the project: mock and app, app only, or nothing'
   assert.doesNotMatch(plain, /mock/);
   assert.doesNotMatch(wf(walkConfig), /mock/);
   assert.match(wf(walkConfig), /starts the app \(stack\.app\.setup and stack\.app\.start in the config\) and stops it/);
-  // No app to start (walking a URL): nothing about starting. Rendered from the blocks directly, as ci refuses this config today.
-  const bare = render(parseBlocks(readFileSync(join(import.meta.dirname, 'a11y-gate.sh'), 'utf8')), new Set(['walk'])).join('\n');
-  assert.doesNotMatch(bare, /starts the/);
-  assert.match(bare, /install-browser/);
 });
 
 test('generated header does not claim "Edit freely"; the bump comments carry the full pinned command', () => {
-  for (const out of [fillScript(walkConfig, { project: npm }), fillTemplate(workflowTemplate, walkConfig, { commit: COMMIT, project: npm })]) {
+  for (const [out, cmd] of [[fillScript(walkConfig, { project: npm }), 'ci --script --write --force'], [fillTemplate(workflowTemplate, walkConfig, { commit: COMMIT, project: npm }), 'ci --write --force']]) {
     assert.doesNotMatch(out, /Edit freely/);
-    assert.match(out, /^# Generated from .*\n# Re-running `ci --write --force` overwrites this file: keep changes in a11y\.config\.json, or edit here and do not regenerate\./m);
+    assert.ok(out.includes(`# Re-running \`${cmd}\` overwrites`));
+    assert.match(out, /^# Generated from .*\n# Re-running `[^`]*` overwrites this file: keep changes in a11y\.config\.json, or edit here and do not regenerate\./m);
     assert.match(out, /re-run `npx -y github:jpsantospm\/a11y#\$A11Y_COMMIT a11y ci /);
   }
 });
