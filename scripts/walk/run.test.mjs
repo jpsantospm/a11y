@@ -5,7 +5,7 @@ import { chromium } from '@playwright/test';
 import { mkdtempSync, readFileSync, existsSync, writeFileSync, mkdirSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { walkFlows, main, spotConfig, resolveRun, probeReady, noteScanned } from './run.mjs';
+import { walkFlows, main, spotConfig, resolveRun, probeReady, noteScanned, stackRefusal } from './run.mjs';
 import { withSetups, localizedFlows } from '../flows.mjs';
 import { GATE_CHECKS } from './checks.mjs';
 import { withDefaults, selectFlows } from '../config.mjs';
@@ -349,6 +349,23 @@ test('main: progress on stderr, result on stdout, levels and flags', async (t) =
   const err = t.mock.method(console, 'error', () => {});
   assert.equal((await run(['--quiet', '--verbose'])).code, 1);
   assert.deepEqual(err.mock.calls.map((c) => c.arguments[0]), ['--quiet and --verbose cannot be used together']);
+});
+
+test('main: three missing baselines print one note and no per-file line; --stack without stack.app.start is refused plainly', async (t) => {
+  if (skip) return t.skip(skip);
+  PAGES['/mainsnap'] = '<html lang="en"><head><title>m</title></head><body><main><h1>M</h1><nav aria-label="Main"><button>A</button></nav></main></body></html>';
+  const root = mkdtempSync(join(tmpdir(), 'walk-missing-'));
+  const file = join(root, 'a11y.config.json');
+  const example = JSON.parse(readFileSync('schema/a11y.config.light.example.json', 'utf8'));
+  const steps = [{ goto: '/mainsnap' }, ...['one', 'two', 'three'].map((name) => ({ ariaSnapshot: { css: 'main' }, name })), { scan: 'page' }];
+  writeFileSync(file, JSON.stringify({ ...example, kit: { commit: 'a'.repeat(40) }, widths: [320], docs: { ...example.docs, rawOutput: join(root, 'raw'), snapshots: join(root, 'snaps') }, stack: { ...example.stack, app: { start: 'x', baseUrl: base } }, flows: [{ id: 'mainsnap', story: 's', priority: 'main', steps }] }));
+  const [stdout, stderr] = [fakeStream(), fakeStream()];
+  const err = t.mock.method(console, 'error', () => {});
+  assert.equal(await main(['--config', file, '--out', join(root, 'raw')], { stdout, stderr, env: {} }), 0, String(err.mock.calls[0]?.arguments[0]));
+  assert.doesNotMatch(stdout.out, /snapshot missing/);
+  assert.equal(stdout.out.match(/3 ARIA snapshots have no baseline/g)?.length, 1);
+  assert.match(stackRefusal({ stack: true }, { stack: { app: { baseUrl: base } } }, [], {}), /--stack needs stack\.app\.start/);
+  assert.equal(stackRefusal({ stack: true }, { stack: { app: { start: 'x', baseUrl: base } }, flows: [] }, [], {}), undefined);
 });
 
 test('main: refused snapshot flags exit 1 before any config or browser is touched', async (t) => {

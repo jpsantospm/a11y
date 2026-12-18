@@ -6,6 +6,8 @@ import { SEVERITY, SOURCE, makeFinding } from '../findings.mjs';
 export const SNAPSHOT_RULES = Object.freeze({ CHANGED: 'aria-snapshot-changed' });
 /** What a comparison or a walk did with one file. `pruned` is an orphan deleted with --prune-snapshots; `skipped` a missing file the gate does not compare (no snapshot exists yet). */
 export const SNAPSHOT_STATUS = Object.freeze({ SAME: 'same', CREATED: 'created', UPDATED: 'updated', CHANGED: 'changed', MISSING: 'missing', PRUNED: 'pruned', SKIPPED: 'skipped' });
+/** The statuses that get a per-file line in a walk's or the gate's output; `missing` is one note per run (missingSnapshotsNote), `same` and `skipped` say nothing. */
+export const LISTED_SNAPSHOT_STATUSES = Object.freeze(/** @type {Set<string>} */ (new Set([SNAPSHOT_STATUS.CREATED, SNAPSHOT_STATUS.UPDATED, SNAPSHOT_STATUS.CHANGED, SNAPSHOT_STATUS.PRUNED])));
 /** @typedef {{ file: string, status: string }} SnapshotResult  One snapshot file a walk matched or wrote; `status` is a SNAPSHOT_STATUS. */
 export const SNAPSHOT_WCAG = Object.freeze(['1.3.1', '4.1.2']);
 

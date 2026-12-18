@@ -96,6 +96,8 @@ test('clip checks skip text hidden on purpose for screen readers, but not genuin
   assert.deepEqual(await withPage(hidden, (p) => checkZoom(p, ctx)), []);
   assert.deepEqual(await withPage(hidden, (p) => checkSpacing(p, ctx)), []);
   const real = `<style>${VISUALLY_HIDDEN_CSS}</style><body><span class="vh">hidden label</span><div id="real" style="width:60px;overflow:hidden;white-space:nowrap">A genuinely clipped sentence</div></body>`;
+  const partial = `<style>.p{position:absolute;clip-path:inset(50% 0 0 0);overflow:hidden;width:60px;height:20px;white-space:nowrap}</style><body><span class="p">Partially inset clipped text</span></body>`;
+  assert.ok((await withPage(partial, (p) => checkZoom(p, ctx))).length > 0, 'a partial inset is not the screen-reader-only pattern');
   const z = await withPage(real, (p) => checkZoom(p, ctx));
   assert.equal(z.length, 1);
   assert.equal(z[0].rule, 'clipped-text-zoom200');

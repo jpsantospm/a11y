@@ -10,10 +10,10 @@ import { runChecks, stripOrigin, checkTitles, planChecks, GATE_CHECKS, CHECK_NAM
 import { SEVERITIES, DEFAULT_TARGET, measuredText } from '../findings.mjs';
 import { withSetups, localeContext, localizedFlows } from '../flows.mjs';
 import { stepperFor } from './steps.mjs';
-import { compareSnapshot, snapshotFinding, snapshotPath, orphanSnapshots, snapshotFlagsRefusal, snapshotSummary, hasSnapshotFiles, missingSnapshotsNote, SNAPSHOT_STATUS } from './snapshot.mjs';
+import { compareSnapshot, snapshotFinding, snapshotPath, orphanSnapshots, snapshotFlagsRefusal, snapshotSummary, hasSnapshotFiles, missingSnapshotsNote, LISTED_SNAPSHOT_STATUSES, SNAPSHOT_STATUS } from './snapshot.mjs';
 import { plural, LEVEL_OPTIONS, openOutput, ROLES, resultLine } from '../output.mjs';
 import { loadConfig, selectFlows, withDefaults, missingEnv, missingEnvMessage, walkedFlows } from '../config.mjs';
-import { walkPerState } from '../gate/stack.mjs';
+import { walkPerState, managedStack } from '../gate/stack.mjs';
 import { stackProgress } from '../gate/progress.mjs';
 
 export const viewportFor = (width) => ({ width, height: width <= 390 ? 800 : 900 });
@@ -325,7 +325,7 @@ export async function main(argv = process.argv.slice(2), { stdout = process.stdo
     writeFileSync(join(dir, 'findings.json'), JSON.stringify(r.findings, null, 2) + '\n');
     writeFileSync(join(dir, 'summary.md'), summarize(r.findings, { flow: r.flow, date, widths: r.widths, checkpoints: r.checkpoints, skipped: r.skipped, evidence: values.evidence, errors: r.errors, ran: r.ran, scanned: r.scanned, snapshots: r.snapshots }));
     writeRenderedHtml(dir, r.html);
-    for (const x of r.snapshots.filter((s) => s.status !== SNAPSHOT_STATUS.SAME)) out(resultLine(ROLES.DIM, ` snapshot ${x.status}: ${x.file}`));
+    for (const x of r.snapshots.filter((s) => LISTED_SNAPSHOT_STATUSES.has(s.status))) out(resultLine(ROLES.DIM, ` snapshot ${x.status}: ${x.file}`));
     if (values['update-snapshots']) out(resultLine(ROLES.PLAIN, ` ${snapshotSummary(r.snapshots)}`));
     if (r.orphans.length) out(resultLine(ROLES.WARN, ` ${plural(r.orphans.length, 'orphan snapshot file')}, no step produces ${r.orphans.length === 1 ? 'it' : 'them'} (--update-snapshots --prune-snapshots deletes them):`), ...r.orphans.map((f) => resultLine(ROLES.DIM, `   ${f}`)));
     report.verbose(`evidence: ${dir}`);
@@ -339,8 +339,9 @@ export async function main(argv = process.argv.slice(2), { stdout = process.stdo
 }
 
 /** Why `--stack` cannot run, or undefined. Checked before anything starts; the gate's rule: with a managed stack `stack.app.secretEnv` counts too. */
-function stackRefusal(values, config, flows, env) {
+export function stackRefusal(values, config, flows, env) {
   if (values.url) return 'a11y walk: --stack needs a config (it starts what stack.app.start says; the schema requires it in every config that has flows); drop --url';
+  if (!managedStack(config)) return 'a11y walk: --stack needs stack.app.start in the config (it starts what that says); drop --stack to walk an app that is already running';
   const unset = missingEnv(config, walkedFlows(config, flows), env, { secrets: true });
   return unset.length ? `a11y walk: ${missingEnvMessage(unset)}` : undefined;
 }
