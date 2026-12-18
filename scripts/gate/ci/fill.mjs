@@ -12,8 +12,8 @@ import { parseArgs } from 'node:util';
 import { spawnSync } from 'node:child_process';
 import { realpathSync } from 'node:fs';
 import { FULL_SHA, kitCommand, expandKit, kitSource } from '../../kit.mjs';
-import { loadConfig, envNames, lintEnabled, selectFlows } from '../../config.mjs';
-import { afterChain } from '../../flows.mjs';
+import { loadConfig, requiredEnv, lintEnabled, selectFlows } from '../../config.mjs';
+import { withSetups } from '../../flows.mjs';
 
 const TEMPLATE = resolve(import.meta.dirname, 'github-actions.yml');
 const SCRIPT_TEMPLATE = resolve(import.meta.dirname, 'a11y-gate.sh');
@@ -143,7 +143,7 @@ export function fillTemplate(template, config, options = {}) {
 /** Fill the shell script template (a11y-gate.sh) from the same values as the workflow. `options` as for fillTemplate; the script changes into its own directory, so projectPath is not used. */
 export function fillScript(template, config, options = {}) {
   const v = ciValues(config, options);
-  const { gateEnv: env, pmName, report } = v;
+  const { env, pmName, report } = v;
   const used = v.used;
   if (pmName === 'pnpm' || pmName === 'yarn') used.add('corepack');
   if (env.length) used.add('env');
@@ -164,12 +164,8 @@ function finish(out) {
   return out;
 }
 
-/** The flows `gate --flows main` walks: the main flows and the setup flows they run `after` (the closure `withSetups` in scripts/walk/run.mjs builds; that module loads the browser tooling, so it is not imported here). */
-function gateFlows(config) {
-  const byId = new Map((config.flows ?? []).map((f) => [f.id, f]));
-  const ids = new Set(selectFlows(config, 'main').flatMap((f) => afterChain(f.id, byId)));
-  return [...ids].map((id) => byId.get(id));
-}
+/** The env names CI must provide, for both outputs: only when walking, the names the `main` flows and the setup flows they run `after` fill in (`valueEnv`), plus `stack.app.secretEnv` (the gate starts the app itself). Names only. */
+export const ciEnvNames = (config, hasWalk) => (hasWalk ? requiredEnv(config, withSetups(selectFlows(config, 'main'), config.flows ?? []), { secrets: true }) : []);
 
 /**
  * The values both outputs are filled from; throws when something the used blocks need is missing.
@@ -193,7 +189,7 @@ function ciValues(config, { commit, project = { nodeVersionFile: null, packageMa
   if (hasLint) used.add('lint');
   if (hasWalk) used.add('walk');
   return {
-    used, hasLint, hasWalk, project, report, pmName: project.packageManager, env: envNames(config.flows), gateEnv: hasWalk ? envNames(gateFlows(config)) : [],
+    used, hasLint, hasWalk, project, report, pmName: project.packageManager, env: ciEnvNames(config, hasWalk),
     a11y: kitCommand(COMMIT_VAR, source), lintCommand: expandKit(lint.command, COMMIT_VAR, source),
     lintArgs: report ? `--lint ${/\s/.test(report) ? `"${report}"` : report}` : '',
   };
