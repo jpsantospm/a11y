@@ -51,14 +51,14 @@ Command: `npx eslint -c eslint.a11y.config.mjs -f json -o .a11y/eslint-report.js
 
 ### Rules with no WCAG criterion
 
-Severity does not depend on how a rule is set in the config: it comes from the criteria map `scripts/wcag-by-rule.mjs` (`findings.md`). Every rule of the linters below has an entry there, with the criteria it cites or `[]` for a best practice; a test (`wcag-by-rule.test.mjs`) fails when a plugin adds a rule that has none. So a new rule you turn on, or a plugin upgrade, never silently stops blocking: map it, then it blocks (or not) by its criteria.
+Severity does not depend on how a rule is set in the config: it comes from the criteria map `scripts/wcag-by-rule.mjs` (`findings.md`). Every rule of the linters below has an entry there, with the criteria it cites or `[]` for a best practice; a test (`wcag-by-rule.test.mjs`) fails when a plugin adds a rule that has none. So a new rule you turn on, or a plugin upgrade, never silently stops blocking: map it, then it blocks (or not) by its criteria. A rule with no criterion in the map never blocks, and the map is complete by test.
 
 Rules that map to `[]` (an error there is `recommended` and never fails the gate):
 
 | Tool | Rules |
 |---|---|
-| `eslint-plugin-jsx-a11y` (6.10.2) | `anchor-ambiguous-text`, `aria-activedescendant-has-tabindex`, `img-redundant-alt`, `no-access-key`, `no-aria-hidden-on-focusable`, `no-autofocus`, `no-redundant-roles`, `prefer-tag-over-role` |
-| `eslint-plugin-vuejs-accessibility` (2.6.3) | `no-access-key`, `no-aria-hidden-on-focusable`, `no-autofocus`, `no-redundant-roles`, `no-role-presentation-on-focusable` |
+| `eslint-plugin-jsx-a11y` (6.10.2) | `anchor-ambiguous-text`, `aria-activedescendant-has-tabindex`, `img-redundant-alt`, `no-access-key`, `no-autofocus`, `no-redundant-roles`, `prefer-tag-over-role` |
+| `eslint-plugin-vuejs-accessibility` (2.6.3) | `no-access-key`, `no-autofocus`, `no-redundant-roles`, `no-role-presentation-on-focusable` |
 | `angular-eslint` (`@angular-eslint/template/`) | `no-autofocus` |
 | Svelte compiler warnings (`svelte/valid-compile`, by the code at the end of the message) | `a11y_accesskey`, `a11y_aria_activedescendant_has_tabindex`, `a11y_autofocus`, `a11y_figcaption_index`, `a11y_figcaption_parent`, `a11y_hidden`, `a11y_img_redundant_alt`, `a11y_no_redundant_roles` (and any non-accessibility warning of that rule) |
 | `html-validate` | `deprecated-rule`, `heading-level`, `no-deprecated-aria-attr`, `no-dup-id` (4.1.1, removed in WCAG 2.2), `no-implicit-button-type`, `no-redundant-aria-label`, `no-redundant-for`, `no-redundant-role`, `prefer-native-element`, `svg-focusable`, `unique-landmark` |

@@ -37,7 +37,7 @@ const JSX_A11Y = {
   'jsx-a11y/media-has-caption': ['1.2.2', '1.2.3'],
   'jsx-a11y/mouse-events-have-key-events': ['2.1.1'],
   'jsx-a11y/no-access-key': [],
-  'jsx-a11y/no-aria-hidden-on-focusable': [],
+  'jsx-a11y/no-aria-hidden-on-focusable': ['4.1.2'], // axe aria-hidden-focus; the docs page cites none, but the same problem blocks in every stack (html-validate hidden-focusable)
   'jsx-a11y/no-autofocus': [],
   'jsx-a11y/no-distracting-elements': ['2.2.2'],
   'jsx-a11y/no-interactive-element-to-noninteractive-role': ['4.1.2'],
@@ -70,7 +70,7 @@ const VUEJS_ACCESSIBILITY = {
   'vuejs-accessibility/media-has-caption': ['1.2.2', '1.2.3'],
   'vuejs-accessibility/mouse-events-have-key-events': ['2.1.1'],
   'vuejs-accessibility/no-access-key': [],
-  'vuejs-accessibility/no-aria-hidden-on-focusable': [], // as jsx-a11y
+  'vuejs-accessibility/no-aria-hidden-on-focusable': ['4.1.2'], // as jsx-a11y
   'vuejs-accessibility/no-autofocus': [],
   'vuejs-accessibility/no-distracting-elements': ['2.2.2'],
   'vuejs-accessibility/no-onchange': ['3.2.2'],

@@ -57,6 +57,7 @@ test('wcagFor: by rule id; svelte/valid-compile by the code at the end of the me
   assert.deepEqual(wcagFor('svelte/valid-compile', 'x (a11y-click-events-have-key-events)'), ['2.1.1']);
   assert.deepEqual(wcagFor('svelte/valid-compile', 'x (css_unused_selector)'), []);
   assert.deepEqual(wcagFor('some/new-rule'), []);
+  for (const id of ['jsx-a11y/no-aria-hidden-on-focusable', 'vuejs-accessibility/no-aria-hidden-on-focusable', 'hidden-focusable']) assert.deepEqual(wcagFor(id), ['4.1.2'], id); // the same problem blocks in every stack
 });
 
 test('the maps are frozen', () => {
