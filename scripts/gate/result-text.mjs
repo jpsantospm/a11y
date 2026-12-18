@@ -3,7 +3,7 @@
 import { addedSince, volatileEntries } from './ratchet.mjs';
 import { VERDICT_KINDS, gatedOf } from './verdict.mjs';
 import { plural, ROLES, resultLine, section } from '../output.mjs';
-import { SNAPSHOT_STATUS, snapshotSummary } from '../walk/snapshot.mjs';
+import { SNAPSHOT_STATUS, snapshotSummary, missingSnapshotsNote } from '../walk/snapshot.mjs';
 
 /**
  * @typedef {import('../findings.mjs').Finding} Finding
@@ -129,11 +129,12 @@ const snapshotDifferences = (fails, heading) => (fails.length ? section([fail(`A
 /** Snapshots written this run, the summary under --update-snapshots, and the note when there are no snapshot files.
  * @param {SnapshotContext} snapshots @returns {ResultLine[]} */
 function snapshotLines({ results: snapshotResults, update: updateSnapshots, dir: snapshotsDir }) {
-  const written = [...snapshotResults.filter((s) => !(/** @type {string[]} */ ([SNAPSHOT_STATUS.SAME, SNAPSHOT_STATUS.SKIPPED])).includes(s.status)).map((x) => plain(`Snapshot ${x.status}: ${x.file}`)),
+  const written = [...snapshotResults.filter((s) => !(/** @type {string[]} */ ([SNAPSHOT_STATUS.SAME, SNAPSHOT_STATUS.SKIPPED, SNAPSHOT_STATUS.MISSING])).includes(s.status)).map((x) => plain(`Snapshot ${x.status}: ${x.file}`)),
     ...(updateSnapshots && snapshotResults.length ? [plain(snapshotSummary(snapshotResults))] : [])];
   const skipped = snapshotResults.some((s) => s.status === SNAPSHOT_STATUS.SKIPPED)
     ? section([dim(`No ARIA snapshots in ${snapshotsDir}: snapshot compare skipped (write them with --update-snapshots)`)]) : [];
-  return [...section(written), ...skipped];
+  const noBaseline = missingSnapshotsNote(snapshotResults);
+  return [...section(written), ...(noBaseline ? section([dim(noBaseline)]) : []), ...skipped];
 }
 
 /** @param {string[]} orphans @returns {ResultLine[]} */

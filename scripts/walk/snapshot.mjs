@@ -3,7 +3,7 @@ import { readFileSync, writeFileSync, mkdirSync, existsSync, readdirSync } from 
 import { dirname, join, relative } from 'node:path';
 import { SEVERITY, SOURCE, makeFinding } from '../findings.mjs';
 
-export const SNAPSHOT_RULES = Object.freeze({ CHANGED: 'aria-snapshot-changed', MISSING: 'aria-snapshot-missing' });
+export const SNAPSHOT_RULES = Object.freeze({ CHANGED: 'aria-snapshot-changed' });
 /** What a comparison or a walk did with one file. `pruned` is an orphan deleted with --prune-snapshots; `skipped` a missing file the gate does not compare (no snapshot exists yet). */
 export const SNAPSHOT_STATUS = Object.freeze({ SAME: 'same', CREATED: 'created', UPDATED: 'updated', CHANGED: 'changed', MISSING: 'missing', PRUNED: 'pruned', SKIPPED: 'skipped' });
 /** @typedef {{ file: string, status: string }} SnapshotResult  One snapshot file a walk matched or wrote; `status` is a SNAPSHOT_STATUS. */
@@ -78,17 +78,20 @@ export function compareSnapshot(file, actual, { update = false } = {}) {
   return have === null ? { status: SNAPSHOT_STATUS.MISSING } : { status: SNAPSHOT_STATUS.CHANGED, diff: diffLines(have, actual).join('\n') };
 }
 
+/** The one info line for snapshot files with no baseline yet (a missing baseline is not a finding), or null when none is missing. */
+export function missingSnapshotsNote(snapshots) {
+  const n = snapshots.filter((s) => s.status === SNAPSHOT_STATUS.MISSING).length;
+  return n ? `${n} ARIA ${n === 1 ? 'snapshot has' : 'snapshots have'} no baseline: run with --update-snapshots to create ${n === 1 ? 'it' : 'them'}.` : null;
+}
+
 /**
- * The finding for a changed or missing snapshot. The id is flow + checkpoint (the file's name, width included) + rule: what was
+ * The finding for a changed snapshot. The id is flow + checkpoint (the file's name, width included) + rule: what was
  * seen is not in it, so a page that differs from the file in both walks of the gate is one finding, whatever it showed.
  */
-export function snapshotFinding(ctx, { name, target, file: abs, status, diff }) {
+export function snapshotFinding(ctx, { name, target, file: abs, diff }) {
   const file = relative(process.cwd(), abs) || abs;
-  const changed = status === SNAPSHOT_STATUS.CHANGED;
   return makeFinding(ctx, {
-    source: SOURCE.STRUCTURE, rule: changed ? SNAPSHOT_RULES.CHANGED : SNAPSHOT_RULES.MISSING, wcag: [...SNAPSHOT_WCAG], severity: SEVERITY.REQUIRED, target,
-    message: changed
-      ? `ARIA snapshot "${name}" differs from ${file}. If the change is intended, run with --update-snapshots and review the file in the PR.\n${diff}`
-      : `No snapshot yet for "${name}" (${file}): run with --update-snapshots to write it.`,
+    source: SOURCE.STRUCTURE, rule: SNAPSHOT_RULES.CHANGED, wcag: [...SNAPSHOT_WCAG], severity: SEVERITY.REQUIRED, target,
+    message: `ARIA snapshot "${name}" differs from ${file}. If the change is intended, run with --update-snapshots and review the file in the PR.\n${diff}`,
   });
 }

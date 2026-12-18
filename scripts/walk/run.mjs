@@ -10,7 +10,7 @@ import { runChecks, stripOrigin, checkTitles, planChecks, GATE_CHECKS, CHECK_NAM
 import { SEVERITIES, DEFAULT_TARGET } from '../findings.mjs';
 import { withSetups, localeContext, localizedFlows } from '../flows.mjs';
 import { stepperFor } from './steps.mjs';
-import { compareSnapshot, snapshotFinding, snapshotPath, orphanSnapshots, snapshotFlagsRefusal, snapshotSummary, hasSnapshotFiles, SNAPSHOT_STATUS } from './snapshot.mjs';
+import { compareSnapshot, snapshotFinding, snapshotPath, orphanSnapshots, snapshotFlagsRefusal, snapshotSummary, hasSnapshotFiles, missingSnapshotsNote, SNAPSHOT_STATUS } from './snapshot.mjs';
 import { plural, LEVEL_OPTIONS, openOutput, ROLES, resultLine } from '../output.mjs';
 import { loadConfig, selectFlows, withDefaults, missingEnv, missingEnvMessage, walkedFlows } from '../config.mjs';
 import { walkPerState } from '../gate/stack.mjs';
@@ -51,7 +51,7 @@ export async function walkFlow(page, flow, { baseUrl = '', width, target, eviden
         const file = snapshotPath(snapshotsDir, flow.id, ev.name, step.widths ? w : null);
         const r = compareSnapshot(file, ev.actual, { update: updateSnapshots });
         if (r.status === SNAPSHOT_STATUS.MISSING && skipMissing) snapshots.push({ file, status: SNAPSHOT_STATUS.SKIPPED });
-        else if (r.status === SNAPSHOT_STATUS.CHANGED || r.status === SNAPSHOT_STATUS.MISSING) {
+        else if (r.status === SNAPSHOT_STATUS.CHANGED) {
           findings.push(snapshotFinding({ flow: flow.id, checkpoint, width: w, evidence, target: ev.target, url: stripOrigin(ev.url) }, { name: ev.name, target: ev.target, file, ...r }));
         } else snapshots.push({ file, status: r.status });
         continue;
@@ -123,7 +123,7 @@ function topItems(findings) {
   return items.sort((a, b) => order(a) - order(b)).slice(0, 10);
 }
 
-export function summarize(findings, { flow, date, widths, checkpoints = [], skipped = [], evidence = 'browser', errors = [], ran = [], scanned = [] }) {
+export function summarize(findings, { flow, date, widths, checkpoints = [], skipped = [], evidence = 'browser', errors = [], ran = [], scanned = [], snapshots = [] }) {
   const counts = countBySeverity(findings);
   const top = topItems(findings);
   const lines = [
@@ -135,6 +135,7 @@ export function summarize(findings, { flow, date, widths, checkpoints = [], skip
     `Not run: ${CHECK_NAMES.filter((n) => !ran.includes(n)).join(', ') || 'none'}`,
     ...scanned.map((p) => `Scanned: "${p.checkpoint}" ${p.url}${p.title ? ` (title: ${p.title})` : ''}${p.from ? ` (redirected from ${p.from})` : ''}${p.queryVaries ? ' (query varies)' : ''}`),
     '',
+    ...(missingSnapshotsNote(snapshots) ? [missingSnapshotsNote(snapshots), ''] : []),
     ...(errors.length ? ['## Errors', '', 'The flow did not finish. What was found before the error is kept below.', '', ...errors.map((e) => `- ${e}`), ''] : []),
     '## Counts',
     '',
@@ -315,7 +316,7 @@ export async function main(argv = process.argv.slice(2), { stdout = process.stdo
     const dir = join(raw, date, r.flow);
     mkdirSync(dir, { recursive: true });
     writeFileSync(join(dir, 'findings.json'), JSON.stringify(r.findings, null, 2) + '\n');
-    writeFileSync(join(dir, 'summary.md'), summarize(r.findings, { flow: r.flow, date, widths: r.widths, checkpoints: r.checkpoints, skipped: r.skipped, evidence: values.evidence, errors: r.errors, ran: r.ran, scanned: r.scanned }));
+    writeFileSync(join(dir, 'summary.md'), summarize(r.findings, { flow: r.flow, date, widths: r.widths, checkpoints: r.checkpoints, skipped: r.skipped, evidence: values.evidence, errors: r.errors, ran: r.ran, scanned: r.scanned, snapshots: r.snapshots }));
     writeRenderedHtml(dir, r.html);
     for (const x of r.snapshots.filter((s) => s.status !== SNAPSHOT_STATUS.SAME)) out(resultLine(ROLES.DIM, ` snapshot ${x.status}: ${x.file}`));
     if (values['update-snapshots']) out(resultLine(ROLES.PLAIN, ` ${snapshotSummary(r.snapshots)}`));
@@ -325,6 +326,8 @@ export async function main(argv = process.argv.slice(2), { stdout = process.stdo
       ...r.errors.map((e) => resultLine(ROLES.FAIL, `   ✗ ${r.flow} @ ${e}`)));
   }
   for (const e of stackErrors) out(resultLine(ROLES.FAIL, ` ✗ stack: ${e}`));
+  const noBaseline = missingSnapshotsNote(results.flatMap((r) => r.snapshots)); // one line per run, not per flow
+  if (noBaseline) out(resultLine(ROLES.DIM, noBaseline));
   return results.some((r) => r.errors.length) || stackErrors.length ? 1 : 0;
 }
 

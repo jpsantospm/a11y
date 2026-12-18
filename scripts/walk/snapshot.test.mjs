@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { mkdtempSync, readFileSync, mkdirSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { diffLines, compareSnapshot, snapshotPath, snapshotFinding, orphanSnapshots, snapshotFlagsRefusal, SNAPSHOT_STATUS } from './snapshot.mjs';
+import { diffLines, compareSnapshot, snapshotPath, snapshotFinding, orphanSnapshots, snapshotFlagsRefusal, SNAPSHOT_STATUS, missingSnapshotsNote } from './snapshot.mjs';
 
 test('diffLines shows removed and added lines with one line of context', () => {
   const d = diffLines('- navigation:\n  - link "Home"\n  - link "Docs"\n  - link "Help"\n', '- navigation:\n  - link "Home"\n  - link "Guides"\n  - link "Help"\n');
@@ -42,10 +42,6 @@ test('snapshotFinding: required, structure, WCAG 1.3.1 and 4.1.2; the id does no
   assert.deepEqual([a.rule, a.source, a.severity, a.wcag], ['aria-snapshot-changed', 'structure', 'required', ['1.3.1', '4.1.2']]);
   assert.equal(a.id, b.id);
   assert.notEqual(a.id, snapshotFinding({ ...ctx, checkpoint: 'nav-320' }, base).id, 'the width is in the checkpoint');
-  const m = snapshotFinding(ctx, { ...base, status: 'missing' });
-  assert.equal(m.rule, 'aria-snapshot-missing');
-  assert.notEqual(m.id, a.id);
-  assert.match(m.message, /--update-snapshots/);
 });
 
 test('SNAPSHOT_STATUS is frozen', () => {
@@ -82,4 +78,11 @@ test('snapshotFlagsRefusal: CI refuses --update-snapshots, --prune-snapshots nee
   assert.equal(snapshotFlagsRefusal({ 'update-snapshots': true, 'prune-snapshots': true }, {}), null);
   assert.equal(snapshotFlagsRefusal({ 'update-snapshots': true }, { CI: '' }), null);
   assert.equal(snapshotFlagsRefusal({}, { CI: 'true' }), null);
+});
+
+test('missingSnapshotsNote: one info line counting the files with no baseline, null when none', () => {
+  const r = (status) => ({ file: 'x.yml', status });
+  assert.equal(missingSnapshotsNote([r('same'), r('skipped')]), null);
+  assert.equal(missingSnapshotsNote([r('missing'), r('missing'), r('same')]), '2 ARIA snapshots have no baseline: run with --update-snapshots to create them.');
+  assert.equal(missingSnapshotsNote([r('missing')]), '1 ARIA snapshot has no baseline: run with --update-snapshots to create it.');
 });
