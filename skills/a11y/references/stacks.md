@@ -130,7 +130,7 @@ export default tseslint.config(
 
 ### PHP (`php`)
 
-Server-rendered pages: the walk saves the rendered HTML and html-validate lints it with html-validate's own `html-validate:a11y` preset plus `heading-level` as a warning, through the same ratchet. That is the gate's source layer for every PHP framework.
+Server-rendered pages: the walk saves the rendered HTML and html-validate lints it with html-validate's own `html-validate:a11y` preset plus `heading-level` as a warning (rules axe already covers are off there), through the same ratchet. That is the gate's source layer for every PHP framework.
 
 - **No source lint.** Nothing lints Blade or Twig source for the gate, so `check` on a PHP project is a code review plus the gate or walk, and both need the app up. On a fresh checkout that means `stack.app.setup` first (below). Blade components (`<x-button>`) and `{{ }}` / `@lang` labels hide the real element and its name: confirm names in the rendered HTML, not from the template alone.
 

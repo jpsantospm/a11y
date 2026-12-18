@@ -71,3 +71,7 @@ test('a rule id or Svelte code named like an Object.prototype member cites nothi
   assert.deepEqual(wcagFor('svelte/valid-compile', 'x (constructor)'), []);
   assert.deepEqual(wcagFor('svelte/valid-compile', 'x (to-string)'), []);
 });
+
+test('html-validate no-autoplay cites no criterion (it cannot tell a muted video from one with sound)', () => {
+  assert.deepEqual(wcagFor('no-autoplay'), []);
+});
