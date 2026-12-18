@@ -28,6 +28,8 @@ The name must be a valid branch name (`git check-ref-format --branch`), otherwis
 
 ## Secrets
 
+The names to provide are the `valueEnv` of the `main` flows and of the setup flows they run `after`, plus `stack.app.secretEnv` (the gate starts the app itself, so the app's secrets must be set too). Their values come from the CI's secret store, one credential or variable per name; the examples below show two. `stack.app.env` holds plain values and stays in the config, not in CI. A lint-only gate needs none.
+
 Pull requests from forks get no secrets in most CI systems (GitLab runs a fork's merge request pipeline in the fork, not the parent project). A walk with a login then stops at the env check with exit 2. Skip the walk on those builds, or run it on a trusted one.
 
 ## Artifacts
