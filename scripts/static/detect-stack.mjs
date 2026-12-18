@@ -2,7 +2,7 @@
 // Detects the `stack` part of a11y.config.json by reading files only. Never runs project code.
 import { existsSync, readFileSync, readdirSync } from 'node:fs';
 import { homedir } from 'node:os';
-import { dirname, join, resolve } from 'node:path';
+import { dirname, isAbsolute, join, relative, resolve } from 'node:path';
 import { runIfMain } from '../cli.mjs';
 
 const first = (dir, names) => names.find((n) => existsSync(join(dir, n)));
@@ -135,6 +135,17 @@ function baseUrlHint(dir) {
   }
 }
 
+/** Text of the gate-only lint config named in a11y.config.json (stack.lint.config), only when it stays inside the project. Never throws. */
+function readGateConfig(dir) {
+  try {
+    const file = JSON.parse(readFileSync(join(dir, 'a11y.config.json'), 'utf8'))?.stack?.lint?.config;
+    if (typeof file !== 'string' || !file) return;
+    const rel = relative(resolve(dir), resolve(dir, file));
+    if (isAbsolute(file) || !rel || rel.startsWith('..') || isAbsolute(rel)) return;
+    return { file, text: readFileSync(join(dir, file), 'utf8') };
+  } catch { /* none, unreadable or invalid */ }
+}
+
 export function detectStack(dir) {
   const unknown = [];
   let pkg = null;
@@ -199,6 +210,14 @@ export function detectStack(dir) {
   const installed = (...names) => has(...names) || names.some((n) => eslintText.includes(n));
   const hints = {};
   const hint = (id, isInstalled, isOn) => { hints[id] = { state: isOn ? 'present' : 'recommend', installed: !!isInstalled }; };
+  // The gate-only config named by stack.lint.config in a11y.config.json: same checks on its text, reported as hints.<id>.gate.
+  const gate = readGateConfig(dir);
+  const addGate = (id) => {
+    if (!gate || !A11Y_ON[id]) return;
+    const on = A11Y_ON[id](gate.text);
+    const preset = id === 'react' && on ? reactPreset(gate.text) : undefined;
+    hints[id].gate = { file: gate.file, state: on ? 'present' : 'recommend', ...(preset && { preset }) };
+  };
   if (framework === 'react') {
     hint('react', installed('eslint-plugin-jsx-a11y'), A11Y_ON.react(eslintText));
     const preset = reactPreset(eslintText);
@@ -209,20 +228,22 @@ export function detectStack(dir) {
   if (framework === 'svelte') hint('svelte', installed('eslint-plugin-svelte'), A11Y_ON.svelte(eslintText));
   if ((framework === 'html' || framework === 'other') && !php) hint('vanilla', installed('html-validate'), installed('html-validate'));
   if (php) hint('php', false, false); // server-rendered: the walk lints the rendered HTML, never "installed" here
+  for (const id of ['react', 'vue', 'angular', 'svelte']) if (hints[id]) addGate(id);
   const recommend = Object.keys(hints).filter((id) => hints[id].state === 'recommend');
   const present = Object.keys(hints).filter((id) => hints[id].state === 'present');
 
   let ci = 'none';
+  let ciFile;
   for (const d of ciDirs(dir)) {
-    if (existsSync(join(d, '.github/workflows'))) ci = 'github-actions';
-    else if (existsSync(join(d, '.gitlab-ci.yml'))) ci = 'gitlab';
-    else if (first(d, ['.circleci', 'Jenkinsfile', 'azure-pipelines.yml', 'bitbucket-pipelines.yml'])) ci = 'other';
+    if (existsSync(join(d, '.github/workflows'))) { ci = 'github-actions'; ciFile = '.github/workflows'; }
+    else if (existsSync(join(d, '.gitlab-ci.yml'))) { ci = 'gitlab'; ciFile = '.gitlab-ci.yml'; }
+    else if ((ciFile = first(d, ['.circleci', 'Jenkinsfile', 'azure-pipelines.yml', 'bitbucket-pipelines.yml']))) ci = 'other';
     if (ci !== 'none') break;
   }
 
   const scripts = pkg?.scripts ?? {};
   const name = ['dev', 'start', 'serve'].find((s) => s in scripts);
-  const stack = { framework: framework ?? 'other', ...(metaFramework && { metaFramework }), e2e, lint, ci };
+  const stack = { framework: framework ?? 'other', ...(metaFramework && { metaFramework }), e2e, lint, ci, ...(ciFile && { ciFile }) };
   if (name && !php) stack.app = { start: name === 'start' ? 'npm start' : `npm run ${name}` };
   else unknown.push('app.start'); // with PHP the package.json scripts only build assets, so the start is always asked
   unknown.push('app.baseUrl'); // a port in a script is a guess; setup always asks

@@ -462,3 +462,51 @@ test('the schema enum for stack.metaFramework is the detect set', () => {
   const schema = JSON.parse(readFileSync(new URL('../../schema/a11y.config.schema.json', import.meta.url), 'utf8'));
   assert.deepEqual(schema.properties.stack.properties.metaFramework.enum, [...META_FRAMEWORKS]);
 });
+
+const proj = (files) => {
+  const d = mkdtempSync(join(tmpdir(), 'detect-gate-'));
+  for (const [f, c] of Object.entries(files)) { mkdirSync(join(d, f, '..'), { recursive: true }); writeFileSync(join(d, f), c); }
+  writeFileSync(join(d, '.git'), ''); // stops the walk up
+  return d;
+};
+const REACT = JSON.stringify({ dependencies: { react: '1' } });
+const cfg = (config) => JSON.stringify({ stack: { lint: { tool: 'eslint', config } } });
+const STRICT = "import jsxA11y from 'eslint-plugin-jsx-a11y';\nexport default [jsxA11y.flatConfigs.strict];\n";
+
+test('ciFile: Jenkinsfile is ci other with its file', () => {
+  const r = detectStack(proj({ 'package.json': REACT, Jenkinsfile: '' }));
+  assert.equal(r.stack.ci, 'other');
+  assert.equal(r.stack.ciFile, 'Jenkinsfile');
+});
+
+test('ciFile: GitHub workflows', () => {
+  const r = detectStack(proj({ 'package.json': REACT, '.github/workflows/ci.yml': '' }));
+  assert.equal(r.stack.ciFile, '.github/workflows');
+});
+
+test('ciFile: none, no key', () => {
+  const r = detectStack(proj({ 'package.json': REACT }));
+  assert.equal(r.stack.ci, 'none');
+  assert.ok(!('ciFile' in r.stack));
+});
+
+test('gate lint config: trial case reports the gate file next to the main state', () => {
+  const r = detectStack(proj({
+    'package.json': REACT, 'eslint.config.mjs': 'export default [];\n',
+    'a11y.config.json': cfg('eslint.a11y.config.mjs'), 'eslint.a11y.config.mjs': STRICT,
+  }));
+  assert.equal(r.hints.react.state, 'recommend');
+  assert.deepEqual(r.hints.react.gate, { file: 'eslint.a11y.config.mjs', state: 'present', preset: 'strict' });
+});
+
+test('gate lint config: missing file, invalid config or escaping path give no gate key', () => {
+  const missing = detectStack(proj({ 'package.json': REACT, 'a11y.config.json': cfg('nope.mjs') }));
+  assert.ok(!('gate' in missing.hints.react));
+  const invalid = detectStack(proj({ 'package.json': REACT, 'a11y.config.json': '{ nope' }));
+  assert.ok(!('gate' in invalid.hints.react));
+  const outer = proj({ 'outside.mjs': STRICT });
+  const d = proj({ 'package.json': REACT, 'a11y.config.json': cfg('../outside.mjs') });
+  assert.ok(!('gate' in detectStack(d).hints.react));
+  const abs = proj({ 'package.json': REACT, 'a11y.config.json': cfg(join(outer, 'outside.mjs')) });
+  assert.ok(!('gate' in detectStack(abs).hints.react));
+});
