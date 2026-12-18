@@ -28,7 +28,10 @@ export const COMMANDS = {
   'install-browser': { tool: '@playwright/test', args: ['install', 'chromium'], help: 'Install the Playwright Chromium the walk needs (--with-deps in CI)' },
 };
 
-const HELP = `a11y <command> [args]\n\nRun: npx -y ${KIT_REPO}#<commit> a11y <cmd>\nA project can run its own fork: set kit.source in a11y.config.json.\n\n${Object.entries(COMMANDS).map(([n, c]) => `  ${n.padEnd(16)}${c.help}`).join('\n')}\n`;
+/** The run line, for the whole CLI or one command. */
+const runLine = (cmd) => `Run: npx -y ${KIT_REPO}#<commit> a11y ${cmd}`;
+
+const HELP = `a11y <command> [args]\n\n${runLine('<cmd>')}\nA project can run its own fork: set kit.source in a11y.config.json.\n\n${Object.entries(COMMANDS).map(([n, c]) => `  ${n.padEnd(16)}${c.help}`).join('\n')}\n`;
 
 /** The bin file of a dependency, read from its package.json (`exports` hides the bin path). */
 const binOf = (pkg) => {
@@ -55,8 +58,8 @@ export async function main(argv = process.argv.slice(2)) {
   if (!name || name === '--help' || name === '-h' || name === 'help') { process.stdout.write(HELP); return 0; }
   const cmd = COMMANDS[name];
   if (!cmd) { process.stderr.write(`Unknown command "${name}".\n\n${HELP}`); return 2; }
-  // Any `--help`/`-h` among the kit command's own args prints its help and does not run it (even as a value: `--url -h`). Passthrough tools keep their own help.
-  if (!cmd.tool && rest.some((a) => a === '--help' || a === '-h')) { process.stdout.write(`a11y ${name}: ${cmd.help}\n\nRun: npx -y ${KIT_REPO}#<commit> a11y ${name}\n`); return 0; }
+  // Any `--help`/`-h` among the kit command's own args (before any `--`, which starts a command `start` runs) prints its help and does not run it (even as a value: `--url -h`). Passthrough tools keep their own help.
+  if (!cmd.tool && rest.slice(0, rest.indexOf('--') < 0 ? rest.length : rest.indexOf('--')).some((a) => a === '--help' || a === '-h')) { process.stdout.write(`a11y ${name}: ${cmd.help}\n\n${runLine(name)}\n`); return 0; }
   if (cmd.file) { process.stdout.write(readFileSync(join(root, cmd.file[rest.includes('--light') ? 1 : 0]))); return 0; }
   if (cmd.tool) return spawnNode(binOf(cmd.tool), [...(cmd.args ?? []), ...rest]);
   return spawnNode(join(root, cmd.script), rest);
