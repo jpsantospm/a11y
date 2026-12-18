@@ -4,6 +4,7 @@ import { addedSince, volatileEntries } from './ratchet.mjs';
 import { VERDICT_KINDS, gatedOf } from './verdict.mjs';
 import { plural, ROLES, resultLine, section } from '../output.mjs';
 import { SNAPSHOT_STATUS, snapshotSummary, missingSnapshotsNote } from '../walk/snapshot.mjs';
+import { CHECK_NAMES, GATE_CHECKS } from '../walk/check-names.mjs';
 
 /**
  * @typedef {import('../findings.mjs').Finding} Finding
@@ -13,7 +14,7 @@ import { SNAPSHOT_STATUS, snapshotSummary, missingSnapshotsNote } from '../walk/
  * @typedef {import('../walk/result.mjs').FlowResult} FlowResult
  * @typedef {import('../walk/result.mjs').Group} Group
  * @typedef {{ results: import('../walk/snapshot.mjs').SnapshotResult[], orphans: string[], dir: string, update: boolean }} SnapshotContext
- * @typedef {{ groups: Group[], flows: FlowResult[], snapshots: SnapshotContext, knownFailuresPath: string, walked: boolean, lintSkipped?: import('./lint-readers.mjs').LintSkipped, knownFailures: KnownFailure[] | null, baseRef?: string, baseKnown?: KnownFailure[] | null | 'failed', configFlows?: string[], seedOpts?: import('./verdict.mjs').SeedOpts, newEntriesPath?: string }} Context  What the text needs besides the verdict (see `resultText`).
+ * @typedef {{ groups: Group[], flows: FlowResult[], snapshots: SnapshotContext, knownFailuresPath: string, walked: boolean, linted?: boolean, lintSkipped?: import('./lint-readers.mjs').LintSkipped, knownFailures: KnownFailure[] | null, baseRef?: string, baseKnown?: KnownFailure[] | null | 'failed', configFlows?: string[], seedOpts?: import('./verdict.mjs').SeedOpts, newEntriesPath?: string }} Context  What the text needs besides the verdict (see `resultText`).
  */
 
 /** @typedef {{ flow: string, checkpoint: string, rule: string, target: string }} Where  What every finding and known failure has: where a rule broke.
@@ -147,14 +148,22 @@ const lintSkippedLines = (skipped) => (skipped?.count
 const lintOnlyLines = (walked) => (walked ? [] : section([dim('Lint only: the browser walk was not run.')]));
 /** @param {string} path */
 const pasteReady = (path) => section([plain(`Paste-ready entries for the new findings (fill in each reason): ${path}`)]);
+/** Which checks the gate ran and which only `a11y walk` runs, so a clean gate is not read as a clean walk. Built from the walk's constants.
+ * @param {Context} c @returns {ResultLine[]} */
+const checksLine = (c) => {
+  const ran = c.walked ? GATE_CHECKS : [];
+  const notRun = CHECK_NAMES.filter((n) => !ran.includes(n)).sort();
+  return section([dim(`Checks run: ${[...[...ran].sort(), ...(c.linted ? ['lint'] : [])].join(', ') || 'none'}. Not run in the gate: ${notRun.join(', ')} (run \`a11y walk\`).`)]);
+};
 /** @param {number} code @param {string} text */
 const closing = (code, text) => section([dim('Automated checks cover only part of the problem; this gate is not proof of accessibility.'), verdictLine(code, text)]);
 
 /** @param {import('./verdict.mjs').Seeded} v @param {Context & { seedOpts: import('./verdict.mjs').SeedOpts }} c @returns {ResultLine[]} */
-function seedText({ seedEntries: entries, unstable, snapshotFails }, { groups, flows, seedOpts, lintSkipped }) {
+function seedText({ seedEntries: entries, unstable, snapshotFails }, c) {
+  const { groups, flows, seedOpts, lintSkipped } = c;
   const [title, ...rest] = seedSummary(entries).trimEnd().split('\n');
   const known = plural(entries.length, 'known failure');
-  return [...groupSection(groups, flows), ...section([heading(title), plain(rest.join('\n'))]), ...volatileLines(entries), ...unstableLines(unstable), ...lintSkippedLines(lintSkipped),
+  return [...groupSection(groups, flows), ...section([heading(title), plain(rest.join('\n'))]), ...volatileLines(entries), ...unstableLines(unstable), ...lintSkippedLines(lintSkipped), ...checksLine(c),
     ...(seedOpts.dryRun ? section([pass(`DRY RUN: ${known} would be seeded, nothing written. ${seedOpts.file} is unchanged.`)])
       : section([plain(`Seeded ${known} into ${seedOpts.file}. Give each a reason and a ticket.`),
         ...(snapshotFails.length ? [warn(`${plural(snapshotFails.length, 'ARIA snapshot difference')} ${snapshotFails.length === 1 ? 'was' : 'were'} not seeded: accept them with --update-snapshots.`)] : []),
@@ -171,7 +180,7 @@ function reportText({ code, required, others, snapshotFails }, c) {
     ...snapshotDifferences(snapshotFails, 'fix the page, or accept the change with --update-snapshots and review the file in the PR.'),
     ...snapshotLines(c.snapshots), ...orphanLines(c.snapshots.orphans),
     ...section([plain(`No known-failures file at ${c.knownFailuresPath}, so nothing was compared. To start a ratchet: preview with --seed --dry-run, then run with --seed.`)]),
-    ...lintSkippedLines(c.lintSkipped), ...lintOnlyLines(c.walked));
+    ...lintSkippedLines(c.lintSkipped), ...lintOnlyLines(c.walked), ...checksLine(c));
   const tally = [`${required.length} required`, ...Object.entries(others).map(([severity, n]) => `${n} ${severity}`), ...(snapshotFails.length ? [`${snapshotFails.length} snapshot`] : [])].join(', ');
   return [...out, ...closing(code, `FOUND: ${tally}.`)];
 }
@@ -197,7 +206,7 @@ function judgedText({ code, newFailures, stale, snapshotFails, unstable, confirm
     const added = addedSince(/** @type {KnownFailure[]} */ (c.knownFailures), /** @type {KnownFailure[] | null} */ (c.baseKnown));
     if (added.length) out.push(...section([plain(`Added to known failures since ${c.baseRef}: ${added.length}`), ...added.map((e) => plain(`  - ${e.id}: ${e.reason || '(no reason)'}`))]));
   }
-  out.push(...lintSkippedLines(c.lintSkipped), ...lintOnlyLines(c.walked), ...(newFailures.length && c.newEntriesPath ? pasteReady(c.newEntriesPath) : []));
+  out.push(...lintSkippedLines(c.lintSkipped), ...lintOnlyLines(c.walked), ...checksLine(c), ...(newFailures.length && c.newEntriesPath ? pasteReady(c.newEntriesPath) : []));
   return [...out, ...closing(code, `${code ? 'FAILED' : 'PASSED'}: ${newFailures.length} new, ${stale.length} stale, ${snapshotFails.length} snapshot, ${acceptedCount} known, ${ignoredCount} not gated (recommended / optional / needs-human).`)];
 }
 

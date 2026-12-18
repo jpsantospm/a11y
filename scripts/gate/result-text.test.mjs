@@ -47,7 +47,7 @@ test('SEED dry run ends with DRY RUN and the unchanged file', () => {
 test('JUDGED: new failures carry their id; the paste-ready line comes just before the closing sentence, only with new entries', () => {
   const v = judged({ code: 1, newFailures: [f('abc')] });
   const t = text(v, { newEntriesPath: 'out/new-entries.json' });
-  assert.match(t, /\(id abc\)\n\nPaste-ready entries for the new findings \(fill in each reason\): out\/new-entries\.json\n\nAutomated checks cover only part of the problem; this gate is not proof of accessibility\.\nFAILED: 1 new/);
+  assert.match(t, /\(id abc\)\n\nChecks run: [^\n]+\n\nPaste-ready entries for the new findings \(fill in each reason\): out\/new-entries\.json\n\nAutomated checks cover only part of the problem; this gate is not proof of accessibility\.\nFAILED: 1 new/);
   assert.doesNotMatch(text(v, {}), /Paste-ready/, 'no path, no line');
   assert.doesNotMatch(text(judged(), { newEntriesPath: 'x.json' }), /Paste-ready/);
 });
@@ -96,7 +96,7 @@ test('volatile warnings are grouped by rule, most first then by name, with where
     vol('b1', 'rule-a', 'cart', 'x'), vol('b2', 'rule-a', 'shop', 'y'), vol('c1', 'rule-c', 'cart', 'x'), vol('c2', 'rule-c', 'cart', 'z')];
   const brief = text(judged({ judged: kf }), {}, 'brief');
   assert.match(brief, /^7 known failures use a position or state selector, so a markup change can stop them matching:\n {2}- rule-b: 3 \(home \/ top\)\n {2}- rule-a: 2 \(cart, shop\)\n {2}- rule-c: 2 \(cart\)\n {2}Run with --verbose/m);
-  assert.doesNotMatch(brief, /a1|nth-child/);
+  assert.doesNotMatch(brief, /\ba1\b|nth-child/);
 });
 
 test('one volatile entry reads in the singular; the full detail adds ids and selectors instead of the --verbose hint', () => {
@@ -190,4 +190,29 @@ test('state groups: each one a heading with its flows and gated counts; an unwal
 
 test('an unknown kind throws', () => {
   assert.throws(() => resultText({ kind: 'nope' }, ctx()), /unknown verdict kind nope/);
+});
+
+const CHECKS_LINE = 'Checks run: axe, dialog, rendered-html, lint. Not run in the gate: contrast, keyboard, labels, reflow, spacing, structure, zoom (run `a11y walk`).';
+
+test('every mode says which checks ran and which only the walk runs', () => {
+  const seed = { kind: VERDICT_KINDS.SEED, code: 0, findings: [], seedEntries: [entry('a')], unstable: [], snapshotFails: [] };
+  const c = { linted: true, seedOpts: { file: 'kf.json' } };
+  for (const v of [report(), judged(), seed]) assert.match(text(v, c), new RegExp(`^${CHECKS_LINE.replace(/[().`]/g, '\\$&')}$`, 'm'));
+  assert.ok(resultText(report(), ctx({ linted: true })).some((l) => l.text === CHECKS_LINE && l.view === undefined), 'shown in the brief view too (--quiet)');
+});
+
+test('the checks line names lint only when a lint report was read', () => {
+  assert.match(text(report(), { linted: false }), /^Checks run: axe, dialog, rendered-html\. Not run/m);
+});
+
+test('the checks line follows the walk constants', async () => {
+  const { GATE_CHECKS, CHECK_NAMES } = await import('../walk/checks.mjs');
+  const line = text(judged(), { linted: false }).split('\n').find((l) => l.startsWith('Checks run'));
+  const [ran, notRun] = line.replace(/ \(run.*$/, '').split('. Not run in the gate: ');
+  assert.deepEqual(ran.replace('Checks run: ', '').split(', '), [...GATE_CHECKS].sort());
+  assert.deepEqual(notRun.split(', '), CHECK_NAMES.filter((n) => !GATE_CHECKS.includes(n)).sort());
+});
+
+test('the checks line is not in the could-not-finish text', () => {
+  assert.doesNotMatch(linesText(resultText({ kind: VERDICT_KINDS.CONFIRM_FAILED, code: 2, findings: [], ids: ['a'], problems: ['p'] }, ctx())), /Checks run/);
 });

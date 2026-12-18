@@ -79,6 +79,8 @@ To stop a gate run, signal the gate process (SIGINT, SIGTERM or SIGHUP): the CLI
 
 Per flow × width: axe (WCAG A/AA tags), the dialog keyboard check on scans marked `"dialog": true`, `rendered-html` (html-validate on the page as rendered, html-validate's `a11y` preset plus `heading-level`), and the lint findings. Nothing else runs in the gate (`runChecks(..., { only })`): the heuristic checks (focus visibility, contrast estimates, order, reflow, zoom, spacing) are too noisy for a gate. Run them with the walk.
 
+The result says so: every result (report, judged, seed; not exit 2) has a line `Checks run: axe, dialog, rendered-html, lint. Not run in the gate: … (run `a11y walk`).`, built from `GATE_CHECKS` and `CHECK_NAMES` in `scripts/walk/checks.mjs`; `lint` appears only when a lint report was read. A clean gate is not a clean walk.
+
 ## In CI
 
 `ci/github-actions.yml` is the one template. Fill it from the config:

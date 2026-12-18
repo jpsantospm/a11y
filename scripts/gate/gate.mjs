@@ -117,7 +117,7 @@ export async function runGate({ walk, confirm, lint, knownFailures = [], seed: s
     return /** @type {FlowResult[]} */ (second.results); // walkProblems threw when it was not a list
   });
   const result = await verdict({ flows, lintFindings, linted: Boolean(lint), knownFailures, seed: seedOpts, confirm: secondWalk });
-  const lines = resultText(result, { groups, flows, snapshots: { results: snapshotResults, orphans, dir: snapshotsDir, update: updateSnapshots }, knownFailuresPath: knownFailuresPath ?? 'the known-failures file', walked: Boolean(walk), lintSkipped, knownFailures, baseRef, baseKnown, configFlows, seedOpts, newEntriesPath });
+  const lines = resultText(result, { groups, flows, snapshots: { results: snapshotResults, orphans, dir: snapshotsDir, update: updateSnapshots }, knownFailuresPath: knownFailuresPath ?? 'the known-failures file', walked: Boolean(walk), linted: Boolean(lint), lintSkipped, knownFailures, baseRef, baseKnown, configFlows, seedOpts, newEntriesPath });
   return outcome(result.code, result.findings, lines, /** @type {((v: Verdict, seedOpts?: SeedOpts) => Partial<Outcome> | undefined) | undefined} */ (EXTRA[result.kind])?.(result, seedOpts)); // deliberate cast: TypeScript can't correlate a union kind with its handler
 }
 
