@@ -1,5 +1,7 @@
 # The gate in a CI system other than GitHub Actions
 
+When `detect` reports `stack.ciFile`, use it to pick the matching example below (`Jenkinsfile` → Jenkins, `bitbucket-pipelines.yml` → Bitbucket, and so on).
+
 **For any CI but GitHub Actions, generate one shell script and call it from the CI file.** GitHub Actions keeps its own native workflow (`<a11y> ci`). Every other system runs the same script, so the logic (install, lint, browser, base branch, gate) lives in one place and the CI file only sets up Node, passes secrets and keeps the artifacts.
 
 **If you don't:** each CI file grows its own copy of the steps, and they drift from the gate.
