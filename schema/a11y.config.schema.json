@@ -683,6 +683,66 @@
           "type": "object",
           "additionalProperties": false,
           "required": [
+            "check"
+          ],
+          "properties": {
+            "check": {
+              "$ref": "#/$defs/locator"
+            },
+            "widths": {
+              "$ref": "#/$defs/stepWidths"
+            },
+            "todo": {
+              "$ref": "#/$defs/todo"
+            }
+          }
+        },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "uncheck"
+          ],
+          "properties": {
+            "uncheck": {
+              "$ref": "#/$defs/locator"
+            },
+            "widths": {
+              "$ref": "#/$defs/stepWidths"
+            },
+            "todo": {
+              "$ref": "#/$defs/todo"
+            }
+          }
+        },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "select",
+            "option"
+          ],
+          "properties": {
+            "select": {
+              "$ref": "#/$defs/locator"
+            },
+            "option": {
+              "type": "string",
+              "minLength": 1,
+              "description": "The visible label of the option to choose in a native <select>."
+            },
+            "widths": {
+              "$ref": "#/$defs/stepWidths"
+            },
+            "todo": {
+              "$ref": "#/$defs/todo"
+            }
+          }
+        },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
             "fill"
           ],
           "properties": {

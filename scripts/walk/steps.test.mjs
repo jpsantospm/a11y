@@ -2,7 +2,7 @@ import test, { before, after } from 'node:test';
 import assert from 'node:assert/strict';
 import http from 'node:http';
 import { chromium } from '@playwright/test';
-import { stepperFor } from './steps.mjs';
+import { stepperFor, describeStep } from './steps.mjs';
 
 let server, base, browser, skip = false;
 const html = (title, body) => `<html lang="en"><head><title>${title}</title></head><body><main>${body}</main></body></html>`;
@@ -35,6 +35,17 @@ async function withStepper(opts, fn) {
   const page = await browser.newPage({ viewport: { width: 1280, height: 900 } });
   try { return await fn(stepperFor(page, { baseUrl: base, waitForServer: async () => {}, ...opts }), page); } finally { await page.close(); }
 }
+test('describeStep: check, uncheck and select', () => {
+  assert.deepEqual(describeStep({ check: { label: 'I agree' } }), { action: 'check', text: 'check {"label":"I agree"}' });
+  assert.deepEqual(describeStep({ uncheck: { label: 'I agree' } }), { action: 'uncheck', text: 'uncheck {"label":"I agree"}' });
+  assert.deepEqual(describeStep({ select: { label: 'Country' }, option: 'Portugal' }), { action: 'select', text: 'select {"label":"Country"} option "Portugal"' });
+});
+
+test('select without an option is a config error', async () => {
+  await assert.rejects(stepperFor(fakePage({ getByLabel: () => ({}) })).run({ select: { label: 'Country' } }), /select needs a non-empty `option`/);
+  await assert.rejects(stepperFor(fakePage({ getByLabel: () => ({}) })).run({ select: { label: 'Country' }, option: '' }), /select needs a non-empty `option`/);
+});
+
 const h1 = { waitFor: { role: 'heading', level: 1 } };
 
 // Fake pages: the stepper registers a response listener and acts; navigation outcomes are scripted.

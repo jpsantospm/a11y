@@ -86,6 +86,15 @@ test('localizedFlows: an unknown locale throws, naming the flow', () => {
   assert.throws(() => localizedFlows({ flows: [f] }), /Flow "home" lists locale "xx"/);
 });
 
+test('translateStep and usedTexts cover check, uncheck and select, with the option', () => {
+  const text = { 'I agree': 'Aceito', Country: 'País', Portugal: 'Portugal (PT)' };
+  assert.deepEqual(translateStep({ check: { label: 'I agree' } }, text), { check: { label: 'Aceito' } });
+  assert.deepEqual(translateStep({ uncheck: { role: 'checkbox', name: 'I agree' } }, text), { uncheck: { role: 'checkbox', name: 'Aceito' } });
+  assert.deepEqual(translateStep({ select: { label: 'Country' }, option: 'Portugal' }, text), { select: { label: 'País' }, option: 'Portugal (PT)' });
+  assert.deepEqual(translateStep({ select: { label: 'Country' }, option: 'Spain' }, text), { select: { label: 'País' }, option: 'Spain' }, 'pass-through');
+  assert.deepEqual([...usedTexts({ steps: [{ select: { label: 'Country' }, option: 'Portugal' }, { check: { label: 'I agree' } }] })].sort(), ['Country', 'I agree', 'Portugal']);
+});
+
 test('localeContext: the Playwright context options and cookies of a localized run', () => {
   const l = { tag: 'pt', cookie: { name: 'lang', value: 'pt' }, acceptLanguage: 'pt-PT,pt;q=0.9' };
   assert.deepEqual(localeContext(l, 'http://x.test'), {
