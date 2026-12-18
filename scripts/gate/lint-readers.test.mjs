@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { mkdtempSync, writeFileSync } from 'node:fs';
+import { mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { detectFormat, lintReportProblem, readLintReport, readLintReportFiles } from './lint-readers.mjs';
@@ -22,18 +22,18 @@ test('format is detected from the content', () => {
 });
 
 test('ESLint: error is required, warning recommended, no rule filter, ids survive a line shift', () => {
-  const fs = readLintReport(eslint, { cwd: '/p' });
+  const fs = readLintReport(eslint, { cwd: '/p' }).findings;
   assert.deepEqual(fs.map((x) => [x.rule, x.severity]), [['jsx-a11y/alt-text', 'required'], ['jsx-a11y/no-autofocus', 'recommended'], ['no-unused-vars', 'required'], ['jsx-a11y/alt-text', 'required']]);
   assert.deepEqual(fs[0].wcag, ['1.1.1']);
   assert.deepEqual(fs[1].wcag, []);
   assert.equal(fs[0].checkpoint, 'src/A.jsx');
   assert.equal(new Set(fs.map((x) => x.id)).size, 4);
   const shifted = structuredClone(eslint); shifted[0].messages[0].line = 30;
-  assert.equal(readLintReport(shifted, { cwd: '/p' })[0].id, fs[0].id);
+  assert.equal(readLintReport(shifted, { cwd: '/p' }).findings[0].id, fs[0].id);
 });
 
 test('html-validate: wcag rules carry a criterion, others none', () => {
-  const fs = readLintReport(hv);
+  const fs = readLintReport(hv).findings;
   assert.deepEqual(fs.map((x) => [x.rule, x.severity, x.wcag]), [['wcag/h37', 'required', ['1.1.1']], ['prefer-native-element', 'recommended', []]]);
   assert.ok(fs.every((x) => x.source === 'lint' && x.evidence === 'code'));
 });
@@ -41,7 +41,7 @@ test('html-validate: wcag rules carry a criterion, others none', () => {
 test('invalid reports are named', () => {
   assert.match(lintReportProblem({}), /not a list/);
   assert.equal(lintReportProblem([]), null); // `[]` is a clean html-validate result
-  assert.deepEqual(readLintReport([]), []);
+  assert.deepEqual(readLintReport([]).findings, []);
   assert.match(lintReportProblem([{ filePath: 1 }]), /filePath and messages/);
   assert.match(lintReportProblem([{ filePath: 'a', messages: [{ message: "Definition for rule 'jsx-a11y/x' not found" }] }]), /plugin/);
   assert.equal(lintReportProblem(eslint), null);
@@ -52,23 +52,50 @@ test('a missing rule from another plugin is ignored; a missing accessibility rul
   const msg = (id) => ({ ruleId: id, severity: 2, message: `Definition for rule '${id}' was not found.`, line: 1, column: 1 });
   const other = [{ filePath: 'a.tsx', messages: [msg('react-hooks/exhaustive-deps'), msg('@typescript-eslint/ban-ts-comment'), msg('import/no-unresolved')] }];
   assert.equal(lintReportProblem(other), null);
-  assert.deepEqual(readLintReport(other), []);
+  assert.deepEqual(readLintReport(other).findings, []);
   for (const id of ['jsx-a11y/alt-text', 'vuejs-accessibility/alt-text', 'svelte/valid-compile', '@angular-eslint/template/alt-text', '@angular-eslint/template/some-new-rule']) {
     assert.match(lintReportProblem([{ filePath: 'a', messages: [msg(id)] }]), /plugin/);
   }
 });
 
+test('skipped foreign-plugin messages are counted with their plugins (unique, sorted); none means zero', () => {
+  const msg = (id) => ({ ruleId: id, severity: 2, message: `Definition for rule '${id}' was not found.`, line: 1, column: 1 });
+  const report = [
+    { filePath: 'a.tsx', messages: [msg('react-hooks/refs'), msg('react-hooks/refs'), msg('@next/next/no-html-link-for-pages'), msg('eslint-core-rule')] },
+    { filePath: 'b.tsx', messages: [msg('react-hooks/exhaustive-deps'), { ruleId: 'jsx-a11y/alt-text', severity: 2, message: 'Missing alt', line: 2, column: 1 }] },
+  ];
+  const read = readLintReport(report);
+  assert.deepEqual(read.skipped, { count: 5, plugins: ['@next/next', 'react-hooks'] });
+  assert.deepEqual(read.findings.map((x) => x.rule), ['jsx-a11y/alt-text']);
+  assert.deepEqual(readLintReport(eslint).skipped, { count: 0, plugins: [] });
+});
+
+test('a missing a11y plugin rule is still invalid and is not counted as skipped', () => {
+  const report = [{ filePath: 'a', messages: [{ ruleId: 'jsx-a11y/alt-text', severity: 2, message: "Definition for rule 'jsx-a11y/alt-text' was not found.", line: 1, column: 1 }] }];
+  assert.match(lintReportProblem(report), /plugin/);
+  assert.equal(readLintReport(report).skipped.count, 0);
+});
+
+test('readLintReportFiles adds up the skips of every file', () => {
+  const dir = mkdtempSync(join(tmpdir(), 'a11y-skip-'));
+  const one = (name, id) => { const p = join(dir, name); writeFileSync(p, JSON.stringify([{ filePath: 'a', messages: [{ ruleId: id, severity: 2, message: `Definition for rule '${id}' was not found.`, line: 1, column: 1 }] }])); return p; };
+  try {
+    const { skipped } = readLintReportFiles([one('1.json', 'react-hooks/refs'), one('2.json', 'import/order')]);
+    assert.deepEqual(skipped, { count: 2, plugins: ['import', 'react-hooks'] });
+  } finally { rmSync(dir, { recursive: true, force: true }); }
+});
+
 test('every message of the gate-only report is read, whatever the plugin names its rules', () => {
   const ids = ['@angular-eslint/template/alt-text', '@angular-eslint/template/click-events-have-key-events', 'svelte/valid-compile', 'vuejs-accessibility/alt-text', 'jsx-a11y/alt-text'];
   const report = [{ filePath: 'src/x', messages: ids.map((ruleId, i) => ({ ruleId, severity: 2, message: 'm', line: i + 1, column: 1 })) }];
-  const fs = readLintReport(report);
+  const fs = readLintReport(report).findings;
   assert.deepEqual(fs.map((x) => x.rule), ids);
   assert.ok(fs.every((x) => x.severity === 'required' && x.source === 'lint'));
 });
 
 test('messages without a rule id (parse errors) are still skipped', () => {
   const report = [{ filePath: 'a.js', messages: [{ ruleId: null, severity: 2, message: 'Parsing error', line: 1, column: 1 }] }];
-  assert.deepEqual(readLintReport(report), []);
+  assert.deepEqual(readLintReport(report).findings, []);
 });
 
 test('rules whose docs cite no WCAG criterion map to none', async () => {
@@ -101,9 +128,9 @@ const thrown = (fn) => { try { fn(); } catch (e) { return e; } assert.fail('expe
 test('readLintReportFiles: reads and checks every file, returns the findings', () => {
   const dir = reportsDir();
   const a = write(dir, 'a.json', eslint), b = write(dir, 'b.json', hv);
-  const findings = readLintReportFiles([a, b]);
-  assert.deepEqual(findings, [...readLintReport(eslint), ...readLintReport(hv)]);
-  assert.deepEqual(readLintReportFiles([write(dir, 'clean.json', [])]), []);
+  const { findings } = readLintReportFiles([a, b]);
+  assert.deepEqual(findings, [...readLintReport(eslint).findings, ...readLintReport(hv).findings]);
+  assert.deepEqual(readLintReportFiles([write(dir, 'clean.json', [])]), { findings: [], skipped: { count: 0, plugins: [] } });
 });
 
 test('readLintReportFiles: one error names the path of a file with bad JSON', () => {

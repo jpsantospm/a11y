@@ -53,7 +53,7 @@ import tseslint from 'typescript-eslint';
 //   languageOptions: { parser: tseslint.parser },
 ```
 
-It is a standalone file: don't extend the project's main ESLint config. Copy from it only the `ignores` (vendored folders) and the design-system `components` mapping. `// eslint-disable` comments in the app that name other plugins (`react-hooks/…`, `@typescript-eslint/…`, `import/…`) make ESLint report "Definition for rule … was not found"; the gate ignores those messages. ESLint also lists them in its own output and exits 1; that is expected. Don't register those plugins in the gate-only config or turn off `reportUnusedDisableDirectives` to silence them. A missing accessibility rule still makes the report invalid.
+It is a standalone file: don't extend the project's main ESLint config. Copy from it only the `ignores` (vendored folders) and the design-system `components` mapping. `// eslint-disable` comments in the app that name other plugins (`react-hooks/…`, `@typescript-eslint/…`, `import/…`) make ESLint report "Definition for rule … was not found"; the gate skips those messages and says so in one line of its result (`Skipped 6 lint messages about rules from plugins this config doesn't load (@next/next, react-hooks).`; not a finding, no effect on the exit code). ESLint also lists them in its own output and exits 1; that is expected. Don't register those plugins in the gate-only config or turn off `reportUnusedDisableDirectives` to silence them. A missing accessibility rule still makes the report invalid.
 
 Command: `npx eslint -c eslint.a11y.config.mjs -f json -o .a11y/eslint-report.json .`. Legacy ESLint 8 (`.eslintrc`): a second file `.eslintrc.a11y.json` run with `--no-eslintrc -c`.
 

@@ -63,8 +63,20 @@ test('lint requested but invalid exits 2', async () => {
 });
 
 test('lint findings fail the gate', async () => {
-  const r = await runGate({ walk: walkOf([]), lint: () => [f('l', 'required', 'lint', 'static')], knownFailures: [] });
+  const r = await runGate({ walk: walkOf([]), lint: () => read([f('l', 'required', 'lint', 'static')]), knownFailures: [] });
   assert.equal(r.code, 1);
+});
+
+test('the result says how many lint messages were skipped and for which plugins; nothing when none', async () => {
+  const skipped = { count: 6, plugins: ['@next/next', 'react-hooks'] };
+  const line = "Skipped 6 lint messages about rules from plugins this config doesn't load (@next/next, react-hooks).";
+  const judged = await runGate({ lint: () => read([], skipped), knownFailures: [] });
+  assert.equal(judged.code, 0);
+  assert.ok(judged.output.split('\n').includes(line));
+  assert.ok(judged.lines.some((l) => l.text === line && l.view === undefined)); // in every view, so --quiet prints it too
+  assert.ok((await runGate({ lint: () => read([], skipped), knownFailures: null })).output.split('\n').includes(line)); // report mode
+  assert.doesNotMatch((await runGate({ lint: () => read([]), knownFailures: [] })).output, /Skipped/);
+  assert.match((await runGate({ lint: () => read([], { count: 1, plugins: ['react-hooks'] }), knownFailures: [] })).output, /Skipped 1 lint message about/);
 });
 
 test('seed returns the entries, writes nothing itself, and exits 0', async () => {
@@ -118,9 +130,9 @@ test('with --no-stack, secretEnv is not checked (a dev server reads its own env 
 });
 
 test('lint-only gate needs no walk', async () => {
-  const r = await runGate({ lint: () => [f('l', 'required', 'lint', 'static')], knownFailures: [] });
+  const r = await runGate({ lint: () => read([f('l', 'required', 'lint', 'static')]), knownFailures: [] });
   assert.equal(r.code, 1);
-  assert.equal((await runGate({ lint: () => [], knownFailures: [entry('x', 'sign-in')] })).code, 0);
+  assert.equal((await runGate({ lint: () => read([]), knownFailures: [entry('x', 'sign-in')] })).code, 0);
   assert.equal((await runGate({ knownFailures: [] })).code, 2);
 });
 
@@ -215,6 +227,7 @@ test('knownFailuresAt tells an absent file from another git failure', async () =
   assert.deepEqual(knownFailuresAt('r', 'p', () => '[{"id":"a"}]'), [{ id: 'a' }]);
 });
 
+const read = (findings, skipped = { count: 0, plugins: [] }) => ({ findings, skipped });
 const lintProblems = (...problems) => () => { throw Object.assign(new Error(problems.join('; ')), { problems }); };
 
 test('a lint fatal and a walk error are both reported, exit 2', async () => {
@@ -442,7 +455,7 @@ test('every context key reaches the result text', async () => {
   assert.match(out, /Not judged in this run: 1 entry \(0 from flows not walked, 1 from flows not in the config\)/);
   assert.match((await runGate({ walk, knownFailures: null, knownFailuresPath: 'docs/kf.json' })).output, /No known-failures file at docs\/kf\.json/);
   assert.doesNotMatch(out, /Lint only/);
-  assert.match((await runGate({ lint: () => [], knownFailures: [] })).output, /^Lint only: the browser walk was not run\.$/m);
+  assert.match((await runGate({ lint: () => read([]), knownFailures: [] })).output, /^Lint only: the browser walk was not run\.$/m);
   assert.match((await runGate({ walk: walkOf([f('n')]), knownFailures: [], newEntriesPath: 'out/new.json' })).output, /Paste-ready entries for the new findings \(fill in each reason\): out\/new\.json/);
 });
 
@@ -544,11 +557,11 @@ const last = (r) => r.lines.at(-1);
 
 test('report mode: lint findings count, and there is no second walk', async () => {
   let walks = 0;
-  const r = await runGate({ walk: walkOf([rf('a', 'r')]), lint: () => [{ ...f('l', 'required', 'lint', 'static'), rule: 'jsx-a11y/alt-text' }], confirm: async () => { walks++; return []; }, knownFailures: null });
+  const r = await runGate({ walk: walkOf([rf('a', 'r')]), lint: () => read([{ ...f('l', 'required', 'lint', 'static'), rule: 'jsx-a11y/alt-text' }]), confirm: async () => { walks++; return []; }, knownFailures: null });
   assert.equal(walks, 0);
   assert.equal(r.code, 1);
   assert.match(last(r).text, /^FOUND: 2 required/);
-  assert.equal((await runGate({ lint: () => [], knownFailures: null })).code, 0);
+  assert.equal((await runGate({ lint: () => read([]), knownFailures: null })).code, 0);
 });
 
 test('report mode: a gate that could not finish is still exit 2', async () => {

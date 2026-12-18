@@ -71,8 +71,8 @@ const EXTRA = {
 
 /**
  * Pure core: validates the walks, asks verdict() for the decision, renders the text. No file is written.
- * walk() -> [{ flow, findings, checkpoints }] (omit for a lint-only gate); lint() -> findings[] (omit when lint was not asked
- * for). walk() may also return { results, groups }. confirm(flowIds) walks just those flows again, to confirm differences
+ * walk() -> [{ flow, findings, checkpoints }] (omit for a lint-only gate); lint() -> { findings, skipped } (omit when lint was not asked
+ * for; `skipped` is the count and plugins of messages the reader dropped, printed as one line, no effect on the exit code). walk() may also return { results, groups }. confirm(flowIds) walks just those flows again, to confirm differences
  * before they fail (see README).
  * Returns { code, findings, output, lines, newEntries?, seedEntries? }; `lines` is the result as [{ role, text, gap?, view? }] (ROLES in output.mjs; `view` marks lines of one detail level only),
  * `output` its full detail as text: code 0 pass, 1 a new `required` finding or a stale entry,
@@ -80,13 +80,14 @@ const EXTRA = {
  * knownFailures null (no file on disk) and no --seed: report mode, nothing is compared (REPORT in verdict.mjs).
  * newEntries: paste-ready entries for new findings; with newEntriesPath the result says where they are written. seedEntries: only on a real seed; the caller writes the seed file
  * (a dry run returns none).
- * @param {{ walk?: () => Promise<WalkReturn>, confirm?: (flowIds: string[]) => Promise<WalkReturn>, lint?: () => Finding[], knownFailures?: KnownFailure[] | null, seed?: SeedOpts, baseRef?: string, baseKnown?: KnownFailure[] | null | 'failed', configFlows?: string[], updateSnapshots?: boolean, snapshotsDir?: string, knownFailuresPath?: string, newEntriesPath?: string }} input
+ * @param {{ walk?: () => Promise<WalkReturn>, confirm?: (flowIds: string[]) => Promise<WalkReturn>, lint?: () => import('./lint-readers.mjs').LintRead, knownFailures?: KnownFailure[] | null, seed?: SeedOpts, baseRef?: string, baseKnown?: KnownFailure[] | null | 'failed', configFlows?: string[], updateSnapshots?: boolean, snapshotsDir?: string, knownFailuresPath?: string, newEntriesPath?: string }} input
  * @returns {Promise<Outcome>}
  */
 export async function runGate({ walk, confirm, lint, knownFailures = [], seed: seedOpts, baseRef, baseKnown, configFlows, updateSnapshots = false, snapshotsDir = 'docs.snapshots', knownFailuresPath, newEntriesPath }) {
   /** @type {FlowResult[]} */ let flows = [];
   /** @type {Group[]} */ let groups = [];
   /** @type {Finding[]} */ let lintFindings = [];
+  /** @type {import('./lint-readers.mjs').LintSkipped | undefined} */ let lintSkipped;
   const problems = [];
   if (!walk && !lint) problems.push('nothing to check: no walk and no lint report');
   if (walk) {
@@ -99,7 +100,7 @@ export async function runGate({ walk, confirm, lint, knownFailures = [], seed: s
   }
   if (lint) { // always runs: a failed walk must not hide a broken lint report
     try {
-      lintFindings = lint();
+      ({ findings: lintFindings, skipped: lintSkipped } = lint());
       if (!Array.isArray(lintFindings)) throw new Error('the lint report has no findings list');
     } catch (err) { const e = /** @type {Error & { problems?: string[] }} */ (err); lintFindings = []; problems.push(...(e.problems ?? [e.message])); }
   }
@@ -116,7 +117,7 @@ export async function runGate({ walk, confirm, lint, knownFailures = [], seed: s
     return /** @type {FlowResult[]} */ (second.results); // walkProblems threw when it was not a list
   });
   const result = await verdict({ flows, lintFindings, linted: Boolean(lint), knownFailures, seed: seedOpts, confirm: secondWalk });
-  const lines = resultText(result, { groups, flows, snapshots: { results: snapshotResults, orphans, dir: snapshotsDir, update: updateSnapshots }, knownFailuresPath: knownFailuresPath ?? 'the known-failures file', walked: Boolean(walk), knownFailures, baseRef, baseKnown, configFlows, seedOpts, newEntriesPath });
+  const lines = resultText(result, { groups, flows, snapshots: { results: snapshotResults, orphans, dir: snapshotsDir, update: updateSnapshots }, knownFailuresPath: knownFailuresPath ?? 'the known-failures file', walked: Boolean(walk), lintSkipped, knownFailures, baseRef, baseKnown, configFlows, seedOpts, newEntriesPath });
   return outcome(result.code, result.findings, lines, /** @type {((v: Verdict, seedOpts?: SeedOpts) => Partial<Outcome> | undefined) | undefined} */ (EXTRA[result.kind])?.(result, seedOpts)); // deliberate cast: TypeScript can't correlate a union kind with its handler
 }
 

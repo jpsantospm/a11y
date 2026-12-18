@@ -67,6 +67,8 @@ const missingRuleId = (m) => /Definition for rule '([^']+)'/.exec(m.message ?? '
 const isA11yMissingRule = (m) => { const id = missingRuleId(m); return id !== null && isA11yRule(id); };
 /** The same message on any other plugin: a disable comment for a plugin the gate-only config doesn't load. */
 const isForeignMissingRule = (m) => { const id = missingRuleId(m); return id !== null && !isA11yRule(id); };
+/** The plugin of a rule id: everything before the last `/` (`react-hooks/refs` -> `react-hooks`, `@next/next/x` -> `@next/next`). A core rule has none. */
+const pluginOf = (id) => (id.includes('/') ? id.slice(0, id.lastIndexOf('/')) : null);
 
 const messagesOf = (report) => report.flatMap((f) => f.messages ?? []);
 
@@ -94,14 +96,27 @@ export function lintReportProblem(report) {
   return null;
 }
 
-/** One finding per message. Error → required, warning → recommended. The id is file + rule + occurrence. */
+/**
+ * @typedef {{ count: number, plugins: string[] }} LintSkipped  Messages dropped as "Definition for rule … was not found" on a plugin the config doesn't load: how many, and which plugins (unique, sorted).
+ * @typedef {{ findings: import('../findings.mjs').Finding[], skipped: LintSkipped }} LintRead
+ */
+
+/** One finding per message. Error → required, warning → recommended. The id is file + rule + occurrence. `skipped` counts the dropped foreign-plugin messages.
+ * @returns {LintRead} */
 export function readLintReport(report, { cwd = process.cwd() } = {}) {
   const out = [];
+  let count = 0;
+  const plugins = new Set();
   for (const file of report) {
     const rel = isAbsolute(file.filePath) ? relative(cwd, file.filePath) : file.filePath;
     const counts = new Map();
     for (const m of file.messages) {
-      if (isForeignMissingRule(m)) continue; // a disable comment naming a plugin the gate-only config doesn't load
+      if (isForeignMissingRule(m)) { // a disable comment naming a plugin the gate-only config doesn't load
+        count++;
+        const plugin = pluginOf(/** @type {string} */ (missingRuleId(m)));
+        if (plugin) plugins.add(plugin);
+        continue;
+      }
       if (!m.ruleId) continue; // parse errors and the like have no rule
       const n = counts.get(m.ruleId) ?? 0;
       counts.set(m.ruleId, n + 1);
@@ -111,23 +126,31 @@ export function readLintReport(report, { cwd = process.cwd() } = {}) {
       ));
     }
   }
-  return out;
+  return { findings: out, skipped: { count, plugins: [...plugins].sort() } };
 }
 
 /**
  * Findings of every report file. Collects all problems (unreadable file, bad JSON, wrong shape) before failing: throws one
- * Error whose `problems` array has one `<path>: <reason>` entry per failing file.
+ * Error whose `problems` array has one `<path>: <reason>` entry per failing file. `skipped` adds up the files' skips.
+ * @returns {LintRead}
  */
 export function readLintReportFiles(paths) {
   const problems = [], findings = [];
+  let count = 0;
+  const plugins = new Set();
   for (const path of paths) {
     try {
       const report = JSON.parse(readFileSync(path, 'utf8'));
       const problem = lintReportProblem(report);
       if (problem) problems.push(`${path}: ${problem}`);
-      else findings.push(...readLintReport(report));
+      else {
+        const read = readLintReport(report);
+        findings.push(...read.findings);
+        count += read.skipped.count;
+        read.skipped.plugins.forEach((p) => plugins.add(p));
+      }
     } catch (e) { problems.push(`${path}: ${e.message}`); }
   }
   if (problems.length) throw Object.assign(new Error(problems.join('; ')), { problems });
-  return findings;
+  return { findings, skipped: { count, plugins: [...plugins].sort() } };
 }
