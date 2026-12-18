@@ -32,6 +32,7 @@ test('every angular-eslint template accessibility rule has an entry', () => {
   assert.deepEqual(unmapped(ANGULAR_TEMPLATE_ACCESSIBILITY.map((r) => `@angular-eslint/template/${r}`)), []);
 });
 
+// Only Svelte 5's codes are read from the installed package. The codes that exist only in Svelte 3/4 are a hand-kept list this test doesn't cover.
 test('every accessibility warning code of the Svelte compiler has an entry, keyed by code', () => {
   const warnings = readFileSync(join(dirname(require.resolve('svelte/package.json')), 'src/compiler/warnings.js'), 'utf8');
   const codes = [...warnings.matchAll(/^export function (a11y_\w+)/gm)].map((m) => m[1]);
@@ -62,4 +63,11 @@ test('wcagFor: by rule id; svelte/valid-compile by the code at the end of the me
 
 test('the maps are frozen', () => {
   assert.ok(Object.isFrozen(WCAG_BY_RULE) && Object.isFrozen(WCAG_BY_RULE['jsx-a11y/alt-text']));
+});
+
+test('a rule id or Svelte code named like an Object.prototype member cites nothing', () => {
+  assert.deepEqual(wcagFor('constructor'), []);
+  assert.deepEqual(wcagFor('toString'), []);
+  assert.deepEqual(wcagFor('svelte/valid-compile', 'x (constructor)'), []);
+  assert.deepEqual(wcagFor('svelte/valid-compile', 'x (to-string)'), []);
 });

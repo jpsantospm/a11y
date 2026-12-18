@@ -98,6 +98,12 @@ test('a list tile that moves between two days is known, not new + stale', () => 
   assert.equal(r.accepted.length, 1);
 });
 
+test('a downgraded entry with a volatile target is paired by its key, not stale', () => {
+  const r = compare([v('id-day2', DAY2, { severity: 'recommended' })], [v('id-day1', DAY1, { reason: 'r' })]);
+  assert.equal(r.stale.length, 0);
+  assert.deepEqual(r.downgraded.map((e) => [e.id, e.severity]), [['id-day1', 'recommended']]);
+});
+
 test('a different rule on the same element is still new', () => {
   const r = compare([v('x', DAY2, { rule: 'color-contrast' })], [v('id-day1', DAY1)]);
   assert.equal(r.newFailures.length, 1);
