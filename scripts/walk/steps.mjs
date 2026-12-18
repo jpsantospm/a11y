@@ -5,7 +5,7 @@ const LOCATOR_KEYS = ['role', 'label', 'text', 'testId', 'css'];
 /** The step actions that take a locator, and the locator fields that hold an accessible name or text (role's `name`, `label`, `text`). */
 export const LOCATOR_ACTIONS = Object.freeze(['click', 'check', 'uncheck', 'select', 'fill', 'waitFor', 'ariaSnapshot']);
 export const LOCATOR_TEXT_KEYS = Object.freeze(['name', 'label', 'text']);
-/** The actions that can leave the page (a click, or a select that submits on change; `check` cannot, since Playwright re-reads the checkbox on the page it ends on). A frozen array, so `includes` and no mutable Set. */
+/** The actions that can leave the page (a click, or a select that submits on change; `check` cannot, since Playwright re-reads the checkbox on the page it ends on). */
 const CAN_NAVIGATE = Object.freeze(['click', 'select']);
 const ACTIONS = Object.freeze(['goto', ...LOCATOR_ACTIONS, 'press', 'scan']);
 /** How long the walk waits for the page to settle, and for a `select` option that loads late. */
