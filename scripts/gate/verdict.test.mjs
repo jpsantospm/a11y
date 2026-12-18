@@ -75,13 +75,6 @@ test('a snapshot difference is confirmed; seen once it is unstable, twice it fai
   assert.equal(v2.snapshotFails.length, 1);
 });
 
-test('a missing snapshot fails at once, with no second walk', async () => {
-  const { asked, confirm } = counting([]);
-  const v = await verdict({ flows: [res([snap('m1', 'sign-in', 'aria-snapshot-missing')])], confirm });
-  assert.equal(v.code, 1);
-  assert.deepEqual(asked, []);
-});
-
 test('a snapshot finding is never matched by a known-failures entry', async () => {
   const v = await verdict({ flows: [res([snap('s1')])], knownFailures: [entry('s1')] });
   assert.equal(v.code, 1);

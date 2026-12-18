@@ -180,7 +180,7 @@ test('noteScanned merges a scan whose URL differs only in the query and notes it
 
 const snapPage = (label, level = 2) => `<html lang="en"><head><title>s</title></head><body><main><h1>Home</h1><nav aria-label="Main"><button>${label}</button></nav><h${level}>Section</h${level}></main></body></html>`;
 
-test('ariaSnapshot step: --update writes the file, unchanged passes, a rename or level change is a finding with a diff, a missing file is a finding', async (t) => {
+test('ariaSnapshot step: --update writes the file, unchanged passes, a rename or level change is a finding with a diff, a missing file is not a finding, it is a `missing` result', async (t) => {
   if (skip) return t.skip(skip);
   PAGES['/snap'] = snapPage('Save');
   const dir = mkdtempSync(join(tmpdir(), 'snaps-'));
@@ -191,8 +191,8 @@ test('ariaSnapshot step: --update writes the file, unchanged passes, a rename or
   const config = { flows, stack: { app: { baseUrl: base } }, docs: { snapshots: dir } };
   const run = (opts) => walkWithDefaults(config, flows, { only: ['axe'], ...opts }).then((r) => r[0]);
   const none = await run();
-  assert.deepEqual(none.findings.filter((f) => f.rule.startsWith('aria-snapshot')).map((f) => f.rule), ['aria-snapshot-missing', 'aria-snapshot-missing', 'aria-snapshot-missing']);
-  assert.match(none.findings.find((f) => f.rule === 'aria-snapshot-missing').message, /--update-snapshots/);
+  assert.deepEqual(none.findings.filter((f) => f.rule.startsWith('aria-snapshot')), [], 'a missing baseline is not a finding');
+  assert.deepEqual(none.snapshots.map((s) => s.status), ['missing', 'missing', 'missing']);
   const first = await run({ updateSnapshots: true });
   assert.deepEqual(first.snapshots.map((s) => s.status), ['created', 'created', 'created']);
   assert.deepEqual((await run({ updateSnapshots: true })).snapshots.map((s) => s.status), ['same', 'same', 'same'], 'unchanged files are reported too');
@@ -212,7 +212,7 @@ test('ariaSnapshot step: --update writes the file, unchanged passes, a rename or
   assert.ok(upd.snapshots.every((s) => s.status === 'updated'));
 });
 
-test('snapshotsOptional: with no snapshot file a missing one is skipped, not a finding; with one present it is a finding again', async (t) => {
+test('snapshotsOptional: with no snapshot file a missing one is skipped; with one present it is `missing`, still no finding', async (t) => {
   if (skip) return t.skip(skip);
   PAGES['/snap5'] = snapPage('Save');
   const dir = mkdtempSync(join(tmpdir(), 'snaps-'));
@@ -223,9 +223,11 @@ test('snapshotsOptional: with no snapshot file a missing one is skipped, not a f
   assert.deepEqual(optional.findings.filter((f) => f.rule.startsWith('aria-snapshot')), []);
   assert.deepEqual(optional.snapshots.map((s) => s.status), ['skipped', 'skipped']);
   assert.equal(existsSync(join(dir, 'snap5')), false, 'nothing is written');
-  assert.equal((await run()).findings.filter((f) => f.rule === 'aria-snapshot-missing').length, 2, 'the walk on its own still reports it');
+  const alone = await run();
+  assert.deepEqual([alone.findings.filter((f) => f.rule.startsWith('aria-snapshot')).length, alone.snapshots.map((s) => s.status)], [0, ['missing', 'missing']]);
   writeFileSync(join(dir, 'other.yml'), '- a');
-  assert.equal((await run({ snapshotsOptional: true })).findings.filter((f) => f.rule === 'aria-snapshot-missing').length, 2);
+  const some = await run({ snapshotsOptional: true });
+  assert.deepEqual([some.findings.filter((f) => f.rule.startsWith('aria-snapshot')).length, some.snapshots.map((s) => s.status)], [0, ['missing', 'missing']]);
 });
 
 test('a flow that fails at its second page keeps the first scan and reports the error', async (t) => {

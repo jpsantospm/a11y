@@ -301,16 +301,10 @@ test('a confirming walk that returns { results, groups } is unwrapped the same w
   assert.match(hit.output, /New required failures \(1\)/);
 });
 
-test('a snapshot difference not seen again is unstable in the output; a missing snapshot fails with no second walk', async () => {
+test('a snapshot difference not seen again is unstable in the output', async () => {
   const r = await runGate({ walk: walkOf([snap('s1')]), confirm: async () => [res([])], knownFailures: [] });
   assert.equal(r.code, 0);
   assert.match(r.output, /Unstable/);
-  let walks = 0;
-  const missing = { ...snap('m1'), rule: 'aria-snapshot-missing', message: 'No snapshot yet for "nav" (x.yml): run with --update-snapshots to write it.' };
-  const m = await runGate({ walk: walkOf([missing]), confirm: async () => { walks++; return []; }, knownFailures: [] });
-  assert.equal(m.code, 1);
-  assert.equal(walks, 0);
-  assert.match(m.output, /No snapshot yet/);
 });
 
 test('the confirm walk failing exits 2', async () => {
@@ -586,11 +580,11 @@ test('seeding with no file still works', async () => {
   assert.match(last(r).text, /^SEEDED/);
 });
 
-test('some snapshot files present: a missing one still fails, as before', async () => {
-  const missing = { ...snap('m1'), rule: 'aria-snapshot-missing', message: 'No snapshot yet for "nav"' };
-  const r = await runGate({ walk: async () => [{ flow: 'sign-in', findings: [missing], checkpoints: ['cp'], snapshots: [{ file: 'a.yml', status: 'same' }] }], knownFailures: [] });
-  assert.equal(r.code, 1);
-  assert.doesNotMatch(r.output, /compare skipped/);
+test('some snapshot files present: a missing one is an info line, not a failure', async () => {
+  const r = await runGate({ walk: async () => [{ flow: 'sign-in', findings: [], checkpoints: ['cp'], snapshots: [{ file: 'a.yml', status: 'same' }, { file: 'b.yml', status: 'missing' }] }], knownFailures: [] });
+  assert.equal(r.code, 0);
+  assert.match(r.output, /1 ARIA snapshot has no baseline: run with --update-snapshots to create it\./);
+  assert.doesNotMatch(r.output, /compare skipped|Snapshot missing/);
 });
 
 test('main in report mode: exit codes and a plain, full result.txt', async () => {

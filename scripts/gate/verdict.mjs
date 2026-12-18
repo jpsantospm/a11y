@@ -2,7 +2,7 @@
 // The gate's verdict: what gates, and the order of the rules. Plain data in, plain data out: no text, no I/O.
 import { compare, seed as seedEntriesOf, confirm as confirmDiff, flowsToConfirm, pairUp } from './ratchet.mjs';
 import { SEVERITY, SOURCE } from '../findings.mjs';
-import { isSnapshotFinding, SNAPSHOT_RULES } from '../walk/snapshot.mjs';
+import { isSnapshotFinding } from '../walk/snapshot.mjs';
 
 /**
  * @typedef {import('../findings.mjs').Finding} Finding
@@ -34,9 +34,6 @@ export const gatedOf = (results) => findingsOf(results).filter((f) => GATE_SOURC
 /** What gates: the walk's gated findings plus the lint report's.
  * @type {(flows: FlowResult[], lintFindings: Finding[]) => Finding[]} */
 export const gatedFindings = (flows, lintFindings) => [...gatedOf(flows), ...lintFindings.filter((f) => GATE_SOURCES.includes(f.source))];
-/** A missing file is a failure at once: a second walk could not change it. Only a difference is confirmed.
- * @type {(f: Finding) => boolean} */
-export const isDifference = (f) => f.rule === SNAPSHOT_RULES.CHANGED;
 
 /** What kind of verdict: the shape of the result depends on it. */
 export const VERDICT_KINDS = Object.freeze({ REFUSED: 'refused', CONFIRM_FAILED: 'confirm-failed', SEED: 'seed', JUDGED: 'judged', REPORT: 'report' });
@@ -75,8 +72,8 @@ export async function verdict({ flows, lintFindings = [], linted = false, knownF
   if (seedOpts && knownFailures.length && !seedOpts.force && !seedOpts.dryRun) { // refuse before a second walk starts stacks for nothing
     return { kind: VERDICT_KINDS.REFUSED, code: 2, findings: allFindings(), file: seedOpts.file, entries: knownFailures.length };
   }
-  if (confirm && (!seedOpts || knownFailures.length) && (newFailures.length || stale.length || snapshotFails.some(isDifference))) {
-    const ids = [...new Set([...flowsToConfirm({ newFailures, stale }), ...snapshotFails.filter(isDifference).map((x) => x.flow)])];
+  if (confirm && (!seedOpts || knownFailures.length) && (newFailures.length || stale.length || snapshotFails.length)) {
+    const ids = [...new Set([...flowsToConfirm({ newFailures, stale }), ...snapshotFails.map((x) => x.flow)])];
     if (ids.length) {
       let second;
       try { second = await confirm(ids); } catch (err) { const e = /** @type {Error & { problems?: string[] }} */ (err); return { kind: VERDICT_KINDS.CONFIRM_FAILED, code: 2, findings: allFindings(), ids, problems: e.problems ?? [e.message] }; }
@@ -90,8 +87,8 @@ export async function verdict({ flows, lintFindings = [], linted = false, knownF
       newFailures = [...newFailures.filter((e) => !inIds(e)), ...gatedConfirm.newFailures];
       stale = [...stale.filter((e) => !inIds(e)), ...gatedConfirm.stale];
       unstable = gatedConfirm.unstable;
-      const snapshotConfirm = confirmDiff({ newFailures: snapshotFails.filter((e) => inIds(e) && isDifference(e)), stale: [] }, { newFailures: snapshotsOf(second).filter((e) => inIds(e) && isDifference(e)), stale: [] });
-      snapshotFails = [...snapshotFails.filter((e) => !inIds(e) || !isDifference(e)), ...snapshotConfirm.newFailures];
+      const snapshotConfirm = confirmDiff({ newFailures: snapshotFails.filter(inIds), stale: [] }, { newFailures: snapshotsOf(second).filter(inIds), stale: [] });
+      snapshotFails = [...snapshotFails.filter((e) => !inIds(e)), ...snapshotConfirm.newFailures];
       unstable.push(...snapshotConfirm.unstable);
     }
   }
