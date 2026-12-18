@@ -4,7 +4,7 @@ import { fileURLToPath } from 'node:url';
 import { mkdtempSync, mkdirSync, writeFileSync, cpSync } from 'node:fs';
 import { tmpdir, homedir } from 'node:os';
 import { join } from 'node:path';
-import { detectStack } from './detect-stack.mjs';
+import { detectStack, META_FRAMEWORKS } from './detect-stack.mjs';
 
 const fx = (n) => fileURLToPath(new URL(`./__fixtures__/${n}`, import.meta.url));
 
@@ -340,4 +340,78 @@ test('react preset: strict, recommended, rules', () => {
   assert.equal(rules.preset, 'rules');
   assert.equal(rules.state, 'present');
   assert.equal(reactWith('export default [];').preset, undefined);
+});
+
+const withPkg = (pkg, extra = {}) => {
+  const d = tmp();
+  put(d, 'package.json', JSON.stringify(pkg));
+  for (const [f, t] of Object.entries(extra)) put(d, f, t);
+  return detectStack(d);
+};
+
+test('metaFramework: next, nuxt and sveltekit sit next to the unchanged base framework', () => {
+  const next = withPkg({ dependencies: { next: '15', react: '19' } });
+  assert.equal(next.stack.metaFramework, 'next');
+  assert.equal(next.stack.framework, 'react');
+  assert.ok(next.hints.react);
+  const nuxt = withPkg({ dependencies: { nuxt: '4', vue: '3' } });
+  assert.deepEqual([nuxt.stack.metaFramework, nuxt.stack.framework], ['nuxt', 'vue']);
+  const kit = withPkg({ devDependencies: { '@sveltejs/kit': '2', svelte: '5' } });
+  assert.deepEqual([kit.stack.metaFramework, kit.stack.framework], ['sveltekit', 'svelte']);
+});
+
+test('metaFramework: omitted for plain react, vue, svelte and no package.json', () => {
+  for (const dep of ['react', 'vue', 'svelte']) {
+    const { stack } = withPkg({ dependencies: { [dep]: '1' } });
+    assert.ok(!('metaFramework' in stack), dep);
+  }
+  assert.ok(!('metaFramework' in detectStack(fx('nope')).stack));
+});
+
+test('META_FRAMEWORKS is the frozen closed set', () => {
+  assert.deepEqual([...META_FRAMEWORKS], ['next', 'nuxt', 'sveltekit']);
+  assert.ok(Object.isFrozen(META_FRAMEWORKS));
+});
+
+const devHint = (dev, extra) => withPkg({ scripts: { dev } }, extra).baseUrlHint;
+const local = (port) => ({ value: `http://localhost:${port}`, from: 'package.json scripts.dev' });
+
+test('baseUrlHint from scripts.dev: next dev, default and the three port forms', () => {
+  assert.deepEqual(devHint('next dev'), local(3000));
+  assert.deepEqual(devHint('next dev -p 4000'), local(4000));
+  assert.deepEqual(devHint('next dev --port 4001'), local(4001));
+  assert.deepEqual(devHint('next dev --port=4002'), local(4002));
+  assert.deepEqual(devHint('next dev --turbopack -p 4003'), local(4003));
+});
+
+test('baseUrlHint from scripts.dev: nuxt dev and nuxi dev', () => {
+  assert.deepEqual(devHint('nuxt dev'), local(3000));
+  assert.deepEqual(devHint('nuxi dev'), local(3000));
+  assert.deepEqual(devHint('nuxt dev --port 4000'), local(4000));
+  assert.deepEqual(devHint('nuxi dev -p 4001'), local(4001));
+  assert.deepEqual(devHint('nuxt dev --port=4002'), local(4002));
+});
+
+test('baseUrlHint from scripts.dev: vite and vite dev', () => {
+  assert.deepEqual(devHint('vite'), local(5173));
+  assert.deepEqual(devHint('vite dev'), local(5173));
+  assert.deepEqual(devHint('vite --port 4000'), local(4000));
+  assert.deepEqual(devHint('vite dev --port=4001'), local(4001));
+});
+
+test('baseUrlHint from scripts.dev: a port flag after another command does not leak', () => {
+  assert.deepEqual(devHint('NODE_ENV=development next dev && echo -p 9'), local(3000));
+});
+
+test('baseUrlHint: .env.example wins over scripts.dev', () => {
+  const d = withPkg({ scripts: { dev: 'next dev -p 4000' } }, { '.env.example': 'PORT=3002\n' });
+  assert.deepEqual(d.baseUrlHint, { value: 'http://localhost:3002', from: '.env.example' });
+});
+
+test('baseUrlHint: other dev scripts and other subcommands give no hint, and app.baseUrl stays unknown', () => {
+  for (const dev of ['node server.js', 'vite build', 'vite preview', 'next build', 'next start -p 4000', 'webpack serve', 'astro dev']) {
+    assert.equal(devHint(dev), undefined, dev);
+  }
+  assert.equal(withPkg({ scripts: { start: 'next dev' } }).baseUrlHint, undefined);
+  assert.ok(withPkg({ scripts: { dev: 'next dev' } }).unknown.includes('app.baseUrl'));
 });

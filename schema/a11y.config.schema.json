@@ -224,6 +224,14 @@
             "other"
           ]
         },
+        "metaFramework": {
+          "enum": [
+            "next",
+            "nuxt",
+            "sveltekit"
+          ],
+          "description": "Optional. Detected next to framework (which stays react, vue or svelte). See references/config.md."
+        },
         "e2e": {
           "type": "object",
           "additionalProperties": false,
