@@ -269,6 +269,32 @@ test('a scan that cannot settle because a finite animation keeps restarting warn
   assert.deepEqual(warnings, ['  warning: finite animations still running after 5 s at restarting; the scan may measure mid-animation']);
 });
 
+test('a scan waits for the page to stop changing: a title removed and re-added by a re-render is back', async (t) => {
+  if (skip) return t.skip(skip);
+  PAGES['/rerender'] = html('Form', '<h1>Form</h1><button onclick="const t = document.title; document.title = \'\'; document.head.querySelector(\'title\').remove(); document.getElementById(\'o\').textContent = \'Sent\'; setTimeout(() => { const e = document.createElement(\'title\'); e.textContent = t; document.head.append(e); }, 700)">Send</button><p id="o"></p>');
+  await withStepper({}, async (stepper, page) => {
+    await stepper.run({ goto: '/rerender' });
+    await stepper.run({ click: { role: 'button', name: 'Send' } });
+    await stepper.run({ waitFor: { text: 'Sent' } });
+    assert.equal(await page.title(), 'Form');
+    const ev = await stepper.run({ scan: 'after' });
+    assert.equal(ev.title, 'Form');
+  });
+});
+
+test('a page that mutates forever does not hold the scan beyond the bound, and gives no warning', async (t) => {
+  if (skip) return t.skip(skip);
+  PAGES['/ticker'] = html('t', '<h1>Ticker</h1><p id="n">0</p><script>setInterval(() => { n.textContent = Number(n.textContent) + 1; }, 50)</script>');
+  const logged = [];
+  await withStepper({ log: (l) => logged.push(l) }, async (stepper) => {
+    await stepper.run({ goto: '/ticker' });
+    const t0 = Date.now();
+    await stepper.run({ scan: 'ticker' });
+    assert.ok(Date.now() - t0 < 3500, `took ${Date.now() - t0} ms`);
+  });
+  assert.deepEqual(logged.filter((l) => /warning/.test(l)), []);
+});
+
 test('ariaSnapshot: returns the snapshot text; a hidden region, 0 or 2 matches are errors, checked before waiting', async (t) => {
   if (skip) return t.skip(skip);
   await withStepper({}, async (stepper) => {
