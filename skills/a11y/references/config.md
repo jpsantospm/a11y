@@ -44,6 +44,8 @@ The computed track and whether EU consumers are involved are derived, never stor
 | `stack.ci` | Detected: `.github/workflows/`, `.gitlab-ci.yml` |
 | `stack.app.start` | Detected: the `dev` or `start` script; asked if neither exists. With PHP never taken from `package.json` (those scripts build assets): always asked |
 | `stack.app.setup` | Optional. Commands the gate runs, once, after the installs and before the app starts (for Laravel: composer install, `.env`, key, migrate). Suggested per stack, confirmed in setup |
+| `stack.app.env` | Optional. Env vars the app and `stack.app.setup` are started with when they differ from the shell, with or without a mock (for example an SMTP-mock flag, empty SMTP settings, public test keys). Plain, non-secret values, **committed in this file**; secrets go in `secretEnv`. Merge order, later wins: the process env, then `stack.app.env`, then `stack.mockBackend.env`, then the data state's `env`. `<a11y> validate` warns about a name containing `KEY`, `SECRET`, `TOKEN`, `PASSWORD` or `PASS` with a non-empty value |
+| `stack.app.secretEnv` | Optional. Names (never values) of env vars the app needs from the CI's secrets or the developer's shell. The gate and the walk stop before starting anything and list every name that is unset or empty (together with unset `valueEnv` names). `validate` warns about a name that is also in `stack.app.env` |
 | `stack.app.baseUrl` | Always asked (a port in the dev-server config is only a suggestion) |
 | `stack.app.errorText` | Optional. Texts only the app's error page shows, each the **whole text of an element** (exact match, visible elements only: a longer sentence containing it, or a hidden copy, does not count). Asked by `walk` when missing; if one is visible at a scan or after a `waitFor`, the flow errors instead of scanning the error page |
 | `stack.mockBackend` | Detected: a `mock` script, Mockoon or MSW files. How a data state is picked: deferred to `walk` |
@@ -70,7 +72,7 @@ How a flow's `data.state` is turned into a running mock. Defined here once; the 
 
 - `mockBackend.start` is required and is the default start command.
 - A state's `start` **replaces** `mockBackend.start` for that state.
-- A state's `env` is **merged over** `mockBackend.env` (the state wins on a clash) and is the environment the app is started with.
+- A state's `env` is **merged over** `mockBackend.env` (the state wins on a clash) and is the environment the app is started with. The full order is: process env, `stack.app.env`, `mockBackend.env`, the state's `env` (later wins).
 - A state's `start` must not depend on a git-ignored file existing (a seed or fixture someone has to create by hand): generate it in the command if needed.
 - The gate starts one stack per state (rule: https://github.com/jpsantospm/a11y/blob/main/scripts/gate/README.md, section "The stack").
 - A flow whose `data.state` has no entry: `walk` says so and asks; it never walks with the wrong data. `<a11y> validate` warns when a flow has `data.state` but there is no `mockBackend` or no `states`, or the state is missing.
