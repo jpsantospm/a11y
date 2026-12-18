@@ -44,10 +44,18 @@ export function repoFromSource(source) {
   return { url: source, slug: m?.[1] ?? null };
 }
 
+/** True when two raw sources (any form `repoFromSource` takes) name the same repo: the same URL, ignoring a `.git` suffix and a trailing slash. A source that is not valid is never the same.
+ * @param {string | null | undefined} a @param {string | null | undefined} b */
+export function sameRepo(a, b) {
+  const urlOf = (/** @type {string | null | undefined} */ raw) => (raw ? repoFromSource(raw)?.url.replace(/\/$/, '').replace(/\.git$/, '') ?? null : null);
+  const [x, y] = [urlOf(a), urlOf(b)];
+  return !!x && x === y;
+}
+
 /** Where a raw source came from → the note said when it is not valid. */
 export const SOURCE_FROM = Object.freeze(/** @type {const} */ ({
   config: ' kit.source is not a valid source; using the default.',
-  lock: " The skill's source in skills-lock.json is not a valid source; using the default.",
+  lock: " The source in the skill's lock entry is not a valid source; using the default.",
 }));
 
 /** A raw source and its origin (`SOURCE_FROM` key) → `{ url, slug, source, note }`. From the config only the forms `kit.source` accepts count (`KIT_SOURCE`); the lock-only forms are valid for the lock alone. An empty or invalid source falls back to the mirror (never let an unchecked value reach git): `source` is null then, and `note` says so when it was invalid.
