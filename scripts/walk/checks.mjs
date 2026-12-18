@@ -1,7 +1,7 @@
 // Walk checks. Each `check*` returns findings in the shape described in references/findings.md (built by scripts/findings.mjs).
 // The measuring functions (runAxe, structure, tabWalk, nonTextContrast, reflow, zoom200, textSpacing)
 // are ported from the author's earlier walk prototype, cleaned of project specifics.
-import { DEV_OVERLAYS, DEV_OVERLAY_SELECTOR } from './dev-overlays.mjs';
+import { DEV_OVERLAY_SELECTORS, DEV_OVERLAY_SELECTOR, contentWithoutOverlays, overlaysWithOpenDialog, overlayWarning } from './dev-overlays.mjs';
 import AxeBuilder from '@axe-core/playwright';
 import { SEVERITY, SOURCE, DEFAULT_TARGET, severityFor, makeFinding } from '../findings.mjs';
 import { checkRenderedHtml } from './rendered-html.mjs';
@@ -40,7 +40,7 @@ export async function runAxe(page) {
   // label-content-name-mismatch (2.5.3) is tagged `experimental`, so axe leaves it off unless it is enabled by name.
   // One options() call: it replaces the whole option object, so withTags() before it would be lost.
   const builder = new AxeBuilder({ page }).options({ runOnly: { type: 'tag', values: AXE_TAGS }, rules: { 'label-content-name-mismatch': { enabled: true } } });
-  for (const tag of DEV_OVERLAYS) builder.exclude(tag);
+  for (const sel of DEV_OVERLAY_SELECTORS) builder.exclude(sel);
   const r = await builder.analyze();
   return { violations: r.violations, incomplete: r.incomplete };
 }
@@ -79,12 +79,12 @@ const setScrollBehavior = (page, off) => page.evaluate(([off, key]) => {
   }
 }, [off, SMOOTH_KEY]);
 
-export async function tabWalk(page, max = 70) {
+export async function tabWalk(page, max = 70, { onOverlay } = {}) {
   await setScrollBehavior(page, true);
-  try { return await tabWalkInner(page, max); } finally { await setScrollBehavior(page, false).catch(() => {}); } // a page that navigated or closed must not mask the real error
+  try { return await tabWalkInner(page, max, onOverlay); } finally { await setScrollBehavior(page, false).catch(() => {}); } // a page that navigated or closed must not mask the real error
 }
 
-async function tabWalkInner(page, max) {
+async function tabWalkInner(page, max, onOverlay) {
   await page.evaluate(([sel, ov]) => {
     let i = 0;
     for (const e of document.querySelectorAll(sel)) {
@@ -104,7 +104,7 @@ async function tabWalkInner(page, max) {
     const info = await page.evaluate((ov) => {
       const e = document.activeElement;
       if (!e || e === document.body) return { body: true };
-      if (e.closest(ov)) return { overlay: true }; // a dev overlay is not the app: not a stop
+      const o = e.closest(ov); if (o) return { overlay: ov.split(',').find((sel) => o.matches(sel)) }; // a dev overlay is not the app: not a stop
       const s = getComputedStyle(e);
       const r = e.getBoundingClientRect();
       const cur = [s.outlineStyle, s.outlineWidth, s.outlineColor, s.boxShadow, s.borderColor, s.backgroundColor, s.color, s.textDecorationLine].join('|');
@@ -128,7 +128,7 @@ async function tabWalkInner(page, max) {
         id: e.getAttribute('data-a11y-i'),
       };
     }, DEV_OVERLAY_SELECTOR);
-    if (info.overlay) continue;
+    if (info.overlay) { onOverlay?.(info.overlay); continue; }
     if (info.body) { stops.push({ el: 'body/browser-chrome' }); if (stops.filter((x) => x.el === 'body/browser-chrome').length > 1) break; continue; }
     const key = info.el + info.name + info.href;
     if (seen.has(info.id + key) && n > 3) {
@@ -363,8 +363,8 @@ export function visualOrderJumps(stops, tolerance = 50) {
 
 const where = (s) => `${s.el}${s.name ? ` "${s.name}"` : ''}`;
 
-export async function checkKeyboard(page, ctx, { maxTabs = 70, stops } = {}) {
-  stops = stops ?? await tabWalk(page, maxTabs);
+export async function checkKeyboard(page, ctx, { maxTabs = 70, stops, onOverlay } = {}) {
+  stops = stops ?? await tabWalk(page, maxTabs, { onOverlay });
   const out = [];
   const f = (rule, wcag, severity, target, message, source = SOURCE.KEYBOARD) => out.push(makeFinding(ctx, { source, rule, wcag, severity, target, message }));
   for (const s of stops) {
@@ -508,13 +508,14 @@ export function planChecks(widths) {
  * Run the checks that apply at this width, in this order: dialog first (it presses Esc and re-opens, so it must run
  * before anything else looks at the page), then the rest. `only` (array of CHECK_NAMES) limits what runs. `plan` (from
  * planChecks over the widths of the flow) says where reflow and zoom/spacing run; without it the plan is made from
- * this one width. Focus and scroll are restored afterwards. Returns { findings, ran, skipped, html }.
+ * this one width. Focus and scroll are restored afterwards. Returns { findings, ran, skipped, html, warnings } (warnings: one line when a dev overlay is open at this checkpoint).
  */
 export async function runChecks(page, ctx, { dialog = false, opener, maxTabs = 70, plan, only } = {}) {
   const width = ctx.width ?? page.viewportSize()?.width;
   const { reflowAt, zoomAt } = plan ?? planChecks([width]);
   const want = (name) => !only || only.includes(name);
   const ran = [], skipped = [], findings = [];
+  const overlays = new Set();
   let html;
   const run = async (name, fn) => { findings.push(...await fn()); ran.push(name); };
   // Read the URL now: the page is already settled (the stepper does it), so a redirect has landed. The requested one is kept only when it differs.
@@ -527,11 +528,11 @@ export async function runChecks(page, ctx, { dialog = false, opener, maxTabs = 7
     if (dialog && want('dialog')) await run('dialog', () => checkDialog(page, c, { opener }));
     if (want('axe')) await run('axe', () => checkAxe(page, c));
     if (want('rendered-html')) {
-      html = await page.content();
+      html = await contentWithoutOverlays(page); // like page.content(), minus the dev overlays (Nuxt's is in the light DOM)
       await run('rendered-html', () => checkRenderedHtml(html, c));
     }
     if (want('structure')) await run('structure', () => checkStructure(page, c));
-    if (want('keyboard')) await run('keyboard', () => checkKeyboard(page, c, { maxTabs }));
+    if (want('keyboard')) await run('keyboard', () => checkKeyboard(page, c, { maxTabs, onOverlay: (sel) => overlays.add(sel) }));
     if (want('labels')) await run('labels', () => checkLabels(page, c));
     if (want('contrast')) await run('contrast', () => checkContrastNonText(page, c));
     if (want('reflow')) { if (width === reflowAt) await run('reflow', () => checkReflow(page, c)); else skipped.push('reflow (runs at 320px, or the narrowest width up to 400px)'); }
@@ -539,9 +540,11 @@ export async function runChecks(page, ctx, { dialog = false, opener, maxTabs = 7
       if (width === zoomAt) { if (want('zoom')) await run('zoom', () => checkZoom(page, c)); if (want('spacing')) await run('spacing', () => checkSpacing(page, c)); }
       else skipped.push('zoom 200% and text spacing (run at the widest width, from 1280px)');
     }
+    (await overlaysWithOpenDialog(page)).forEach((sel) => overlays.add(sel));
   } finally { await restoreFocus(page, before); }
+  const warning = overlayWarning(c.checkpoint, [...overlays]);
   const requested = requestedUrl && requestedUrl !== finalUrl ? requestedUrl : undefined;
-  return { findings: requested ? findings.map((f) => ({ ...f, requestedUrl: requested })) : findings, ran, skipped, html };
+  return { findings: requested ? findings.map((f) => ({ ...f, requestedUrl: requested })) : findings, ran, skipped, html, warnings: warning ? [warning] : [] };
 }
 
 async function saveFocus(page) {
