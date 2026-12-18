@@ -9,7 +9,7 @@ import { tmpdir, homedir } from 'node:os';
 import { join, dirname, resolve } from 'node:path';
 import { runIfMain } from './cli.mjs';
 import { readJson } from './json.mjs';
-import { FULL_SHA, KIT_SLUG, resolveSource, resolveKitSource, kitPin, sameRepo } from './kit.mjs';
+import { FULL_SHA, KIT_SOURCE, kitCommand, KIT_SLUG, resolveSource, resolveKitSource, kitPin, sameRepo } from './kit.mjs';
 
 const SKILL = 'a11y';
 const DAY = 24 * 3600 * 1000;
@@ -104,12 +104,18 @@ const cachePath = (projectDir, tmp) => {
   return join(tmp, `a11y-update-check-${createHash('sha256').update(resolve(projectDir)).digest('hex').slice(0, 12)}.json`);
 };
 
-function message(local, pin, remote, slug, place) {
-  const behind = [['the installed skill', local], ['the pin (`kit.commit`)', pin]].filter(([, c]) => c && c !== remote);
-  if (!behind.length) return 'Kit is up to date.';
-  const from = local ?? pin;
-  const compare = !from ? '' : slug ? ` See what changed: https://github.com/${slug}/compare/${from}...${remote}` : ` Installed ${from}, latest ${remote}.`;
-  return `A newer kit is available (${behind.map(([n]) => n).join(' and ')} behind): update the skill with \`${place === LOCK_PLACE.global ? 'npx skills update -g a11y' : 'npx skills update a11y'}\` and re-pin: change \`kit.commit\` in a11y.config.json, then run \`<a11y> ci --write --force\`.${compare}`;
+/** The advice line. It names only what is behind: the installed skill (update it with the skills CLI) and/or the pin (`kit.commit`, re-pinned to `remote` with the full pinned command of the project's `kit.source`).
+ * @param {string | null} local @param {string | null} pin @param {string} remote @param {string | null} slug @param {string | undefined} place @param {string | null} pinSource */
+function message(local, pin, remote, slug, place, pinSource) {
+  const skillBehind = !!local && local !== remote;
+  const pinBehind = !!pin && pin !== remote;
+  if (!skillBehind && !pinBehind) return 'Kit is up to date.';
+  const from = skillBehind ? local : pin;
+  const compare = slug ? ` See what changed: https://github.com/${slug}/compare/${from}...${remote}` : ` Installed ${from}, latest ${remote}.`;
+  const advice = [];
+  if (skillBehind) advice.push(`The installed skill is behind: run \`${place === LOCK_PLACE.global ? 'npx skills update -g a11y' : 'npx skills update a11y'}\`.`);
+  if (pinBehind) advice.push(`The pin (\`kit.commit\`) is behind: change it to ${remote}, then run \`${kitCommand(remote, pinSource && KIT_SOURCE.test(pinSource) ? pinSource : undefined)} ci --write --force\` (add \`--script\` if your CI uses the script).`);
+  return `A newer kit is available. ${advice.join(' ')}${compare}`;
 }
 
 /** Returns the one line to print, or null for no output (CI). Never throws. */
@@ -129,14 +135,14 @@ export async function updateCheck({ projectDir = process.cwd(), skillDir = resol
     const file = cachePath(projectDir, tmp);
     let cached = readJson(file);
     if (cached?.url !== url) cached = null; // the source changed
-    if (!force && cached && cached.local === local && (cached.pin ?? null) === pin.commit && now - cached.checkedAt < DAY && cached.remote) return say(message(local, pin.commit, cached.remote, slug, place));
+    if (!force && cached && cached.local === local && (cached.pin ?? null) === pin.commit && now - cached.checkedAt < DAY && cached.remote) return say(message(local, pin.commit, cached.remote, slug, place, pin.source));
     if (!force && cached?.failed && cached.local === local && (cached.pin ?? null) === pin.commit && now - cached.checkedAt < DAY) return null; // already said so today
     const save = (entry) => { try { writeFileSync(file, JSON.stringify(entry) + '\n'); } catch { /* cache is optional */ } };
     let remote;
     try { remote = await lsRemote(url, ref); } catch { remote = null; }
     if (!FULL_SHA.test(remote ?? '')) { save({ checkedAt: now, local, url, ...(pin.commit ? { pin: pin.commit } : {}), remote: null, failed: true }); return say(FAILED); }
     save({ checkedAt: now, local, url, ...(pin.commit ? { pin: pin.commit } : {}), remote });
-    return say(message(local, pin.commit, remote, slug, place));
+    return say(message(local, pin.commit, remote, slug, place, pin.source));
   } catch {
     return FAILED;
   }

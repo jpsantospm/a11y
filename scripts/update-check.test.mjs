@@ -168,20 +168,19 @@ test('the cache is written under the working folder', async () => {
   assert.equal(readdirSync(join(kit, '.a11y')).length, 0);
 });
 
-test('compares the project\'s kit.commit too: behind says to update the skill and re-pin', async () => {
+test('compares the project\'s kit.commit too: a pin behind says to re-pin, and names nothing else', async () => {
   const projectDir = dir();
   writeFileSync(join(projectDir, 'skills-lock.json'), lock({ source: MIRROR, commit: B }));
   writeFileSync(join(projectDir, 'a11y.config.json'), JSON.stringify({ kit: { commit: A } }));
   const out = await updateCheck(base({ projectDir, lsRemote: async () => B }));
-  assert.match(out, /the pin \(`kit.commit`\) behind/);
-  assert.match(out, /npx skills update a11y/);
-  assert.match(out, /ci --write --force/);
+  assert.match(out, /The pin \(`kit.commit`\) is behind: change it to b{40}, then run `npx -y github:jpsantospm\/a11y#b{40} a11y ci --write --force` \(add `--script`/);
+  assert.doesNotMatch(out, /skill is behind|npx skills update|<a11y>/);
   writeFileSync(join(projectDir, 'a11y.config.json'), JSON.stringify({ kit: { commit: B } }));
   assert.match(await updateCheck(base({ projectDir, lsRemote: async () => B })), /up to date/i);
   // global install: no lock, the pin alone is compared
   const g = dir();
   writeFileSync(join(g, 'a11y.config.json'), JSON.stringify({ kit: { commit: A } }));
-  assert.match(await updateCheck(base({ projectDir: g })), /the pin \(`kit.commit`\) behind/);
+  assert.match(await updateCheck(base({ projectDir: g })), /The pin \(`kit.commit`\) is behind/);
 });
 
 test('commitToPin: kit.commit, then the lock, then the public repo\'s head (no commit in a lock entry)', async () => {
@@ -386,7 +385,7 @@ test('kit.commit still wins over a global install: compared, and pinned', async 
   const projectDir = dir();
   const C = 'c'.repeat(40);
   writeFileSync(join(projectDir, 'a11y.config.json'), JSON.stringify({ kit: { commit: C } }));
-  assert.match(await updateCheck(base({ projectDir, ...where, lsRemote: async () => A })), /the pin \(`kit.commit`\) behind/);
+  assert.match(await updateCheck(base({ projectDir, ...where, lsRemote: async () => A })), /The pin \(`kit.commit`\) is behind/);
   assert.deepEqual(await commitToPin({ cwd: projectDir, ...where, lsRemote: async () => { throw new Error('no'); } }), { commit: C, note: null });
 });
 
@@ -460,4 +459,22 @@ test('a bad global lock next to a project lock with the kit: the project result,
   assert.equal(kitLock(projectDir, where).place, 'project');
   assert.match(await updateCheck(base({ projectDir, ...where, lsRemote: async () => A })), /up to date/i);
   assert.match(await updateCheck(base({ projectDir, ...where })), /newer kit is available/);
+});
+
+test('advice per part: only the pin is current, only the global skill is behind: no re-pin text, no raw placeholder', async () => {
+  const where = putGlobal(globalLock({ commit: A }));
+  const projectDir = dir();
+  writeFileSync(join(projectDir, 'a11y.config.json'), JSON.stringify({ kit: { commit: B } }));
+  const out = await updateCheck(base({ projectDir, ...where, lsRemote: async () => B }));
+  assert.match(out, /^A newer kit is available\. The installed skill is behind: run `npx skills update -g a11y`\. See what changed: .*\/compare\/a{40}\.\.\.b{40}$/);
+  assert.doesNotMatch(out, /pin|re-pin|ci --write|<a11y>/);
+});
+
+test('advice per part: both behind gives both sentences, with the project\'s kit.source in the command', async () => {
+  const projectDir = dir();
+  writeFileSync(join(projectDir, 'skills-lock.json'), lock({ source: 'someone/a11y', commit: A }));
+  writeFileSync(join(projectDir, 'a11y.config.json'), JSON.stringify({ kit: { commit: A, source: 'github:someone/a11y' } }));
+  const out = await updateCheck(base({ projectDir, lsRemote: async () => B }));
+  assert.match(out, /The installed skill is behind: run `npx skills update a11y`\. The pin \(`kit.commit`\) is behind: change it to b{40}, then run `npx -y github:someone\/a11y#b{40} a11y ci --write --force` \(add `--script` if your CI uses the script\)\./);
+  assert.doesNotMatch(out, /<a11y>/);
 });
