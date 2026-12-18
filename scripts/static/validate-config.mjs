@@ -26,8 +26,6 @@ const LEVELS = { A: 1, AA: 2, AAA: 3 };
 // The kit's working floor per market. EU: EN 301 549 v3.2.1 = WCAG 2.1 AA.
 const EU_MINIMUM = { wcag: '2.1', level: 'AA' };
 const MARKET_MINIMUM = { EU: EU_MINIMUM, ...Object.fromEntries(EU_MEMBERS.map((m) => [m, EU_MINIMUM])) };
-// Names in stack.app.env that suggest a secret: such a value would be committed.
-const SECRET_NAME = /KEY|SECRET|TOKEN|PASSWORD|PASS/;
 const TRACK_RANK = { light: 0, middle: 1, full: 2 };
 
 function describe(err) {
@@ -108,6 +106,15 @@ export function validateConfig(input) {
   return errors;
 }
 
+/**
+ * Whether an env var name suggests a secret: split on `_`, `-` and camelCase boundaries, and any token (upper-cased) ends with
+ * KEY, SECRET, TOKEN, PASS, PASSWORD or PWD. A name like BYPASS_CACHE or MONKEY warns too; the warning is cheap to ignore.
+ * @param {string} name
+ */
+export function looksLikeSecretName(name) {
+  return name.replace(/([a-z0-9])([A-Z])/g, '$1_$2').split(/[_-]/).some((t) => /(KEY|SECRET|TOKEN|PASS|PASSWORD|PWD)$/.test(t.toUpperCase()));
+}
+
 /** Things worth saying that don't make the config invalid. Call on a config that passed validateConfig. */
 export function configWarnings(config) {
   const warnings = [];
@@ -117,7 +124,7 @@ export function configWarnings(config) {
   }
   const appEnv = config?.stack?.app?.env ?? {};
   for (const [name, value] of Object.entries(appEnv)) {
-    if (value !== '' && SECRET_NAME.test(name.toUpperCase())) warnings.push(`/stack/app/env/${name}: looks like a secret; values here are committed: move it to stack.app.secretEnv and set it from the CI's secrets`);
+    if (value !== '' && looksLikeSecretName(name)) warnings.push(`/stack/app/env/${name}: looks like a secret; values here are committed: move it to stack.app.secretEnv and set it from the CI's secrets`);
   }
   for (const name of config?.stack?.app?.secretEnv ?? []) {
     if (name in appEnv) warnings.push(`/stack/app/env/${name}: also in stack.app.secretEnv; keep it in one place (secrets by name, plain values in env)`);

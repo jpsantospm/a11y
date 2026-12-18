@@ -317,6 +317,9 @@
             },
             "env": {
               "type": "object",
+              "propertyNames": {
+                "$ref": "#/$defs/envName"
+              },
               "additionalProperties": {
                 "type": "string"
               },
@@ -328,7 +331,7 @@
               "items": {
                 "$ref": "#/$defs/envName"
               },
-              "description": "Optional. Names (never values) of env vars the app needs from the CI's secrets or the developer's shell. The gate and the walk stop before starting anything if one is unset or empty."
+              "description": "Optional. Names (never values) of env vars the app needs from the CI's secrets or the developer's shell. The gate stops before starting the app if one is unset or empty; it checks them only when it starts the app itself (not with --no-stack or on a walk)."
             },
             "errorText": {
               "type": "array",

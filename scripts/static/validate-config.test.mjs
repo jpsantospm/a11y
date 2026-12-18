@@ -6,7 +6,7 @@ import { fileURLToPath } from 'node:url';
 import { mkdtempSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { validateConfig, configWarnings } from './validate-config.mjs';
+import { validateConfig, configWarnings, looksLikeSecretName } from './validate-config.mjs';
 import { exampleConfig } from '../config.test-helper.mjs';
 
 const exampleUrl = new URL('../../schema/a11y.config.example.json', import.meta.url);
@@ -377,15 +377,28 @@ test('stack.app.env and secretEnv: accepted shapes, rejected shapes', () => {
   const bad = (patch) => { const c = exampleConfig(); Object.assign(c.stack.app, patch); return validateConfig(c); };
   has(bad({ env: { A: 1 } }), '/stack/app/env/A');
   has(bad({ env: [] }), '/stack/app/env');
+  has(bad({ env: { 'not a name': 'x' } }), '/stack/app/env');
+  has(bad({ env: { lower: 'x' } }), '/stack/app/env');
   has(bad({ secretEnv: ['A', 'A'] }), '/stack/app/secretEnv');
   has(bad({ secretEnv: [''] }), '/stack/app/secretEnv/0');
   has(bad({ secretEnv: ['not a name'] }), '/stack/app/secretEnv/0');
   has(bad({ secretEnv: 'A' }), '/stack/app/secretEnv');
 });
 
+test('looksLikeSecretName: a token of the name ends in KEY, SECRET, TOKEN, PASS, PASSWORD or PWD', () => {
+  const table = [
+    ['CAPTCHA_SECRET_KEY', true], ['API_TOKEN', true], ['DB_PASSWORD', true], ['SMTP_PASS', true], ['DB_PWD', true],
+    ['APIKEY', true], ['DBPASS', true], ['SECRETKEY', true], ['api-key', true], ['apiKey', true], ['authToken', true], ['db_pass', true],
+    ['MAIL_MOCK', false], ['SMTP_HOST', false], ['KEYBOARD_LAYOUT', false], ['PASSENGER_COUNT', false], ['PASSPORT_URL', false], ['TOKENIZER_MODE', false],
+    ['BYPASS_CACHE', true], // known warning: the token BYPASS ends with PASS
+    ['MONKEY', true], // known warning: ends with KEY
+  ];
+  for (const [name, expected] of table) assert.equal(looksLikeSecretName(name), expected, name);
+});
+
 test('stack.app.env: a secret-looking name with a value warns; an empty value does not; a name also in secretEnv warns', () => {
   const warn = (app) => { const c = exampleConfig(); Object.assign(c.stack.app, app); return configWarnings(c).join('\n'); };
-  for (const name of ['CAPTCHA_SECRET_KEY', 'api_token', 'DB_PASSWORD', 'SMTP_PASS']) {
+  for (const name of ['CAPTCHA_SECRET_KEY', 'API_TOKEN', 'DB_PASSWORD', 'SMTP_PASS']) {
     assert.match(warn({ env: { [name]: 'x' } }), new RegExp(`/stack/app/env/${name}: looks like a secret; values here are committed: move it to stack.app.secretEnv and set it from the CI's secrets`));
   }
   assert.equal(warn({ env: { CAPTCHA_SECRET_KEY: '', MAIL_MOCK: 'true' } }), '');

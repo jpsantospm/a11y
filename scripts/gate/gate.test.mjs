@@ -90,22 +90,31 @@ test('main writes the seed file, and not on a dry run', async () => {
   assert.ok(Array.isArray(JSON.parse(readFileSync(kf, 'utf8'))));
 });
 
-test('main stops before starting anything, listing every missing env name (valueEnv and secretEnv) in one message, no values', async () => {
+// A config with secretEnv, and the gate's stderr; `env` is the gate's injected environment.
+async function gateEnvRun(extraArgs, env, appPatch = {}) {
   const { main } = await import('./gate.mjs');
   const dir = mkdtempSync(join(tmpdir(), 'gate-env-'));
   const config = join(dir, 'a11y.config.json');
   const base = exampleConfig();
-  writeFileSync(config, JSON.stringify({ ...base, stack: { ...base.stack, lint: { tool: 'none' }, app: { ...base.stack.app, secretEnv: ['A11Y_TEST_SECRET', 'A11Y_TEST_OTHER'] } }, docs: { rawOutput: join(dir, 'raw') }, gate: { knownFailures: join(dir, 'kf.json') } }));
-  const saved = { ...process.env };
-  for (const k of ['A11Y_USER', 'A11Y_PASSWORD', 'A11Y_TEST_SECRET']) delete process.env[k];
-  process.env.A11Y_TEST_OTHER = 'hunter2';
+  writeFileSync(config, JSON.stringify({ ...base, stack: { ...base.stack, lint: { tool: 'none' }, app: { ...base.stack.app, secretEnv: ['A11Y_TEST_SECRET', 'A11Y_TEST_OTHER'], ...appPatch } }, docs: { rawOutput: join(dir, 'raw') }, gate: { knownFailures: join(dir, 'kf.json') } }));
   const errors = []; const err = console.error; console.error = (m) => errors.push(m);
   let code;
-  try { code = await main(['--config', config]); } finally { console.error = err; process.env = saved; delete process.env.A11Y_TEST_OTHER; }
-  assert.equal(code, 2);
-  assert.deepEqual(errors, ['Gate could not run: Environment variables not set: A11Y_PASSWORD, A11Y_TEST_SECRET, A11Y_USER']);
-  assert.ok(!errors.join('').includes('hunter2'));
-  assert.equal(existsSync(join(dir, 'raw')), false);
+  try { code = await main(['--config', config, ...extraArgs], { env, stdout: { write() {}, isTTY: false }, stderr: { write() {}, isTTY: false } }); } finally { console.error = err; }
+  return { code, errors, raw: join(dir, 'raw') };
+}
+
+test('a managed gate stops before starting anything, listing every missing env name (valueEnv and secretEnv) in one message, no values', async () => {
+  const r = await gateEnvRun([], { A11Y_TEST_OTHER: 'hunter2' });
+  assert.equal(r.code, 2);
+  assert.deepEqual(r.errors, ['Gate could not run: Environment variables not set: A11Y_PASSWORD, A11Y_TEST_SECRET, A11Y_USER']);
+  assert.ok(!r.errors.join('').includes('hunter2'));
+  assert.equal(existsSync(r.raw), false);
+});
+
+test('with --no-stack, secretEnv is not checked (a dev server reads its own env files); valueEnv still is', async () => {
+  const r = await gateEnvRun(['--no-stack'], {});
+  assert.equal(r.code, 2);
+  assert.deepEqual(r.errors, ['Gate could not run: Environment variables not set: A11Y_PASSWORD, A11Y_USER']);
 });
 
 test('lint-only gate needs no walk', async () => {

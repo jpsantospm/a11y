@@ -4,7 +4,6 @@ import { fingerprint } from '../findings.mjs';
 import { locatorSpec, describeStep } from './steps.mjs';
 import { severityFromAxe, wcagFromTags, visualOrderJumps } from './checks.mjs';
 import { summarize, dedupe, countBySeverity } from './run.mjs';
-import { missingEnv } from '../config.mjs';
 import { stableAxeTarget, stableSelector, planChecks, stripOrigin } from './checks.mjs';
 import { severityFor, SEVERITY, SOURCE } from '../findings.mjs';
 

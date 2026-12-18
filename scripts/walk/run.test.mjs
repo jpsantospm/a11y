@@ -99,6 +99,13 @@ test('walkFlows stops early when mockBackend.ready does not answer', async () =>
   await assert.rejects(walkWithDefaults({ flows: [login], stack: { app: { baseUrl: 'http://x.test' }, mockBackend: { start: 'x', ready: 'http://127.0.0.1:1/health' } } }, [login]), /Mock backend is not answering/);
 });
 
+test('a walk checks the flows\' valueEnv but not stack.app.secretEnv (the app is already running)', async () => {
+  const flow = { id: 'f', steps: [{ goto: '/' }, { fill: { label: 'x' }, valueEnv: 'A11Y_TEST_V' }, { scan: 's' }] };
+  const config = { flows: [flow], stack: { app: { baseUrl: 'http://x.test', secretEnv: ['A11Y_TEST_S'] }, mockBackend: { start: 'x', ready: 'http://127.0.0.1:1/health' } } };
+  await assert.rejects(walkWithDefaults(config, [flow], { env: {} }), /^Error: Environment variables not set: A11Y_TEST_V$/);
+  await assert.rejects(walkWithDefaults(config, [flow], { env: { A11Y_TEST_V: 'x' } }), /Mock backend is not answering/); // past the env check; the secret was not required
+});
+
 test('each scan has its own entry with name, url and title read when it ran', async (t) => {
   if (skip) return t.skip(skip);
   const flows = [{ id: 'sc', widths: [1280], steps: [{ goto: '/start' }, { scan: 'first' }, { scan: 'again' }, { click: { role: 'link', name: 'Go' } }, { scan: 'home' }] }];
