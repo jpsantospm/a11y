@@ -4,35 +4,40 @@ import { mkdtempSync, mkdirSync, writeFileSync, readFileSync, readdirSync } from
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { execFileSync } from 'node:child_process';
-import { lsRemoteArgs, updateCheck, localVersion, installedCommit, commitToPin, findProjectDir } from './update-check.mjs';
+import { lsRemoteArgs, updateCheck, localVersion, kitLock, commitToPin, findProjectDir, globalLockPath } from './update-check.mjs';
 import { DEFAULT_SOURCE } from './kit.mjs';
 
 // The mirror as a skills lock names it. Written out here, not imported from kit.mjs: these tests pin the user-facing text.
 const MIRROR = 'jpsantospm/a11y';
 
 // A git hook exports GIT_* variables that would point the temporary repos these tests create at the outer repo.
+// The global skills lock is read from HOME / XDG_STATE_HOME: point them at an empty folder so the developer's own lock never leaks into a test.
+const HOME = mkdtempSync(join(tmpdir(), 'a11y-uc-home-'));
+process.env.HOME = HOME; delete process.env.XDG_STATE_HOME;
+
 for (const k of ['GIT_DIR', 'GIT_INDEX_FILE', 'GIT_WORK_TREE', 'GIT_PREFIX']) delete process.env[k];
 
 const A = 'a'.repeat(40), B = 'b'.repeat(40);
 const dir = () => mkdtempSync(join(tmpdir(), 'a11y-uc-'));
 const lock = (entry, key = 'a11y') => JSON.stringify({ version: 2, skills: { [key]: { sourceType: 'github', computedHash: 'x', ...entry } } });
+const lv = ({ projectDir, ...rest }) => localVersion({ entry: kitLock(projectDir)?.entry, ...rest });
 const base = (over = {}) => ({ projectDir: dir(), skillDir: dir(), env: {}, tmp: dir(), now: 1_000_000, gitHead: () => null, lsRemote: async () => B, ...over });
 
 test('local version: lock commit wins, then git checkout, then unknown', () => {
   const projectDir = dir();
   writeFileSync(join(projectDir, 'skills-lock.json'), lock({ source: MIRROR, commit: A }));
-  assert.deepEqual(localVersion({ projectDir, skillDir: dir(), gitHead: () => B }), { local: A, source: MIRROR });
+  assert.deepEqual(lv({ projectDir, skillDir: dir(), gitHead: () => B }), { local: A, source: MIRROR });
   const p2 = dir();
-  assert.equal(localVersion({ projectDir: p2, skillDir: dir(), gitHead: () => B }).local, B);
-  assert.equal(localVersion({ projectDir: p2, skillDir: dir(), gitHead: () => null }).local, null);
+  assert.equal(lv({ projectDir: p2, skillDir: dir(), gitHead: () => B }).local, B);
+  assert.equal(lv({ projectDir: p2, skillDir: dir(), gitHead: () => null }).local, null);
 });
 
 test('local version: finds a renamed entry by skillName; a lock entry without commit falls through', () => {
   const projectDir = dir();
   writeFileSync(join(projectDir, 'skills-lock.json'), lock({ source: MIRROR, skillName: 'a11y', commit: A }, 'a11y-kit'));
-  assert.equal(localVersion({ projectDir, skillDir: dir(), gitHead: () => null }).local, A);
+  assert.equal(lv({ projectDir, skillDir: dir(), gitHead: () => null }).local, A);
   writeFileSync(join(projectDir, 'skills-lock.json'), lock({ source: MIRROR }));
-  assert.equal(localVersion({ projectDir, skillDir: dir(), gitHead: () => B }).local, B);
+  assert.equal(lv({ projectDir, skillDir: dir(), gitHead: () => B }).local, B);
 });
 
 test('up to date, newer available (with compare URL), unknown local', async () => {
@@ -90,7 +95,7 @@ test('cache is ignored when the local version changed', async () => {
 test('a lock entry with a ref (installed from a branch or tag) is compared with that ref, not HEAD', async () => {
   const projectDir = dir();
   writeFileSync(join(projectDir, 'skills-lock.json'), lock({ source: MIRROR, ref: 'real-run', commit: A }));
-  assert.deepEqual(localVersion({ projectDir, skillDir: dir() }), { local: A, source: MIRROR, ref: 'real-run' });
+  assert.deepEqual(lv({ projectDir, skillDir: dir() }), { local: A, source: MIRROR, ref: 'real-run' });
   const asked = [];
   const out = await updateCheck(base({ projectDir, lsRemote: async (url, ref) => { asked.push(ref); return A; } }));
   assert.deepEqual(asked, ['real-run']);
@@ -104,8 +109,8 @@ test('git HEAD is used only when the kit folder is its own repo root; a copy ins
   git(outer, '-c', 'user.name=t', '-c', 'user.email=t@t', 'commit', '-q', '--allow-empty', '-m', 'x');
   const inner = join(outer, 'vendor', 'a11y');
   mkdirSync(inner, { recursive: true });
-  assert.equal(localVersion({ projectDir: dir(), skillDir: inner }).local, null);
-  assert.match(localVersion({ projectDir: dir(), skillDir: outer }).local, /^[0-9a-f]{40}$/);
+  assert.equal(lv({ projectDir: dir(), skillDir: inner }).local, null);
+  assert.match(lv({ projectDir: dir(), skillDir: outer }).local, /^[0-9a-f]{40}$/);
 });
 
 test('a failed check is cached for the day: the failure line shows once, --force tries again', async () => {
@@ -179,7 +184,7 @@ test('compares the project\'s kit.commit too: behind says to update the skill an
   assert.match(await updateCheck(base({ projectDir: g })), /the pin \(`kit.commit`\) behind/);
 });
 
-test('commitToPin: kit.commit, then the lock, then the public repo\'s head (global install)', async () => {
+test('commitToPin: kit.commit, then the lock, then the public repo\'s head (no commit in a lock entry)', async () => {
   const d = dir();
   const never = async () => { throw new Error('no network expected'); };
   writeFileSync(join(d, 'a11y.config.json'), JSON.stringify({ kit: { commit: A } }));
@@ -190,19 +195,19 @@ test('commitToPin: kit.commit, then the lock, then the public repo\'s head (glob
   const g = dir();
   const r = await commitToPin({ cwd: g, lsRemote: async (url) => { assert.equal(url, DEFAULT_SOURCE); return A; } });
   assert.equal(r.commit, A);
-  assert.match(r.note, /public repo's current commit \(global install/);
+  assert.match(r.note, /public repo's current commit \(no commit in a lock entry/);
   assert.deepEqual(await commitToPin({ cwd: g, lsRemote: never }), { commit: null, note: null });
 });
 
-test('installedCommit: the lock commit, found walking up from a subfolder; null without one', () => {
+test('kitLock: the lock commit, found walking up from a subfolder; null without one', () => {
   const project = dir();
   const sub = join(project, 'apps', 'web');
   mkdirSync(sub, { recursive: true });
-  assert.equal(installedCommit(sub), null);
+  assert.equal(kitLock(sub)?.entry?.commit ?? null, null);
   writeFileSync(join(project, 'skills-lock.json'), lock({ source: MIRROR, commit: A }));
-  assert.equal(installedCommit(sub), A);
+  assert.equal(kitLock(sub).entry.commit, A);
   writeFileSync(join(project, 'skills-lock.json'), lock({ source: MIRROR }));
-  assert.equal(installedCommit(sub), null);
+  assert.equal(kitLock(sub)?.entry?.commit ?? null, null);
 });
 
 test('a local-path lock without a commit: says it cannot compare, does not ask to reinstall', async () => {
@@ -315,4 +320,93 @@ test('a lock-only form in kit.source is refused like any invalid config source: 
   const r = await commitToPin({ cwd: d, lsRemote: async (url) => { assert.equal(url, DEFAULT_SOURCE); return A; } });
   assert.equal(r.commit, A);
   assert.match(r.note, /kit\.source is not a valid source/);
+});
+
+// ---- the skills CLI's global lock ----
+const globalLock = (entry, key = 'a11y') => JSON.stringify({ version: 3, skills: { [key]: { source: MIRROR, sourceType: 'github', sourceUrl: `https://github.com/${MIRROR}.git`, skillPath: 'skills/a11y/SKILL.md', ...entry } }, dismissed: {}, lastSelectedAgents: [] });
+const putGlobal = (content, { xdg = false } = {}) => {
+  const root = dir();
+  const file = xdg ? join(root, 'skills', '.skill-lock.json') : join(root, '.agents', '.skill-lock.json');
+  mkdirSync(join(file, '..'), { recursive: true });
+  writeFileSync(file, content);
+  return xdg ? { env: { XDG_STATE_HOME: root }, home: dir() } : { env: {}, home: root };
+};
+const lockedProject = (entry) => { const d = dir(); writeFileSync(join(d, 'skills-lock.json'), lock(entry)); return d; };
+
+test('global lock path: XDG_STATE_HOME/skills/.skill-lock.json when set, else ~/.agents/.skill-lock.json', () => {
+  assert.equal(globalLockPath({ env: { XDG_STATE_HOME: '/x/state' }, home: '/h' }), join('/x/state', 'skills', '.skill-lock.json'));
+  assert.equal(globalLockPath({ env: {}, home: '/h' }), join('/h', '.agents', '.skill-lock.json'));
+  assert.equal(globalLockPath(), join(HOME, '.agents', '.skill-lock.json'), 'defaults read HOME at call time');
+});
+
+test('a global install: found via XDG_STATE_HOME and via the home folder; says which place', () => {
+  for (const xdg of [true, false]) {
+    const where = putGlobal(globalLock({ commit: A }), { xdg });
+    const found = kitLock(dir(), where);
+    assert.equal(found.place, 'global');
+    assert.equal(found.dir, null);
+    assert.equal(found.entry.commit, A);
+  }
+  assert.equal(kitLock(dir(), { env: {}, home: dir() }), null);
+  assert.equal(kitLock(lockedProject({ source: MIRROR, commit: B }), putGlobal(globalLock({ commit: A }))).place, 'project');
+});
+
+test('a renamed entry (skillName) is found in the global lock', () => {
+  const where = putGlobal(globalLock({ skillName: 'a11y', commit: A }, 'a11y-kit'));
+  assert.equal(kitLock(dir(), where).entry.commit, A);
+});
+
+test('update-check with a global install: compares its commit and says to update globally', async () => {
+  const where = putGlobal(globalLock({ commit: A }));
+  assert.match(await updateCheck(base({ ...where, lsRemote: async () => A })), /up to date/i);
+  const out = await updateCheck(base({ ...where }));
+  assert.match(out, /npx skills update -g a11y/);
+  assert.match(out, new RegExp(`compare/${A}...${B}`));
+  const project = await updateCheck(base({ projectDir: lockedProject({ source: MIRROR, commit: A }), ...where }));
+  assert.match(project, /npx skills update a11y`/);
+  assert.doesNotMatch(project, / -g /);
+});
+
+test('a project lock with the kit wins over the global lock; the global one is not read', async () => {
+  const where = putGlobal(globalLock({ commit: B }));
+  const projectDir = lockedProject({ source: MIRROR, commit: A });
+  assert.match(await updateCheck(base({ projectDir, ...where, lsRemote: async () => A })), /up to date/i);
+  assert.equal(kitLock(projectDir, where).place, 'project');
+  // a project lock without an entry for the kit falls through to the global one
+  const other = dir(); writeFileSync(join(other, 'skills-lock.json'), JSON.stringify({ version: 1, skills: { other: { source: 'x/y', commit: A } } }));
+  assert.equal(kitLock(other, where).place, 'global');
+});
+
+test('a global lock with a local-folder source: no remote to compare', async () => {
+  const where = putGlobal(globalLock({ source: '/some/local/a11y', sourceType: 'local' }));
+  assert.match(await updateCheck(base({ ...where, lsRemote: async () => { throw new Error('no network expected'); } })), /local folder/);
+});
+
+test('kit.commit still wins over a global install: compared, and pinned', async () => {
+  const where = putGlobal(globalLock({ commit: A }));
+  const projectDir = dir();
+  const C = 'c'.repeat(40);
+  writeFileSync(join(projectDir, 'a11y.config.json'), JSON.stringify({ kit: { commit: C } }));
+  assert.match(await updateCheck(base({ projectDir, ...where, lsRemote: async () => A })), /the pin \(`kit.commit`\) behind/);
+  assert.deepEqual(await commitToPin({ cwd: projectDir, ...where, lsRemote: async () => { throw new Error('no'); } }), { commit: C, note: null });
+});
+
+test('no entry in either place, or an unreadable global lock: cannot tell; never throws', async () => {
+  const msg = /Can.t tell.*no lock entry in the project's skills-lock\.json or the global skills lock/;
+  assert.match(await updateCheck(base({ env: {}, home: dir() })), msg);
+  for (const bad of ['{ not json', 'null', '[]', JSON.stringify({ skills: 5 })]) {
+    assert.match(await updateCheck(base(putGlobal(bad))), msg);
+    assert.match(await updateCheck(base(putGlobal(bad, { xdg: true }))), msg);
+  }
+});
+
+test('commitToPin pins to the global install\'s commit and says so', async () => {
+  const where = putGlobal(globalLock({ commit: A }));
+  const never = async () => { throw new Error('no network expected'); };
+  const r = await commitToPin({ cwd: dir(), ...where, lsRemote: never });
+  assert.equal(r.commit, A);
+  assert.match(r.note, /global install/);
+  assert.deepEqual(await commitToPin({ cwd: lockedProject({ source: MIRROR, commit: B }), ...where, lsRemote: never }), { commit: B, note: null });
+  const bad = putGlobal('{ nope');
+  assert.equal((await commitToPin({ cwd: dir(), ...bad, lsRemote: async () => A })).commit, A);
 });

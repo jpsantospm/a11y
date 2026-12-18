@@ -5,7 +5,7 @@ import { writeFileSync, existsSync, realpathSync } from 'node:fs';
 import { execFile, execFileSync } from 'node:child_process';
 import { promisify } from 'node:util';
 import { createHash } from 'node:crypto';
-import { tmpdir } from 'node:os';
+import { tmpdir, homedir } from 'node:os';
 import { join, dirname, resolve } from 'node:path';
 import { runIfMain } from './cli.mjs';
 import { readJson } from './json.mjs';
@@ -16,11 +16,31 @@ const DAY = 24 * 3600 * 1000;
 const FAILED = "Couldn't check for kit updates (offline or no access).";
 const run = promisify(execFile);
 
-/** The `skills` CLI lock entry for this kit: keyed by name, or installed under another name (`skillName`). */
-function lockEntry(projectDir) {
-  const skills = readJson(join(projectDir, 'skills-lock.json'))?.skills;
-  if (!skills) return null;
+/** The `skills` CLI lock entry for this kit in a lock's `skills` map: keyed by name, or installed under another name (`skillName`). */
+const entryIn = (lock) => {
+  const skills = lock?.skills;
+  if (!skills || typeof skills !== 'object') return null;
   return skills[SKILL] ?? Object.values(skills).find((e) => e?.skillName === SKILL) ?? null;
+};
+
+const projectEntry = (projectDir) => entryIn(readJson(join(projectDir, 'skills-lock.json')));
+
+/** Where a kit lock entry came from. */
+export const LOCK_PLACE = Object.freeze(/** @type {const} */ ({ project: 'project', global: 'global' }));
+
+/** The skills CLI's global lock (`skills add -g`): `$XDG_STATE_HOME/skills/.skill-lock.json` when set, else `~/.agents/.skill-lock.json`. Read at call time. */
+export const globalLockPath = ({ env = process.env, home = homedir() } = {}) =>
+  env.XDG_STATE_HOME ? join(env.XDG_STATE_HOME, 'skills', '.skill-lock.json') : join(home, '.agents', '.skill-lock.json');
+
+/** The one place that finds the kit's lock entry: the project's skills-lock.json (found walking up from `start`), else the skills CLI's global lock (only read when no project lock has the kit; a missing or unreadable one is just no entry). `dir` is the project root, null for a global entry.
+ * @param {string} start
+ * @param {{ env?: NodeJS.ProcessEnv, home?: string }} [where]
+ * @returns {{ entry: any, place: 'project' | 'global', dir: string | null } | null} */
+export function kitLock(start, where = {}) {
+  const dir = findProjectDir(start);
+  if (dir) return { entry: projectEntry(dir), place: LOCK_PLACE.project, dir };
+  const entry = entryIn(readJson(globalLockPath(where)));
+  return entry ? { entry, place: LOCK_PLACE.global, dir: null } : null;
 }
 
 /** A lock entry for a skill installed from a folder on this machine (no remote to compare with). */
@@ -39,31 +59,25 @@ const gitHeadOf = (dir) => {
 /** The project root: the first folder, walking up from `start` (the working folder, never the kit's own folder: under npx that is a cache), that has a skills-lock.json with an entry for this kit. */
 export function findProjectDir(start) {
   for (let d = resolve(start); ; d = dirname(d)) {
-    if (lockEntry(d)) return d;
+    if (projectEntry(d)) return d;
     if (dirname(d) === d) return null;
   }
 }
 
-/** The commit the kit's skill was installed at (skills-lock.json of the project, found walking up from `start`), or null. The CLI is pinned to it. */
-export function installedCommit(start = process.cwd()) {
-  const dir = findProjectDir(start);
-  return dir ? lockEntry(dir)?.commit ?? null : null;
-}
-
-/** The commit to pin: the project's `kit.commit`, else the skill's lock commit, else the current commit of `kit.source` (default: the public repo; a global install has no lock). */
-export async function commitToPin({ cwd = process.cwd(), lsRemote = lsRemoteHead } = {}) {
+/** The commit to pin: the project's `kit.commit`, else the commit in the skill's lock entry (project, else global), else the current commit of `kit.source` (default: the public repo). */
+export async function commitToPin({ cwd = process.cwd(), lsRemote = lsRemoteHead, ...where } = {}) {
   const pin = kitPin(cwd);
-  const known = pin.commit ?? installedCommit(cwd);
-  if (known) return { commit: known, note: null };
+  if (pin.commit) return { commit: pin.commit, note: null };
+  const found = kitLock(cwd, where);
+  if (found?.entry?.commit) return { commit: found.entry.commit, note: found.place === LOCK_PLACE.global ? "Pinned to the commit of the global install (the skills CLI's global lock)." : null };
   const { url, source, note } = resolveSource(pin.source, 'config');
   let head; try { head = await lsRemote(url); } catch { head = null; }
   if (!FULL_SHA.test(head ?? '')) return { commit: null, note: null };
-  return { commit: head, note: `Pinned to ${source ? `the current commit of ${source}` : "the public repo's current commit"} (global install or local-path source: no commit in a lock).${note}` };
+  return { commit: head, note: `Pinned to ${source ? `the current commit of ${source}` : "the public repo's current commit"} (no commit in a lock entry for the kit).${note}` };
 }
 
-/** { local, source, ref? }: the lock's commit, else the kit folder's own git HEAD, else null. */
-export function localVersion({ projectDir, skillDir, gitHead = gitHeadOf }) {
-  const entry = lockEntry(projectDir);
+/** { local, source, ref? }: the lock entry's commit, else the kit folder's own git HEAD, else null. */
+export function localVersion({ entry, skillDir, gitHead = gitHeadOf }) {
   const source = entry?.sourceUrl ?? entry?.source;
   if (entry?.commit) return { local: entry.commit, source, ...(entry.ref ? { ref: entry.ref } : {}) };
   return { local: gitHead(skillDir), source };
@@ -84,38 +98,39 @@ const cachePath = (projectDir, tmp) => {
   return join(tmp, `a11y-update-check-${createHash('sha256').update(resolve(projectDir)).digest('hex').slice(0, 12)}.json`);
 };
 
-function message(local, pin, remote, slug) {
+function message(local, pin, remote, slug, place) {
   const behind = [['the installed skill', local], ['the pin (`kit.commit`)', pin]].filter(([, c]) => c && c !== remote);
   if (!behind.length) return 'Kit is up to date.';
   const from = local ?? pin;
   const compare = !from ? '' : slug ? ` See what changed: https://github.com/${slug}/compare/${from}...${remote}` : ` Installed ${from}, latest ${remote}.`;
-  return `A newer kit is available (${behind.map(([n]) => n).join(' and ')} behind): update the skill with \`npx skills update a11y\` and re-pin: change \`kit.commit\` in a11y.config.json, then run \`<a11y> ci --write --force\`.${compare}`;
+  return `A newer kit is available (${behind.map(([n]) => n).join(' and ')} behind): update the skill with \`${place === LOCK_PLACE.global ? 'npx skills update -g a11y' : 'npx skills update a11y'}\` and re-pin: change \`kit.commit\` in a11y.config.json, then run \`<a11y> ci --write --force\`.${compare}`;
 }
 
 /** Returns the one line to print, or null for no output (CI). Never throws. */
-export async function updateCheck({ projectDir = process.cwd(), skillDir = resolve(import.meta.dirname, '..'), env = process.env, now = Date.now(), force = false, tmp = tmpdir(), gitHead = gitHeadOf, lsRemote = lsRemoteHead } = {}) {
+export async function updateCheck({ projectDir = process.cwd(), skillDir = resolve(import.meta.dirname, '..'), env = process.env, home = homedir(), now = Date.now(), force = false, tmp = tmpdir(), gitHead = gitHeadOf, lsRemote = lsRemoteHead } = {}) {
   try {
     if (env.CI) return null;
-    // The lock is searched walking up from the working folder only (never from the kit's own folder: under npx that is a cache, and a lock found there would be unrelated).
-    const lockDir = findProjectDir(projectDir) ?? projectDir;
-    const lockVersion = localVersion({ projectDir: lockDir, skillDir, gitHead });
+    // The project lock is searched walking up from the working folder only (never from the kit's own folder: under npx that is a cache, and a lock found there would be unrelated); then the global lock.
+    const found = kitLock(projectDir, { env, home });
+    const place = found?.place;
+    const lockVersion = localVersion({ entry: found?.entry, skillDir, gitHead });
     const { local } = lockVersion;
     const pin = kitPin(projectDir);
     const { url, slug, note, ref } = resolveKitSource(pin.source, lockVersion);
     const say = (line) => (line && note ? line + note : line);
-    if (!local && !pin.commit && isLocalSource(lockEntry(lockDir))) return say("The skill was installed from a local folder, so there is no remote to compare it with; no update check.");
-    if (!local && !pin.commit) return say(`Can't tell which kit version is installed (no commit in skills-lock.json). Reinstall the skill with \`npx skills add ${KIT_SLUG}\` to get update checks.`);
+    if (!local && !pin.commit && isLocalSource(found?.entry)) return say("The skill was installed from a local folder, so there is no remote to compare it with; no update check.");
+    if (!local && !pin.commit) return say(`Can't tell which kit version is installed (no lock entry in the project's skills-lock.json or the global skills lock). Reinstall the skill with \`npx skills add ${KIT_SLUG}\` to get update checks.`);
     const file = cachePath(projectDir, tmp);
     let cached = readJson(file);
     if (cached?.url !== url) cached = null; // the source changed
-    if (!force && cached && cached.local === local && (cached.pin ?? null) === pin.commit && now - cached.checkedAt < DAY && cached.remote) return say(message(local, pin.commit, cached.remote, slug));
+    if (!force && cached && cached.local === local && (cached.pin ?? null) === pin.commit && now - cached.checkedAt < DAY && cached.remote) return say(message(local, pin.commit, cached.remote, slug, place));
     if (!force && cached?.failed && cached.local === local && (cached.pin ?? null) === pin.commit && now - cached.checkedAt < DAY) return null; // already said so today
     const save = (entry) => { try { writeFileSync(file, JSON.stringify(entry) + '\n'); } catch { /* cache is optional */ } };
     let remote;
     try { remote = await lsRemote(url, ref); } catch { remote = null; }
     if (!FULL_SHA.test(remote ?? '')) { save({ checkedAt: now, local, url, ...(pin.commit ? { pin: pin.commit } : {}), remote: null, failed: true }); return say(FAILED); }
     save({ checkedAt: now, local, url, ...(pin.commit ? { pin: pin.commit } : {}), remote });
-    return say(message(local, pin.commit, remote, slug));
+    return say(message(local, pin.commit, remote, slug, place));
   } catch {
     return FAILED;
   }
