@@ -430,6 +430,13 @@ test('stack.app.publicEnv: framework-public prefixes and listed names do not war
   has(bad({ publicEnv: 'A' }), '/stack/app/publicEnv');
 });
 
+test('PUBLIC_ prefix is public only for SvelteKit', () => {
+  const warn = (metaFramework) => { const c = exampleConfig(); c.stack.metaFramework = metaFramework; c.stack.app.env = { PUBLIC_API_KEY: 'k' }; return configWarnings(c); };
+  assert.deepEqual(warn('sveltekit'), []);
+  assert.equal(warn('next').length, 1);
+  assert.equal(warn(undefined).length, 1);
+});
+
 test('locales: the schema accepts a good table and rejects a bad one', () => {
   const c = exampleConfig();
   c.locales = { pt: { pathPrefix: '/pt', cookie: { name: 'lang', value: 'pt' }, acceptLanguage: 'pt-PT', text: { Reject: 'Rejeitar' } }, 'pt-BR': { acceptLanguage: 'pt-BR' } };
