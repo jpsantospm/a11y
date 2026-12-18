@@ -52,7 +52,7 @@ const COMMIT_VAR = '$A11Y_COMMIT';
 
 const SCRIPT_BODY = '# a11y:output-starts-here';
 /** The first line of both generated files. */
-const generatedHeader = (template) => `# Generated from the a11y kit's ${template} by fill.mjs. Edit freely.`;
+const generatedHeader = (template) => `# Generated from the a11y kit's ${template} by fill.mjs.\n# Re-running \`ci --write --force\` overwrites this file: keep changes in a11y.config.json, or edit here and do not regenerate.`;
 
 const unique = (xs) => [...new Set(xs)];
 
@@ -187,6 +187,10 @@ function ciValues(config, { commit, project = { nodeVersionFile: null, packageMa
   if (project.packageManager) used.add('project-install');
   if (hasLint) used.add('lint');
   if (hasWalk) used.add('walk');
+  // The start comment follows the project: a mock (a start command or data states) and the app, the app only, or nothing when there is no app to start.
+  const mock = config.stack?.mockBackend;
+  if (hasWalk && (mock?.start || Object.keys(mock?.states ?? {}).length)) used.add('mock');
+  if (hasWalk && app.start) used.add('app');
   return {
     used, hasLint, hasWalk, project, report, pmName: project.packageManager, env: ciEnvNames(config, hasWalk),
     a11y: kitCommand(COMMIT_VAR, source), lintCommand: expandKit(lint.command, COMMIT_VAR, source),
