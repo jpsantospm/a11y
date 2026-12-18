@@ -46,12 +46,12 @@ export function prefixPath(path, prefix) {
 
 const translate = (value, text) => (typeof value === 'string' && Object.hasOwn(text, value) ? text[value] : value);
 
-/** A copy of `step` whose locator `name`, `label` and `text` are replaced when they are a key of `text` (exact match); `fill` values, `scan` labels, `ariaSnapshot` names and everything else stay. */
+/** A copy of `step` whose locator `name`, `label` and `text`, and a `select` step's `option`, are replaced when they are a key of `text` (exact match); `fill` values, `scan` labels, `ariaSnapshot` names and everything else stay. */
 export function translateStep(step, text = {}) {
   const found = locatorOf(step);
   if (!found) return step;
   const spec = Object.fromEntries(Object.entries(found.spec).map(([k, v]) => [k, LOCATOR_TEXT_KEYS.includes(k) ? translate(v, text) : v]));
-  return { ...step, [found.action]: spec };
+  return { ...step, [found.action]: spec, ...(typeof step.option === 'string' && { option: translate(step.option, text) }) };
 }
 
 /** The strings of a flow's locators that the `text` map can translate. @returns {Set<string>} */
@@ -59,6 +59,7 @@ export function usedTexts(flow) {
   const used = new Set();
   for (const step of flow.steps) {
     const spec = locatorOf(step)?.spec;
+    if (typeof step.option === 'string') used.add(step.option);
     if (spec) for (const k of LOCATOR_TEXT_KEYS) if (typeof spec[k] === 'string') used.add(spec[k]);
   }
   return used;

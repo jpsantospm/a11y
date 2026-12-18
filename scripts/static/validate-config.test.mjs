@@ -314,6 +314,18 @@ test('goto takes expectStatus (a status number); other steps do not', () => {
   assert.notDeepEqual(validateConfig(c), []);
 });
 
+test('check and uncheck take a locator; select needs a locator and a non-empty option', () => {
+  const c = exampleConfig();
+  for (const step of [{ check: { label: 'I agree' } }, { uncheck: { role: 'checkbox', name: 'News', nth: 1 } }, { select: { label: 'Country' }, option: 'Portugal' }]) {
+    c.flows[0].steps[0] = step;
+    assert.deepEqual(validateConfig(c), [], JSON.stringify(step));
+  }
+  for (const step of [{ select: { label: 'Country' } }, { select: { label: 'Country' }, option: '' }, { check: { label: 'A' }, option: 'x' }, { check: { exact: true } }, { option: 'x' }]) {
+    c.flows[0].steps[0] = step;
+    assert.notDeepEqual(validateConfig(c), [], JSON.stringify(step));
+  }
+});
+
 test('a step may carry a todo note', () => {
   const c = exampleConfig(); c.flows[0].steps[0].todo = 'confirm the heading name';
   assert.deepEqual(validateConfig(c), []);

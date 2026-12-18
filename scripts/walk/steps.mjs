@@ -3,9 +3,10 @@ import { waitForUrl } from '../http.mjs';
 
 const LOCATOR_KEYS = ['role', 'label', 'text', 'testId', 'css'];
 /** The step actions that take a locator, and the locator fields that hold an accessible name or text (role's `name`, `label`, `text`). */
-export const LOCATOR_ACTIONS = Object.freeze(['click', 'fill', 'waitFor', 'ariaSnapshot']);
+export const LOCATOR_ACTIONS = Object.freeze(['click', 'check', 'uncheck', 'select', 'fill', 'waitFor', 'ariaSnapshot']);
 export const LOCATOR_TEXT_KEYS = Object.freeze(['name', 'label', 'text']);
-const ACTIONS = ['goto', 'click', 'fill', 'press', 'waitFor', 'scan', 'ariaSnapshot'];
+const CAN_NAVIGATE = new Set(['click', 'check', 'uncheck', 'select']);
+const ACTIONS = ['goto', 'click', 'check', 'uncheck', 'select', 'fill', 'press', 'waitFor', 'scan', 'ariaSnapshot'];
 
 /** Pure: the locator of a step, `{ action, spec }`, or undefined for a step without one (goto, press, scan). */
 export function locatorOf(step) {
@@ -61,7 +62,13 @@ export function describeStep(step) {
   if (!action) throw new Error(`Unknown step: ${JSON.stringify(step)}. Actions: ${ACTIONS.join(', ')}`);
   const arg = step[action];
   if (action === 'fill') return { action, text: `fill ${JSON.stringify(arg)} with ${step.valueEnv ? `$${step.valueEnv}` : 'a value'}` };
+  if (action === 'select') return { action, text: `select ${JSON.stringify(arg)} option ${JSON.stringify(step.option)}` };
   return { action, text: `${action} ${typeof arg === 'string' ? arg : JSON.stringify(arg)}` };
+}
+
+/** A Playwright failure of a form step, restated with the step first: `check {"label":"X"}: Not a checkbox or radio button`. */
+function namedError(step, e) {
+  return new Error(`${describeStep(step).text}: ${String(e.message).split('\n')[0].replace(/^locator\.\w+: (Error: )?/, '')}`);
 }
 
 /**
@@ -98,7 +105,17 @@ export function stepperFor(page, { baseUrl = '', env = process.env, errorText = 
     else if (action === 'press') await page.keyboard.press(arg);
     else if (action === 'waitFor') await resolveLocator(page, arg).waitFor();
     else if (action === 'click') { const l = resolveLocator(page, arg); await l.click(); lastClick = l; }
-    else if (action === 'fill') {
+    else if (action === 'check') await resolveLocator(page, arg).check().catch((e) => { throw namedError(step, e); });
+    else if (action === 'uncheck') await resolveLocator(page, arg).uncheck().catch((e) => { throw namedError(step, e); });
+    else if (action === 'select') {
+      if (typeof step.option !== 'string' || step.option === '') throw new Error('select needs a non-empty `option` (the visible label of the option)');
+      const l = resolveLocator(page, arg);
+      // Looked up first: selectOption would wait its whole timeout for an option that is not there.
+      const labels = await l.evaluate((el) => (el instanceof HTMLSelectElement ? Array.from(el.options, (o) => o.label.trim()) : null));
+      if (!labels) throw new Error(`select: ${describeLocator(arg)} is not a <select>`);
+      if (!labels.includes(step.option.trim())) throw new Error(`select: no option labelled ${JSON.stringify(step.option)} in ${describeLocator(arg)} (options: ${labels.map((x) => JSON.stringify(x)).join(', ')})`);
+      await l.selectOption({ label: step.option }).catch((e) => { throw namedError(step, e); });
+    } else if (action === 'fill') {
       let value = step.value;
       if (step.valueEnv !== undefined) {
         value = env[step.valueEnv];
@@ -113,7 +130,8 @@ export function stepperFor(page, { baseUrl = '', env = process.env, errorText = 
       const { action, text } = describeStep(step);
       if (action === 'ariaSnapshot') return snapshot(step);
       log(`  ${text}`);
-      if (action === 'goto' || action === 'click') { response = undefined; expectStatus = step.expectStatus; }
+      // A control that submits on change (an auto-submitting select) can navigate too: its answer is checked like a click's.
+      if (action === 'goto' || CAN_NAVIGATE.has(action)) { response = undefined; expectStatus = step.expectStatus; }
       await act(step, action);
       const isScan = action === 'scan';
       const checkpoint = isScan || action === 'waitFor';
@@ -124,7 +142,7 @@ export function stepperFor(page, { baseUrl = '', env = process.env, errorText = 
         if (seen) throw new Error(`landed on the app's error page (saw "${seen}"): the app or its backend is not in the state this flow needs`);
       }
       if (action === 'goto') requested = new URL(step.goto, baseUrl || undefined).href;
-      else if (action === 'click') requested = undefined;
+      else if (CAN_NAVIGATE.has(action)) requested = undefined;
       if (!isScan) return { kind: 'none' };
       const asked = requested;
       requested = undefined;

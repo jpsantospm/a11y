@@ -24,6 +24,7 @@ const PAGES = {
   '/start': '<html lang="en"><head><title>Start</title></head><body><main><h1>Start</h1><a href="/slow200">Go</a></main></body></html>',
   '/mid': '<html lang="en"><head><title>m</title></head><body><main><h1>Mid</h1><script>if(document.cookie.includes("s=1"))document.cookie="t=1; path=/"</script></main></body></html>',
   '/top': '<html lang="en"><head><title>t</title></head><body><main><h1>Top</h1><script>if(!document.cookie.includes("t=1"))document.body.insertAdjacentHTML("beforeend","<img src=x.png>")</script></main></body></html>',
+  '/form': '<html lang="en"><head><title>f</title></head><body><main><h1>Form</h1><label><input type="checkbox" id="terms"> I agree</label><label><input type="checkbox" id="news" checked> Newsletter</label><label for="c">Country</label><select id="c"><option>Spain</option><option>Portugal</option></select><p id="out"></p><button onclick="out.textContent=[terms.checked,news.checked,c.value].join()">Send</button></main></body></html>',
   '/app': '<html lang="en"><head><title>a</title></head><body><main><h1>App</h1><script>if(!document.cookie.includes("s=1"))document.body.insertAdjacentHTML("beforeend","<img src=x.png>")</script></main></body></html>',
 };
 before(async () => {
@@ -114,6 +115,22 @@ test('a walk checks the flows\' valueEnv but not stack.app.secretEnv (the app is
   const config = { flows: [flow], stack: { app: { baseUrl: 'http://x.test', secretEnv: ['A11Y_TEST_S'] }, mockBackend: { start: 'x', ready: 'http://127.0.0.1:1/health' } } };
   await assert.rejects(walkWithDefaults(config, [flow], { env: {} }), /^Error: Environment variables not set: A11Y_TEST_V$/);
   await assert.rejects(walkWithDefaults(config, [flow], { env: { A11Y_TEST_V: 'x' } }), /Mock backend is not answering/); // past the env check; the secret was not required
+});
+
+test('check, uncheck and select act on a form; a wrong target or option fails the flow with a clear message', async (t) => {
+  if (skip) return t.skip(skip);
+  const flows = [
+    { id: 'form', widths: [1280], steps: [{ goto: '/form' }, { check: { label: 'I agree' } }, { uncheck: { label: 'Newsletter' } }, { select: { label: 'Country' }, option: 'Portugal' }, { click: { role: 'button', name: 'Send' } }, { waitFor: { text: 'true,false,Portugal', exact: true } }, { scan: 'sent' }] },
+    { id: 'not-a-checkbox', widths: [1280], steps: [{ goto: '/form' }, { check: { role: 'button', name: 'Send' } }, { scan: 'never' }] },
+    { id: 'no-option', widths: [1280], steps: [{ goto: '/form' }, { select: { label: 'Country' }, option: 'Atlantis' }, { scan: 'never' }] },
+  ];
+  const results = await walkWithDefaults({ flows, stack: { app: { baseUrl: base } } }, flows, { only: ['axe'] });
+  const by = Object.fromEntries(results.map((r) => [r.flow, r]));
+  assert.deepEqual(by.form.errors, []);
+  assert.deepEqual(by.form.checkpoints, ['sent']);
+  assert.match(by['not-a-checkbox'].errors[0], /^1280px: check \{"role":"button","name":"Send"\}: Not a checkbox or radio button$/);
+  assert.deepEqual(by['not-a-checkbox'].checkpoints, []);
+  assert.match(by['no-option'].errors[0], /select: no option labelled "Atlantis" in getByLabel\("Country"\) \(options: "Spain", "Portugal"\)/);
 });
 
 test('each scan has its own entry with name, url and title read when it ran', async (t) => {
