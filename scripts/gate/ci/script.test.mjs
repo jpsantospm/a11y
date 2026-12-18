@@ -4,7 +4,7 @@ import { readFileSync, writeFileSync, mkdtempSync, existsSync, mkdirSync, chmodS
 import { spawnSync } from 'node:child_process';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { fillScript as fillWith, fillTemplate, KIT_NODE_MAJOR } from './fill.mjs';
+import { fillScript as fillWith, fillTemplate, parseBlocks, render, KIT_NODE_MAJOR } from './fill.mjs';
 import { exampleConfig } from '../../config.test-helper.mjs';
 
 // A git hook exports GIT_* variables that would point the temporary repos these tests create at the outer repo.
@@ -280,4 +280,48 @@ test('localized flows: a main flow and its setup that list the same locale need 
   const text = fillScript(config, { project: npm });
   assert.match(text, /for name in HOME_CODE SETUP_USER; do/);
   assert.doesNotMatch(text, /OTHER_SECRET/);
+});
+
+test('walk script refuses Alpine (exit 2) before installing anything; a lint-only script has no guard', () => {
+  const text = fillScript(walkConfig, { project: npm });
+  const guard = text.indexOf('/etc/alpine-release');
+  assert.notEqual(guard, -1);
+  assert.ok(guard < text.search(/^npx .* install-browser --with-deps$/m));
+  assert.match(text, /if \[ -e \/etc\/alpine-release \]; then\n  echo "a11y-gate: [^"]*Debian-based[^"]*node:24-bookworm-slim[^"]*mcr\.microsoft\.com\/playwright[^"]*not -alpine[^"]*" >&2\n  exit 2\nfi/);
+  assert.doesNotMatch(fillScript(lintOnlyConfig, { project: npm }), /alpine/i);
+  assert.doesNotMatch(fillTemplate(workflowTemplate, walkConfig, { commit: COMMIT, project: npm }), /alpine/i);
+});
+
+test('the start comment follows the project: mock and app, app only, or nothing', () => {
+  const withMock = { ...walkConfig, stack: { ...walkConfig.stack, mockBackend: { start: 'npm run mock' } } };
+  const wf = (c) => fillTemplate(workflowTemplate, c, { commit: COMMIT, project: npm });
+  assert.match(fillScript(withMock, { project: npm }), /starts the mock and the app for each data state and stops them/);
+  assert.match(wf(withMock), /starts the mock and the app for each data state/);
+  const plain = fillScript(walkConfig, { project: npm });
+  assert.match(plain, /The gate itself starts the app and stops it/);
+  assert.doesNotMatch(plain, /mock/);
+  assert.doesNotMatch(wf(walkConfig), /mock/);
+  assert.match(wf(walkConfig), /starts the app \(stack\.app\.setup and stack\.app\.start in the config\) and stops it/);
+  // No app to start (walking a URL): nothing about starting. Rendered from the blocks directly, as ci refuses this config today.
+  const bare = render(parseBlocks(readFileSync(join(import.meta.dirname, 'a11y-gate.sh'), 'utf8')), new Set(['walk'])).join('\n');
+  assert.doesNotMatch(bare, /starts the/);
+  assert.match(bare, /install-browser/);
+});
+
+test('generated header does not claim "Edit freely"; the bump comments carry the full pinned command', () => {
+  for (const out of [fillScript(walkConfig, { project: npm }), fillTemplate(workflowTemplate, walkConfig, { commit: COMMIT, project: npm })]) {
+    assert.doesNotMatch(out, /Edit freely/);
+    assert.match(out, /^# Generated from .*\n# Re-running `ci --write --force` overwrites this file: keep changes in a11y\.config\.json, or edit here and do not regenerate\./m);
+    assert.match(out, /re-run `npx -y github:jpsantospm\/a11y#\$A11Y_COMMIT a11y ci /);
+  }
+});
+
+test('no raw <a11y> and no unfilled <PLACEHOLDER> in either output, also with kit.source', () => {
+  const withSource = { ...walkConfig, kit: { source: 'git+https://git.example.com/team/a11y.git' } };
+  for (const c of [walkConfig, withSource, lintOnlyConfig]) {
+    for (const out of [fillScript(c, { project: npm }), fillTemplate(workflowTemplate, c, { commit: COMMIT, project: npm })]) {
+      assert.doesNotMatch(out, /<a11y>|<[A-Z0-9_]+>/);
+    }
+  }
+  assert.match(fillScript(withSource, { project: npm }), /re-run `npx -y git\+https:\/\/git\.example\.com\/team\/a11y\.git#\$A11Y_COMMIT a11y ci --script --write --force`/);
 });

@@ -10,7 +10,7 @@
 set -euo pipefail
 cd "$(dirname "${BASH_SOURCE[0]}")"
 
-# The kit commit, set once: it is `kit.commit` in a11y.config.json. To bump it, change that and re-run `<a11y> ci --script --write --force`.
+# The kit commit, set once: it is `kit.commit` in a11y.config.json. To bump it, change that and re-run `<A11Y> ci --script --write --force`.
 A11Y_COMMIT=<COMMIT>
 
 # Node: the kit needs <NODE_MAJOR> or later.
@@ -58,7 +58,20 @@ if [ "$code" -ge 2 ]; then exit "$code"; fi
 # a11y:end
 
 # a11y:block walk
-# The kit's browser. The gate itself starts the mock and the app for each data state and stops them; their logs are in `.a11y/`.
+# The walk's Chromium needs glibc and `install-browser --with-deps` uses apt, so an Alpine image cannot run it.
+if [ -e /etc/alpine-release ]; then
+  echo "a11y-gate: this is an Alpine image. The walk needs a Debian-based image (node:24, node:24-bookworm-slim, or the Playwright image mcr.microsoft.com/playwright), not -alpine: its Chromium needs glibc and install-browser --with-deps uses apt." >&2
+  exit 2
+fi
+
+# The kit's browser.
+# a11y:block mock
+# The gate itself starts the mock and the app for each data state and stops them; their logs are in `.a11y/`.
+# a11y:else
+# a11y:block app
+# The gate itself starts the app and stops it; its log is in `.a11y/`.
+# a11y:end
+# a11y:end
 <A11Y> install-browser --with-deps
 # a11y:end
 
