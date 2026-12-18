@@ -58,7 +58,7 @@ export function pairUp(items, pool) {
  * newFailures: required findings not in the file. stale: file entries whose finding is gone.
  * downgraded: file entries whose finding (same id) is still there but no longer `required`: they no longer gate, and are not stale.
  * retired: file entries, with no finding, for a rule `rendered-html` now leaves to axe (`AXE_COVERED`): not stale, never failing. An entry has no source, so only a rule
- * whose axe twin has another name counts (`wcag/h37` → `image-alt`); a same-named one (`area-alt`) is axe's own entry, and stays stale when its finding is gone.
+ * whose axe twin has another name counts (`wcag/h37` → `image-alt`); a same-named one (`area-alt`) counts only when another entry of the same rule, flow and checkpoint still pairs with a finding (the axe twin is there), else it is axe's own entry and stays stale.
  * accepted: findings the file covers. ignored: recommended, optional and needs-human (never fail).
  */
 export function compare(findings, knownFailures) {
@@ -77,7 +77,14 @@ export function compare(findings, knownFailures) {
   const into = pairUp(unused, ignored); // the same pairing as the gate: a volatile target moves between walks
   const downgraded = unused.flatMap((e, k) => (into[k] >= 0 ? [{ ...e, severity: ignored[into[k]].severity }] : [])); // the entry as it reads now: its finding's current severity
   const gone = unused.filter((_, k) => into[k] < 0);
-  const retiredTo = (e) => AXE_COVERED[e.rule]?.axe !== e.rule ? AXE_COVERED[e.rule]?.axe : undefined;
+  const paired = [...knownFailures.filter((_, j) => used.has(j)), ...unused.filter((_, k) => into[k] >= 0)]; // entries that still pair with a current finding
+  // An entry has no source. `wcag/h37` → `image-alt` has another name in axe, so it can only be the rendered-html one. A same-named rule (`area-alt`) is axe's own,
+  // unless its twin is there: another entry of the same rule, flow and checkpoint that still pairs with a finding.
+  const retiredTo = (e) => {
+    const axe = AXE_COVERED[e.rule]?.axe;
+    if (!axe) return undefined;
+    return axe !== e.rule || paired.some((p) => p.rule === e.rule && p.flow === e.flow && p.checkpoint === e.checkpoint) ? axe : undefined;
+  };
   const retired = gone.flatMap((e) => (retiredTo(e) ? [{ ...e, axe: retiredTo(e) }] : []));
   const stale = gone.filter((e) => !retiredTo(e));
   return { newFailures, stale, downgraded, retired, accepted, ignored };
