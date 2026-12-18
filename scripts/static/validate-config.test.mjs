@@ -411,10 +411,23 @@ test('looksLikeSecretName: a token of the name ends in KEY, SECRET, TOKEN, PASS,
 test('stack.app.env: a secret-looking name with a value warns; an empty value does not; a name also in secretEnv warns', () => {
   const warn = (app) => { const c = exampleConfig(); Object.assign(c.stack.app, app); return configWarnings(c).join('\n'); };
   for (const name of ['CAPTCHA_SECRET_KEY', 'API_TOKEN', 'DB_PASSWORD', 'SMTP_PASS']) {
-    assert.match(warn({ env: { [name]: 'x' } }), new RegExp(`/stack/app/env/${name}: looks like a secret; values here are committed: move it to stack.app.secretEnv and set it from the CI's secrets`));
+    assert.match(warn({ env: { [name]: 'x' } }), new RegExp(`/stack/app/env/${name}: looks like a secret; values here are committed: move it to stack.app.secretEnv and set it from the CI's secrets, or list it in stack.app.publicEnv if the value is public on purpose`));
   }
   assert.equal(warn({ env: { CAPTCHA_SECRET_KEY: '', MAIL_MOCK: 'true' } }), '');
   assert.match(warn({ env: { A: '1' }, secretEnv: ['A'] }), /\/stack\/app\/env\/A: also in stack\.app\.secretEnv; keep it in one place/);
+});
+
+test('stack.app.publicEnv: framework-public prefixes and listed names do not warn; misuse warns; the schema checks names', () => {
+  const warn = (app) => { const c = exampleConfig(); Object.assign(c.stack.app, app); return configWarnings(c); };
+  assert.deepEqual(warn({ env: { NEXT_PUBLIC_RECAPTCHA_PUBLIC_KEY: 'k', VITE_API_KEY: 'k', EXPO_PUBLIC_TOKEN: 't', RECAPTCHA_SECRET_KEY: 'k' }, publicEnv: ['RECAPTCHA_SECRET_KEY'] }), []);
+  assert.match(warn({ env: { RECAPTCHA_SECRET_KEY: 'k' } }).join('\n'), /: looks like a secret; values here are committed: move it to stack\.app\.secretEnv and set it from the CI's secrets, or list it in stack\.app\.publicEnv if the value is public on purpose/);
+  assert.equal(warn({ env: { Next_Public_KEY: 'k' } }).length, 1, 'prefix is case-sensitive');
+  assert.match(warn({ env: { A: '1' }, publicEnv: ['B'] }).join('\n'), /\/stack\/app\/publicEnv\/0: "B" is not in stack\.app\.env/);
+  assert.match(warn({ env: { A: '1' }, publicEnv: ['A'], secretEnv: ['A'] }).join('\n'), /\/stack\/app\/publicEnv\/0: "A" is also in stack\.app\.secretEnv/);
+  const bad = (patch) => { const c = exampleConfig(); Object.assign(c.stack.app, patch); return validateConfig(c); };
+  has(bad({ publicEnv: ['A', 'A'] }), '/stack/app/publicEnv');
+  has(bad({ publicEnv: ['not a name'] }), '/stack/app/publicEnv/0');
+  has(bad({ publicEnv: 'A' }), '/stack/app/publicEnv');
 });
 
 test('locales: the schema accepts a good table and rejects a bad one', () => {

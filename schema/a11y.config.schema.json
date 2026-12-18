@@ -333,6 +333,14 @@
               },
               "description": "Optional. Names (never values) of env vars the app needs from the CI's secrets or the developer's shell. The gate stops before starting the app if one is unset or empty; it checks them only when it starts the app itself (not with --no-stack or on a walk)."
             },
+            "publicEnv": {
+              "type": "array",
+              "uniqueItems": true,
+              "items": {
+                "$ref": "#/$defs/envName"
+              },
+              "description": "Optional. Names in stack.app.env whose values are public on purpose (for example a provider's published test key): validate does not warn that they look like secrets. Names with a framework-public prefix (NEXT_PUBLIC_, VITE_, \u2026) never warn. Changes nothing at runtime."
+            },
             "errorText": {
               "type": "array",
               "minItems": 1,
