@@ -180,7 +180,7 @@ export async function main(argv = process.argv.slice(2), { stdout = process.stdo
   const res = await runGate({
     walk: lintOnly ? undefined : async () => { const w = await walkIn(flows); walked = asWalk(w).results ?? []; return w; },
     confirm: lintOnly ? undefined : (ids) => { report.info(`Walking again to confirm: ${ids.join(', ')}`); return walkIn(flows.filter((f) => ids.includes(f.id)), 'confirm'); },
-    lint: values.lint.length ? () => readLintReportFiles(values.lint) : undefined,
+    lint: values.lint.length ? () => readLintReportFiles(values.lint, { target: config.target }) : undefined,
     knownFailures, knownFailuresPath: kfPath, snapshotsDir: config.docs.snapshots, updateSnapshots, baseRef: values['base-ref'], configFlows: localizedFlows(config).map((f) => f.id),
     newEntriesPath, baseKnown: values['base-ref'] ? knownFailuresAt(values['base-ref'], kfPath) : undefined,
     seed: values.seed ? { file: kfPath, force: values.force, dryRun: values['dry-run'], reason: 'Seeded from the first audit', ticket: '', today: new Date().toISOString().slice(0, 10) } : undefined,

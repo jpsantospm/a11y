@@ -9,7 +9,7 @@ Lint reads source, not the page. It misses contrast, focus order, reflow and wha
 ## How the gate uses lint
 
 - The gate reads two report formats: ESLint JSON and html-validate JSON (`gate.mjs --lint <report>`, repeatable; the format is detected from the content).
-- A lint **error** is a `required` finding, a **warning** is `recommended` (`findings.md`). Only `required` fails the gate.
+- A lint **warning** is `recommended`. A lint **error** is `required` only when a WCAG criterion the rule cites is within the project's `target`, otherwise `recommended` (`findings.md`); the kit knows the criteria of the jsx-a11y and html-validate `wcag/h*` rules only. Only `required` fails the gate.
 - Config: `stack.lint` = `{ tool: "eslint" | "html-validate" | "none", config, command }`. `config` is the gate-only file below, not the project's main config. `command` is what CI runs to produce the report, and it mentions `config`.
 - Rendered HTML (the walk lints each scan with html-validate) needs no setup, and covers every stack.
 
@@ -59,7 +59,7 @@ Command: `npx eslint -c eslint.a11y.config.mjs -f json -o .a11y/eslint-report.js
 
 ### Rules with no WCAG reference: `warn`
 
-The gate takes severity from the lint config: an error is `required`, a warning is `recommended` (`findings.md`). A rule that cites no WCAG criterion should not block, so the kit's examples set these to `warn`. This is the one list; each was checked on the rule's own docs page (2026-11-26), and "no criterion" means the page names no WCAG criterion or technique.
+A warning is `recommended`; an error is `required` only when a criterion the rule cites (the kit's table, `JSX_A11Y_CRITERIA` and `HTML_VALIDATE_CRITERIA`) is within the target (`findings.md`). A rule that cites no WCAG criterion never blocks, and the kit's examples also set these to `warn`. This is the one list; each was checked on the rule's own docs page (2026-11-26), and "no criterion" means the page names no WCAG criterion or technique.
 
 | Tool | Rules set to `warn` |
 |---|---|

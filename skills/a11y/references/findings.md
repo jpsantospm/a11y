@@ -6,7 +6,7 @@
 
 ## Severity (the order every report uses)
 
-The rule lives in one place, `severityFor` in [`scripts/findings.mjs`](https://github.com/jpsantospm/a11y/blob/main/scripts/findings.mjs). The walk checks go through it. Lint and rendered-HTML findings take their severity from the lint config (error → `required`, warning → `recommended`); the kit's configs set rules that cite no WCAG criterion to warn (list in `stacks.md`). This table explains the levels.
+The rule lives in one place, `severityFor` in [`scripts/findings.mjs`](https://github.com/jpsantospm/a11y/blob/main/scripts/findings.mjs). The walk checks go through it. Lint findings go through it too: a warning is `recommended`, an error is `required` only when a criterion the kit knows for the rule is within the target (the jsx-a11y and html-validate `wcag/h*` tables; other plugins' rules cite none here, so their errors are `recommended`). Rendered-HTML findings take their severity from the lint config (error → `required`, warning → `recommended`); the kit's configs set rules that cite no WCAG criterion to warn (list in `stacks.md`). This table explains the levels.
 
 | Level | Meaning |
 |---|---|
@@ -22,7 +22,7 @@ Axe impact (critical … minor) is input, not the verdict: judge by who is block
 | `source` | Comes from |
 |---|---|
 | `axe`, `dialog`, `keyboard`, `order`, `label`, `structure`, `contrast`, `reflow`, `zoom`, `spacing` | The walk, at each scan |
-| `lint` | An ESLint or html-validate report on source files. Error → `required`, warning → `recommended`. WCAG criteria only where known |
+| `lint` | An ESLint or html-validate report on source files. Warning → `recommended`; error → `required` only with a known criterion within the target (`severityFor`) |
 | `rendered-html` | html-validate run by the walk on each scan's rendered HTML (the `html-validate:a11y` preset plus `heading-level` as a warning). Error → `required`, warning → `recommended`; the HTML is saved next to `findings.json` |
 | `manual` | Entered by a person in the audit or plan, never by a tool. Never goes in `known-failures.json` |
 

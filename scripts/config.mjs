@@ -10,6 +10,7 @@ import { validateConfig, withDefaults } from './static/validate-config.mjs';
  * @typedef {{ tool: string, command?: string }} Lint  `stack.lint`: the lint tool, and the command that produces its report (required unless the tool is `none`).
  * @typedef {{
  *   kit: { commit: string, source?: string },
+ *   target?: import('./findings.mjs').Target,
  *   stack: { clock?: Clock, lint?: Lint, app?: { env?: Record<string, string>, secretEnv?: string[] } },
  *   flows?: Flow[],
  *   locales?: Record<string, object>,

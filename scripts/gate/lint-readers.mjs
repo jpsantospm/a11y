@@ -1,10 +1,10 @@
 // Lint report readers for the gate: ESLint JSON (`eslint -f json`) and html-validate JSON (`html-validate -f json`).
-// The format is detected from the content. A lint error is `required`, a warning is `recommended`.
+// The format is detected from the content. A lint warning is `recommended`; an error is `required` only when a cited criterion is within the project's target (`severityFor`).
 // The gate reads every message of the report: the report comes from the gate-only lint config (references/stacks.md), which
 // holds only accessibility rules. WCAG criteria are attached only where known (the jsx-a11y map, html-validate's wcag/h* rules).
 import { readFileSync } from 'node:fs';
 import { relative, isAbsolute } from 'node:path';
-import { SOURCE, SEVERITY, makeFinding } from '../findings.mjs';
+import { SOURCE, SEVERITY, DEFAULT_TARGET, severityFor, makeFinding } from '../findings.mjs';
 
 // Rule -> WCAG criteria, as cited on each rule's docs page (eslint-plugin-jsx-a11y 6.10.2). 4.1.1 (cited by `scope`) is dropped: WCAG 2.2 removed it.
 // Empty list = best practice, not a cited A/AA criterion.
@@ -105,9 +105,9 @@ export function lintReportProblem(report) {
  * @param {LintSkipped[]} list @returns {LintSkipped} */
 const mergeSkipped = (list) => ({ count: list.reduce((n, x) => n + x.count, 0), plugins: [...new Set(list.flatMap((x) => x.plugins))].sort() });
 
-/** One finding per message. Error → required, warning → recommended. The id is file + rule + occurrence. `skipped` counts the dropped foreign-plugin messages.
+/** One finding per message. A warning is recommended; an error goes through `severityFor`: required only when a cited WCAG criterion of the rule is within `target`, else recommended. The id is file + rule + occurrence. `skipped` counts the dropped foreign-plugin messages.
  * @returns {LintRead} */
-export function readLintReport(report, { cwd = process.cwd() } = {}) {
+export function readLintReport(report, { cwd = process.cwd(), target = DEFAULT_TARGET } = {}) {
   const out = [];
   let count = 0;
   const plugins = new Set();
@@ -124,9 +124,10 @@ export function readLintReport(report, { cwd = process.cwd() } = {}) {
       if (!m.ruleId) continue; // parse errors and the like have no rule
       const n = counts.get(m.ruleId) ?? 0;
       counts.set(m.ruleId, n + 1);
+      const wcag = WCAG_BY_RULE[m.ruleId] ?? [];
       out.push(makeFinding(
         { flow: 'static', checkpoint: rel, width: null, evidence: 'code' },
-        { source: SOURCE.LINT, rule: m.ruleId, wcag: WCAG_BY_RULE[m.ruleId] ?? [], severity: m.severity >= 2 ? SEVERITY.REQUIRED : SEVERITY.RECOMMENDED, target: `${rel}:${m.line}:${m.column}`, idTarget: `#${n}`, message: m.message },
+        { source: SOURCE.LINT, rule: m.ruleId, wcag, severity: m.severity >= 2 ? severityFor(wcag, target) : SEVERITY.RECOMMENDED, target: `${rel}:${m.line}:${m.column}`, idTarget: `#${n}`, message: m.message },
       ));
     }
   }
@@ -138,7 +139,7 @@ export function readLintReport(report, { cwd = process.cwd() } = {}) {
  * Error whose `problems` array has one `<path>: <reason>` entry per failing file. `skipped` adds up the files' skips.
  * @returns {LintRead}
  */
-export function readLintReportFiles(paths) {
+export function readLintReportFiles(paths, { target } = {}) {
   const problems = [], findings = [];
   const skips = [];
   for (const path of paths) {
@@ -147,7 +148,7 @@ export function readLintReportFiles(paths) {
       const problem = lintReportProblem(report);
       if (problem) problems.push(`${path}: ${problem}`);
       else {
-        const read = readLintReport(report);
+        const read = readLintReport(report, { target });
         findings.push(...read.findings);
         skips.push(read.skipped);
       }
