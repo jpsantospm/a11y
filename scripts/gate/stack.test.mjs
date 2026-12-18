@@ -1,28 +1,13 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { mkdtempSync, writeFileSync, readFileSync, existsSync, rmSync } from 'node:fs';
+import { mkdtempSync, writeFileSync, readFileSync, existsSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { createServer } from 'node:net';
-import { spawn, execFileSync } from 'node:child_process';
+import { spawn } from 'node:child_process';
+import { portPool, reap } from './stack-fixture.test-helper.mjs';
 import { managedStack, groupByState, stackFor, waitForUrl, walkPerState, runSetup, STACK_STEP, STACK_STATUS } from './stack.mjs';
 
-// The stack's config needs its URLs before anything starts, so the fixtures cannot pick their own port (listen(0)) and tell the
-// test. Close-then-reuse of a kernel-chosen port is what made these tests flaky: other test files bind listen(0) servers in the
-// same run, and the kernel hands them a port just released here. So the ports come from a range the kernel never allocates
-// (below every OS's ephemeral range), and each is probed by binding it. The gap between that probe and the fixture binding it
-// remains, but only another run of this very file (a second worktree) can fall into it. A fixture that cannot bind exits and
-// the group fails with its own message; one that does bind announces it (see `ready`).
-const taken = new Set();
-const freePort = async () => {
-  for (let i = 0; i < 100; i++) {
-    const port = 20000 + Math.floor(Math.random() * 10000);
-    if (taken.has(port)) continue;
-    const bound = await new Promise((res) => { const s = createServer().once('error', () => res(false)).listen(port, () => s.close(() => res(true))); });
-    if (bound) { taken.add(port); return port; }
-  }
-  throw new Error('no free port in 20000-29999');
-};
+const freePort = portPool(20000, 25000);
 const up = async (url) => { try { await fetch(url, { signal: AbortSignal.timeout(1000) }); return true; } catch { return false; } };
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 
@@ -39,17 +24,6 @@ http.createServer((q, r) => r.end(q.url === '/health' ? 'ok' : name)).listen(+po
   writeFileSync(join(dir, 'app.mjs'), `import http from 'node:http'; ${announce("'app.ready'")}
 http.createServer(async (q, r) => { const name = await (await fetch(process.env.MOCK_URL + '/name')).text(); r.setHeader('content-type', 'text/html'); r.end('<title>' + name + '</title>'); }).listen(+process.argv[2], () => announce(+process.argv[2]));`);
   return dir;
-}
-
-// Kills every process whose command line points into the fixture dir (the stack's groups, a spawned gate, their children), also
-// after a failing test, then removes the dir. Only a process leading its own group gets the group kill: a spawned gate shares ours.
-function reap(dir) {
-  for (const row of execFileSync('ps', ['-axo', 'pid=,pgid=,args='], { encoding: 'utf8' }).split('\n')) {
-    const m = /^\s*(\d+)\s+(\d+)\s(.*)$/.exec(row);
-    if (!m || !m[3].includes(dir) || +m[1] === process.pid) continue;
-    for (const target of +m[1] === +m[2] ? [-m[2], +m[1]] : [+m[1]]) try { process.kill(target, 'SIGKILL'); } catch { /* already gone */ }
-  }
-  rmSync(dir, { recursive: true, force: true });
 }
 
 // One mock port for every state (like a real project: `ready` is one URL), so a mock left running would block the next state.
