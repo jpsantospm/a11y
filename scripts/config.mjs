@@ -54,15 +54,16 @@ export function envNames(flows) {
   return [...new Set((flows ?? []).flatMap((f) => f.steps.flatMap((s) => (s.valueEnv ? [s.valueEnv] : []))))].sort();
 }
 
-/** Every env var name the project needs from outside: the flows' `valueEnv` and `stack.app.secretEnv`; sorted, once each. Names only.
- * @param {Pick<Config, 'stack'>} config @param {Flow[] | undefined} [flows] @returns {string[]} */
-export function requiredEnv(config, flows) {
-  return [...new Set([...envNames(flows), ...(config.stack?.app?.secretEnv ?? [])])].sort();
+/** The env var names the project needs from outside: the flows' `valueEnv`, plus `stack.app.secretEnv` when `secrets` is set
+ * (only when the kit starts the app itself: a dev server the developer started reads its own env files). Sorted, once each. Names only.
+ * @param {Pick<Config, 'stack'>} config @param {Flow[] | undefined} flows @param {{ secrets?: boolean }} [options] @returns {string[]} */
+export function requiredEnv(config, flows, { secrets = false } = {}) {
+  return [...new Set([...envNames(flows), ...(secrets ? config.stack?.app?.secretEnv ?? [] : [])])].sort();
 }
 
 /** The required names (`requiredEnv`) that are unset or empty in `env`. Names only, never values.
- * @param {Pick<Config, 'stack'>} config @param {Flow[] | undefined} flows @param {NodeJS.ProcessEnv} [env] */
-export const missingEnv = (config, flows, env = process.env) => requiredEnv(config, flows).filter((n) => !env[n]);
+ * @param {Pick<Config, 'stack'>} config @param {Flow[] | undefined} flows @param {NodeJS.ProcessEnv} [env] @param {{ secrets?: boolean }} [options] */
+export const missingEnv = (config, flows, env = process.env, options = {}) => requiredEnv(config, flows, options).filter((n) => !env[n]);
 
 /** The one message for unset env names. @param {string[]} names */
 export const missingEnvMessage = (names) => `Environment variables not set: ${names.join(', ')}`;

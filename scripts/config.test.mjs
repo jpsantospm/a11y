@@ -89,14 +89,15 @@ test('envNames lists each valueEnv once, sorted', () => {
   assert.deepEqual(envNames([]), []);
 });
 
-test('requiredEnv: valueEnv and secretEnv together, sorted, once; missingEnv lists them all, never values', () => {
+test('requiredEnv: the flows\' valueEnv, plus secretEnv only when asked; sorted, once; missingEnv lists them all, never values', () => {
   const flows = [{ steps: [{ fill: {}, valueEnv: 'B' }, { valueEnv: 'S' }] }];
   const config = { stack: { app: { secretEnv: ['S', 'A'] } } };
-  assert.deepEqual(requiredEnv(config, flows), ['A', 'B', 'S']);
-  assert.deepEqual(requiredEnv({ stack: {} }, flows), ['B', 'S']);
-  assert.deepEqual(requiredEnv({ stack: {} }, undefined), []);
-  assert.deepEqual(missingEnv(config, flows, { B: 'hunter2', S: '' }), ['A', 'S']); // an empty value counts as unset
-  assert.deepEqual(missingEnv(config, flows, { A: '1', B: '2', S: '3' }), []);
+  assert.deepEqual(requiredEnv(config, flows), ['B', 'S']);
+  assert.deepEqual(requiredEnv(config, flows, { secrets: true }), ['A', 'B', 'S']);
+  assert.deepEqual(requiredEnv({ stack: {} }, undefined, { secrets: true }), []);
+  assert.deepEqual(missingEnv(config, flows, { B: 'hunter2', S: '' }, { secrets: true }), ['A', 'S']); // an empty value counts as unset
+  assert.deepEqual(missingEnv(config, flows, { B: 'hunter2', S: '' }), ['S']);
+  assert.deepEqual(missingEnv(config, flows, { A: '1', B: '2', S: '3' }, { secrets: true }), []);
   assert.equal(missingEnvMessage(['A', 'S']), 'Environment variables not set: A, S');
 });
 

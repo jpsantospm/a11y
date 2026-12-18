@@ -154,14 +154,14 @@ export async function main(argv = process.argv.slice(2), { stdout = process.stdo
     const sel = values.flows;
     flows = selectFlows(config, sel === 'all' || sel === 'main' ? sel : sel.split(','), values.config);
   }
-  if (!lintOnly) { // before anything starts: the flows' valueEnv and stack.app.secretEnv, all in one message
-    const unset = missingEnv(config, withSetups(flows, config.flows ?? flows)); // the setup flows they run `after` count too
-    if (unset.length) { console.error(`Gate could not run: ${missingEnvMessage(unset)}`); return 2; }
-  }
   const kfPath = config.gate.knownFailures;
   const knownFailures = existsSync(kfPath) ? JSON.parse(readFileSync(kfPath, 'utf8')) : null; // null: no file, so the gate reports (see verdict.mjs)
   // Managed stack: the gate starts the mock and the app per data state (stack.app.start in the config), unless --no-stack.
   const managed = !lintOnly && managedStack(config, values['no-stack']);
+  if (!lintOnly) { // before anything starts: the flows' valueEnv, and stack.app.secretEnv when the gate starts the app itself; all in one message
+    const unset = missingEnv(config, withSetups(flows, config.flows ?? flows), env, { secrets: managed }); // the setup flows they run `after` count too
+    if (unset.length) { console.error(`Gate could not run: ${missingEnvMessage(unset)}`); return 2; }
+  }
   const dir = join(resolve(config.docs.rawOutput), new Date().toISOString().slice(0, 10), 'gate');
   const updateSnapshots = values['update-snapshots']; // computed once; the confirming walk never updates
   /** @param {import('../config.mjs').Flow[]} fl */
