@@ -1,7 +1,7 @@
 import test, { before, after } from 'node:test';
 import assert from 'node:assert/strict';
 import { chromium } from '@playwright/test';
-import { checkAxe, checkLabels, checkKeyboard, checkReflow, checkDialog, checkContrastNonText, checkSpacing, checkStructure, runChecks, GATE_CHECKS } from './checks.mjs';
+import { checkAxe, checkZoom, checkLabels, checkKeyboard, checkReflow, checkDialog, checkContrastNonText, checkSpacing, checkStructure, runChecks, GATE_CHECKS } from './checks.mjs';
 import { RENDERED_CONFIG } from './rendered-html.mjs';
 
 let browser, skip = false;
@@ -83,6 +83,22 @@ test('text spacing: clipped text is rated needs-human (heuristic)', async (t) =>
   const f = await withPage('<body><div style="height:36px;overflow:hidden;width:200px;font:14px/1.2 sans-serif">Two lines of text here, no more</div></body>', (p) => checkSpacing(p, ctx));
   assert.equal(f[0]?.rule, 'text-spacing-clipped');
   assert.equal(f[0].severity, 'needs-human');
+});
+
+const VISUALLY_HIDDEN_CSS = `.vh{position:absolute!important;width:1px!important;height:1px!important;padding:0!important;margin:-1px!important;overflow:hidden!important;clip:rect(0,0,0,0)!important;white-space:nowrap!important;border:0!important}
+  .vh2{position:absolute;clip-path:inset(50%);overflow:hidden;width:100px;height:20px}
+  .vh3{position:absolute;width:1px;height:1px;overflow:hidden;white-space:nowrap}`;
+
+test('clip checks skip text hidden on purpose for screen readers, but not genuinely clipped text', async (t) => {
+  if (skip) return t.skip(skip);
+  const hidden = `<style>${VISUALLY_HIDDEN_CSS}</style><body><a href="#"><span class="vh">Skip to the main content</span></a><span class="vh2">Another long hidden label</span><span class="vh3">Third long hidden label</span></body>`;
+  assert.deepEqual(await withPage(hidden, (p) => checkZoom(p, ctx)), []);
+  assert.deepEqual(await withPage(hidden, (p) => checkSpacing(p, ctx)), []);
+  const real = `<style>${VISUALLY_HIDDEN_CSS}</style><body><span class="vh">hidden label</span><div id="real" style="width:60px;overflow:hidden;white-space:nowrap">A genuinely clipped sentence</div></body>`;
+  const z = await withPage(real, (p) => checkZoom(p, ctx));
+  assert.equal(z.length, 1);
+  assert.equal(z[0].rule, 'clipped-text-zoom200');
+  assert.match(z[0].target, /genuinely/);
 });
 
 const dialogPage = (closeOnEsc, focusIn) => `<body><button id="o">Open</button><div id="d" role="dialog" aria-label="D" hidden><button id="x">Close</button></div><script>
