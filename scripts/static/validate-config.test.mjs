@@ -404,3 +404,48 @@ test('stack.app.env: a secret-looking name with a value warns; an empty value do
   assert.equal(warn({ env: { CAPTCHA_SECRET_KEY: '', MAIL_MOCK: 'true' } }), '');
   assert.match(warn({ env: { A: '1' }, secretEnv: ['A'] }), /\/stack\/app\/env\/A: also in stack\.app\.secretEnv; keep it in one place/);
 });
+
+test('locales: the schema accepts a good table and rejects a bad one', () => {
+  const c = exampleConfig();
+  c.locales = { pt: { pathPrefix: '/pt', cookie: { name: 'lang', value: 'pt' }, acceptLanguage: 'pt-PT', text: { Reject: 'Rejeitar' } }, 'pt-BR': { acceptLanguage: 'pt-BR' } };
+  c.flows[0].locales = ['pt', 'pt-BR'];
+  assert.deepEqual(validateConfig(c), []);
+  for (const bad of [{}, { pathPrefix: 'pt' }, { cookie: { name: 'a' } }, { text: { a: 'b' } }, { pathPrefix: '/pt', extra: 1 }, { pathPrefix: '/pt', text: { a: 1 } }]) {
+    const d = exampleConfig(); d.locales = { pt: bad };
+    assert.notDeepEqual(validateConfig(d), [], JSON.stringify(bad));
+  }
+  const e = exampleConfig(); e.locales = { 'Not A Tag': { pathPrefix: '/x' } };
+  assert.notDeepEqual(validateConfig(e), []);
+  const f = exampleConfig(); f.locales = { pt: { pathPrefix: '/pt' } }; f.flows[0].locales = ['pt', 'pt'];
+  assert.notDeepEqual(validateConfig(f), []);
+});
+
+test('locales: a flow listing an unknown locale is a config error naming the flow', () => {
+  const c = exampleConfig(); c.flows[0].locales = ['pt'];
+  assert.match(validateConfig(c).join('\n'), new RegExp(`/flows/0/locales/0: flow "${c.flows[0].id}" lists locale "pt", which is not in locales`));
+});
+
+test('locales: warnings for a text key no listing flow uses and for a locale nobody lists', () => {
+  const c = exampleConfig();
+  c.flows[0].steps = [{ goto: '/' }, { click: { role: 'button', name: 'Reject' } }, { scan: 'home' }];
+  c.locales = { pt: { pathPrefix: '/pt', text: { Reject: 'Rejeitar', Unused: 'Nada' } }, nl: { pathPrefix: '/nl' } };
+  c.flows[0].locales = ['pt'];
+  assert.deepEqual(validateConfig(c), []);
+  assert.deepEqual(configWarnings(c).filter((w) => w.startsWith('/locales')), [
+    '/locales/pt/text/Unused: not used by any flow that lists "pt"',
+    '/locales/nl: not listed by any flow',
+  ]);
+});
+
+test('locales: pathPrefix is path segments only; two tags that differ only in case are an error', () => {
+  for (const bad of ['/', '/pt//x', '/pt?x', '/pt#x', '/pt x', '//pt']) {
+    const c = exampleConfig(); c.locales = { pt: { pathPrefix: bad } };
+    assert.notDeepEqual(validateConfig(c), [], bad);
+  }
+  for (const good of ['/pt', '/pt/', '/a/b', '/pt-BR']) {
+    const c = exampleConfig(); c.locales = { pt: { pathPrefix: good } };
+    assert.deepEqual(validateConfig(c), [], good);
+  }
+  const c = exampleConfig(); c.locales = { 'pt-br': { pathPrefix: '/a' }, 'pt-BR': { pathPrefix: '/b' } };
+  assert.match(validateConfig(c).join('\n'), /\/locales: "pt-br" and "pt-BR" differ only in case/);
+});

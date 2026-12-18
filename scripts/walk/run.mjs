@@ -8,7 +8,7 @@ import { runIfMain } from '../cli.mjs';
 import { newContext, anchored } from '../clock.mjs';
 import { runChecks, stripOrigin, checkTitles, planChecks, GATE_CHECKS, CHECK_NAMES } from './checks.mjs';
 import { SEVERITIES, DEFAULT_TARGET } from '../findings.mjs';
-import { withSetups } from '../flows.mjs';
+import { withSetups, localeContext, localizedFlows } from '../flows.mjs';
 import { stepperFor } from './steps.mjs';
 import { compareSnapshot, snapshotFinding, snapshotPath, orphanSnapshots, snapshotFlagsRefusal, snapshotSummary, hasSnapshotFiles, SNAPSHOT_STATUS } from './snapshot.mjs';
 import { plural, LEVEL_OPTIONS, openOutput, ROLES, resultLine } from '../output.mjs';
@@ -78,6 +78,14 @@ export async function probeReady(url, { timeoutMs = 5000 } = {}) {
   try { res = await fetch(url, { signal: AbortSignal.timeout(timeoutMs) }); }
   catch (e) { throw new Error(`Mock backend is not answering at ${url} (${e.cause?.code ?? e.message}). Start it (stack.mockBackend.start) with the right data state, then walk again.`); }
   if (res.status < 200 || res.status >= 400) throw new Error(`Mock backend answered ${res.status} at ${url}: it is up but not healthy. Check it, then walk again.`);
+}
+
+/** A browser context for a flow x width: the clock, the viewport, the setup's storage state and, for a localized run, its Accept-Language and cookie. */
+async function openContext(browser, { width, storageState, locale, baseUrl, clock }) {
+  const { options, cookies } = localeContext(locale, baseUrl);
+  const context = await newContext(browser, { viewport: viewportFor(width), ...options, ...(storageState ? { storageState } : {}) }, clock);
+  if (cookies.length) await context.addCookies(cookies);
+  return context;
 }
 
 /** One finding per id; the first seen wins (widths run narrowest first) and `widths` lists every width it occurs at. */
@@ -172,7 +180,8 @@ export function noteScanned(scanned, p) {
 export async function walkFlows(config, flows, { widths, baseUrl, evidence = 'browser', env = process.env, log = () => {}, report, only, updateSnapshots = false, pruneSnapshots = false, snapshotsOptional = false } = {}) {
   const defaults = [...(widths ?? config.widths)].sort((a, b) => a - b);
   baseUrl ??= config.stack?.app?.baseUrl ?? '';
-  const known = config.flows ?? flows;
+  const known = config.flows ? localizedFlows(config) : flows; // setup flows too: a localized run may use `<setup>@<locale>`
+  if (!baseUrl && flows.some((f) => f.locale?.cookie)) throw new Error('A locale cookie needs the app address: set stack.app.baseUrl');
   const setups = new Map();
   const withSetup = withSetups(flows, known);
   for (const f of withSetup) {
@@ -190,13 +199,15 @@ export async function walkFlows(config, flows, { widths, baseUrl, evidence = 'br
   const { chromium } = await import('@playwright/test');
   const browser = await chromium.launch();
   // A setup flow starts from its own setup's storage state, so a chain C after B after A carries A's login into B and B's into C.
-  const storageFor = (setupId, width) => {
-    const key = `${setupId}@${width}`;
+  // A localized run walks its setup flows in its own locale (cookie and Accept-Language), so the state is kept per locale.
+  const storageFor = (setupId, width, locale) => {
+    const key = `${setupId}|${locale?.tag ?? ''}|${width}`;
     if (!setups.has(key)) {
       const setup = known.find((k) => k.id === setupId);
+      const own = setup.locale ?? locale; // a localized setup flow carries its locale; a plain one runs in the locale of the flow that needs it
       setups.set(key, (async () => {
-        const storageState = setup.after ? await storageFor(setup.after, width) : undefined;
-        const context = await newContext(browser, { viewport: viewportFor(width), ...(storageState ? { storageState } : {}) }, clock);
+        const storageState = setup.after ? await storageFor(setup.after, width, own) : undefined;
+        const context = await openContext(browser, { width, storageState, locale: own, baseUrl, clock });
         try {
           const page = await context.newPage();
           await walkFlow(page, setup, { baseUrl, width, target, evidence, env, scan: false, errorText, log });
@@ -226,8 +237,8 @@ export async function walkFlows(config, flows, { widths, baseUrl, evidence = 'br
         const started = Date.now();
         let context;
         try {
-          const storageState = flow.after ? await storageFor(flow.after, width) : undefined;
-          context = await newContext(browser, { viewport: viewportFor(width), ...(storageState ? { storageState } : {}) }, clock);
+          const storageState = flow.after ? await storageFor(flow.after, width, flow.locale) : undefined;
+          context = await openContext(browser, { width, storageState, locale: flow.locale, baseUrl, clock });
           const page = await context.newPage();
           const r = await walkFlow(page, flow, { baseUrl, width, target, evidence, env, plan, only, errorText, snapshotsDir, updateSnapshots, skipMissing, widest: flowWidths.at(-1), log: walkLog });
           merge(r);

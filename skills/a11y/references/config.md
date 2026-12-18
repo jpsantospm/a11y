@@ -92,6 +92,52 @@ A region that shows data computed from the mock's dates, even a legend or summar
 | `flows[].data.state` / `setup` | Left out of the setup draft; set by `walk`, asked per flow. Route params the agent cannot know stay a placeholder for `walk` to fill |
 | env var names (`valueEnv`) | Asked in setup when the flows need a login; otherwise deferred to `walk`. Names only, never values |
 | `flows[].walkedOn` | Set by the kit after a walk |
+| `flows[].locales`, top-level `locales` | See § Locales |
+
+## Locales
+
+For a site in several languages, write each flow once. The top-level `locales` object has one entry per locale tag; a flow that lists tags in its `locales` is walked as it is and once more per tag, as `<id>@<tag>` (`home` and `home@pt`). The plain run is unchanged, so its known failures and snapshots keep matching. The localized run is an ordinary flow for everything else: findings, evidence folder, ARIA snapshot files (`<docs.snapshots>/home@pt/`), known failures, `--flows` / `--flow` (`home` selects the plain run, `home@pt` the localized one; `main` and `all` include both) and `priority`.
+
+A locale needs at least one of:
+
+| Field | Effect on the localized run |
+|---|---|
+| `pathPrefix` (starts with `/`) | Put before every `goto` path: `/` becomes `/pt`, `/contacts` becomes `/pt/contacts`. An absolute URL is left alone. |
+| `cookie` (`name`, `value`) | Set for the app's host (`stack.app.baseUrl`) in the run's browser context. |
+| `acceptLanguage` | The run's `Accept-Language`. One tag (`pt-PT`) sets the context's locale (header and `navigator.language`); a list with q-values (`pt-PT,pt;q=0.9`) is sent as the header as written. |
+| `text` | Accessible names as written in the flow → as the locale shows them. A step's locator `name`, `label` or `text` that is exactly a key is replaced; anything not in the map is used as written. Regex or partial matching is not supported. `fill` values, `scan` and `ariaSnapshot` names and `press` keys are never translated. |
+
+Cookie and header are set on the run's context, so they also apply to the setup flows (`after`) it runs. A setup flow that lists the locale too is used in its localized form (`home@pt` runs `after` `login@pt`, so it is prefixed and translated, and so on along an `after` chain); one that does not list it runs as it is, in the locale's context (cookie and header, no prefix or translation). A setup flow shared by `home@pt` and `home@nl` signs in once per locale and width. Each locale adds a full walk of the flow per width, setup flows included, so CI time grows with the locales. `validate` warns about a `text` key that no step of a flow listing that locale uses, and about a locale no flow lists.
+
+```json
+{
+  "locales": {
+    "pt": {
+      "pathPrefix": "/pt",
+      "acceptLanguage": "pt-PT",
+      "text": { "Reject": "Rejeitar", "Contacts": "Contactos" }
+    }
+  },
+  "flows": [
+    {
+      "id": "home",
+      "story": "A visitor reads the home page and opens the contacts page",
+      "priority": "main",
+      "locales": ["pt"],
+      "steps": [
+        { "goto": "/" },
+        { "click": { "role": "button", "name": "Reject" } },
+        { "scan": "Home" },
+        { "click": { "role": "link", "name": "Contacts" } },
+        { "waitFor": { "role": "heading", "name": "Contacts", "level": 1 } },
+        { "scan": "Contacts" }
+      ]
+    }
+  ]
+}
+```
+
+`home` walks `/` and `/contacts`; `home@pt` walks `/pt`, clicks "Rejeitar", and opens the "Contactos" link and page. Brand names that are the same in both languages need no entry.
 
 ## People, documents, gate
 

@@ -3,7 +3,7 @@ import { readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 import Ajv2020 from 'ajv/dist/2020.js';
 import addFormats from 'ajv-formats';
-import { afterChain } from '../flows.mjs';
+import { afterChain, usedTexts, unknownLocales } from '../flows.mjs';
 import { instantIn } from '../clock.mjs';
 import { KIT_SLUG } from '../kit.mjs';
 import { decideTrack, EU_MEMBERS } from './triage.mjs';
@@ -92,6 +92,14 @@ export function validateConfig(input) {
     }
   });
 
+  for (const u of unknownLocales(config)) errors.push(`/flows/${u.flowIndex}/locales/${u.index}: ${u.message.replace(/^Flow/, 'flow')}`);
+  const byLower = new Map();
+  for (const tag of Object.keys(config.locales ?? {})) {
+    const other = byLower.get(tag.toLowerCase());
+    if (other) errors.push(`/locales: "${other}" and "${tag}" differ only in case`);
+    else byLower.set(tag.toLowerCase(), tag);
+  }
+
   for (const market of config.markets ?? []) {
     const min = MARKET_MINIMUM[market];
     if (!min) continue;
@@ -128,6 +136,12 @@ export function configWarnings(config) {
   }
   for (const name of config?.stack?.app?.secretEnv ?? []) {
     if (name in appEnv) warnings.push(`/stack/app/env/${name}: also in stack.app.secretEnv; keep it in one place (secrets by name, plain values in env)`);
+  }
+  for (const [tag, locale] of Object.entries(config?.locales ?? {})) {
+    const listing = (config.flows ?? []).filter((f) => f.locales?.includes(tag));
+    if (!listing.length) { warnings.push(`/locales/${tag}: not listed by any flow`); continue; }
+    const used = new Set(listing.flatMap((f) => [...usedTexts(f)]));
+    for (const key of Object.keys(locale.text ?? {})) if (!used.has(key)) warnings.push(`/locales/${tag}/text/${key}: not used by any flow that lists "${tag}"`);
   }
   const states = config?.stack?.mockBackend?.states;
   for (const f of config?.flows ?? []) {

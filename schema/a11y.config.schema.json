@@ -407,6 +407,16 @@
         1280
       ]
     },
+    "locales": {
+      "type": "object",
+      "description": "Languages of a multilingual site, keyed by locale tag. A flow that lists a tag in its `locales` is walked as it is and once more in that locale, as `<flow id>@<tag>`.",
+      "propertyNames": {
+        "$ref": "#/$defs/languageTag"
+      },
+      "additionalProperties": {
+        "$ref": "#/$defs/locale"
+      }
+    },
     "flows": {
       "type": "array",
       "minItems": 1,
@@ -848,6 +858,15 @@
         "widths": {
           "$ref": "#/$defs/widths",
           "description": "Limit the widths this flow runs at."
+        },
+        "locales": {
+          "type": "array",
+          "minItems": 1,
+          "uniqueItems": true,
+          "items": {
+            "$ref": "#/$defs/languageTag"
+          },
+          "description": "Tags from the top-level `locales`: the flow is also walked once per tag, as `<id>@<tag>`."
         }
       }
     },
@@ -877,6 +896,42 @@
         "type": "integer",
         "minimum": 200,
         "maximum": 4000
+      }
+    },
+    "locale": {
+      "type": "object",
+      "additionalProperties": false,
+      "anyOf": [
+        { "required": ["pathPrefix"] },
+        { "required": ["cookie"] },
+        { "required": ["acceptLanguage"] }
+      ],
+      "properties": {
+        "pathPrefix": {
+          "type": "string",
+          "pattern": "^(/[^/?#\\s]+)+/?$",
+          "description": "Path segments only (`/pt`, `/pt/`, `/en/gb`). Put before every goto path of the run (`/contacts` becomes `/pt/contacts`, `/` becomes `/pt`). Absolute URLs are left alone."
+        },
+        "cookie": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["name", "value"],
+          "properties": {
+            "name": { "type": "string", "minLength": 1 },
+            "value": { "type": "string" }
+          },
+          "description": "A cookie set for the app's host before the run (and its setup flows)."
+        },
+        "acceptLanguage": {
+          "type": "string",
+          "minLength": 1,
+          "description": "The Accept-Language of the run's browser context: one tag such as `pt-PT` sets the context's locale (header and navigator.language); a list with q-values is sent as the header as written."
+        },
+        "text": {
+          "type": "object",
+          "additionalProperties": { "type": "string" },
+          "description": "Accessible names and texts as written in the flows → as the locale shows them. Exact match on a locator's name, label or text; anything not listed is used as written."
+        }
       }
     },
     "flowId": {

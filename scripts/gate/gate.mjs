@@ -19,7 +19,7 @@ import { asWalk, walkProblems } from '../walk/result.mjs';
 import { snapshotFlagsRefusal } from '../walk/snapshot.mjs';
 import { stackProgress } from './progress.mjs';
 import { loadConfig, selectFlows, lintEnabled, missingEnv, missingEnvMessage } from '../config.mjs';
-import { withSetups } from '../flows.mjs';
+import { withSetups, localizedFlows } from '../flows.mjs';
 
 /**
  * @typedef {import('../findings.mjs').Finding} Finding
@@ -159,7 +159,7 @@ export async function main(argv = process.argv.slice(2), { stdout = process.stdo
   // Managed stack: the gate starts the mock and the app per data state (stack.app.start in the config), unless --no-stack.
   const managed = !lintOnly && managedStack(config, values['no-stack']);
   if (!lintOnly) { // before anything starts: the flows' valueEnv, and stack.app.secretEnv when the gate starts the app itself; all in one message
-    const unset = missingEnv(config, withSetups(flows, config.flows ?? flows), env, { secrets: managed }); // the setup flows they run `after` count too
+    const unset = missingEnv(config, withSetups(flows, localizedFlows(config)), env, { secrets: managed }); // the setup flows they run `after` count too
     if (unset.length) { console.error(`Gate could not run: ${missingEnvMessage(unset)}`); return 2; }
   }
   const dir = join(resolve(config.docs.rawOutput), new Date().toISOString().slice(0, 10), 'gate');
@@ -180,7 +180,7 @@ export async function main(argv = process.argv.slice(2), { stdout = process.stdo
     walk: lintOnly ? undefined : async () => { const w = await walkIn(flows); walked = asWalk(w).results ?? []; return w; },
     confirm: lintOnly ? undefined : (ids) => { report.info(`Walking again to confirm: ${ids.join(', ')}`); return walkIn(flows.filter((f) => ids.includes(f.id)), 'confirm'); },
     lint: values.lint.length ? () => readLintReportFiles(values.lint) : undefined,
-    knownFailures, knownFailuresPath: kfPath, snapshotsDir: config.docs.snapshots, updateSnapshots, baseRef: values['base-ref'], configFlows: (config.flows ?? []).map((f) => f.id),
+    knownFailures, knownFailuresPath: kfPath, snapshotsDir: config.docs.snapshots, updateSnapshots, baseRef: values['base-ref'], configFlows: localizedFlows(config).map((f) => f.id),
     newEntriesPath, baseKnown: values['base-ref'] ? knownFailuresAt(values['base-ref'], kfPath) : undefined,
     seed: values.seed ? { file: kfPath, force: values.force, dryRun: values['dry-run'], reason: 'Seeded from the first audit', ticket: '', today: new Date().toISOString().slice(0, 10) } : undefined,
   });

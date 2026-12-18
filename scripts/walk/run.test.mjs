@@ -8,7 +8,7 @@ import { join } from 'node:path';
 import { walkFlows, main, spotConfig, resolveRun, probeReady, noteScanned } from './run.mjs';
 import { withSetups } from '../flows.mjs';
 import { GATE_CHECKS } from './checks.mjs';
-import { withDefaults } from '../config.mjs';
+import { withDefaults, selectFlows } from '../config.mjs';
 import { reporter } from '../output.mjs';
 import { fakeStream } from '../stream.test-helper.mjs';
 
@@ -29,7 +29,9 @@ const PAGES = {
 before(async () => {
   try { await (await chromium.launch()).close(); } catch (e) { skip = `headless Chromium not available: ${e.message.split('\n')[0]}`; return; }
   server = http.createServer((req, res) => {
-    const body = PAGES[req.url];
+    const body = req.url.endsWith('/echo')
+      ? `<html lang="en"><head><title>e</title></head><body><main><h1>${req.url}</h1><button>${/lang=pt/.test(req.headers.cookie ?? '') ? 'Rejeitar' : 'Reject'}</button><p>${req.headers['accept-language'] ?? ''}</p></main></body></html>`
+      : PAGES[req.url];
     const send = () => { res.writeHead(req.url === '/boom' ? 500 : body ? 200 : 404, { 'content-type': 'text/html' }); res.end(body ?? 'no'); };
     if (req.url.startsWith('/slow')) setTimeout(send, 400); else send();
   });
@@ -331,4 +333,30 @@ test('main: refused snapshot flags exit 1 before any config or browser is touche
     '--update-snapshots is refused when CI is set: update snapshots locally and commit the files',
     '--prune-snapshots needs --update-snapshots',
   ]);
+});
+
+test('a localized run walks the prefixed paths with the locale text, cookie and Accept-Language; setup flows run in the locale', async (t) => {
+  if (skip) return t.skip(skip);
+  // The page shows "Rejeitar" only when the lang=pt cookie arrives and echoes Accept-Language, so the translated steps can only pass in the localized run.
+  const flows = [
+    { id: 'echo', priority: 'main', locales: ['pt'], steps: [{ goto: '/echo' }, { click: { role: 'button', name: 'Reject' } }, { waitFor: { text: 'HEADER' } }, { scan: 'echo' }] },
+    { id: 'seen', priority: 'main', locales: ['pt'], after: 'setup', steps: [{ goto: '/echo' }, { scan: 'seen' }] },
+    { id: 'setup', steps: [{ goto: '/echo' }] },
+  ];
+  const config = withDefaults({ flows, locales: { pt: { pathPrefix: '/pt', cookie: { name: 'lang', value: 'pt' }, acceptLanguage: 'pt-PT,pt;q=0.9', text: { Reject: 'Rejeitar', HEADER: 'pt-PT,pt;q=0.9' } } }, stack: { app: { baseUrl: base } } });
+  const results = await walkFlows(config, selectFlows(config, ['echo@pt', 'seen@pt']), { widths: [1280], only: ['axe'] });
+  assert.deepEqual(results.map((r) => [r.flow, r.errors]), [['echo@pt', []], ['seen@pt', []]]);
+  assert.match(results[0].scanned[0].url, /\/pt\/echo$/);
+});
+
+test('a localized run uses the localized setup flow when it lists the locale, else the plain one in the locale context', async (t) => {
+  if (skip) return t.skip(skip);
+  const pt = { pathPrefix: '/pt', cookie: { name: 'lang', value: 'pt' }, text: { Reject: 'Rejeitar' } };
+  const login = { id: 'login', locales: ['pt'], steps: [{ goto: '/echo' }, { click: { role: 'button', name: 'Reject' } }, { scan: 'l' }] };
+  const plainLogin = { id: 'plain-login', steps: [{ goto: '/pt/echo' }, { click: { role: 'button', name: 'Rejeitar' } }, { scan: 'l' }] };
+  const flows = [login, plainLogin, { id: 'a', locales: ['pt'], after: 'login', steps: [{ goto: '/echo' }, { scan: 'a' }] }, { id: 'b', locales: ['pt'], after: 'plain-login', steps: [{ goto: '/echo' }, { scan: 'b' }] }];
+  const config = withDefaults({ flows, locales: { pt }, stack: { app: { baseUrl: base } } });
+  // login@pt only works translated and prefixed; plain-login only works in the pt cookie context
+  const results = await walkFlows(config, selectFlows(config, ['a@pt', 'b@pt']), { widths: [1280], only: ['axe'] });
+  assert.deepEqual(results.map((r) => [r.flow, r.errors]), [['a@pt', []], ['b@pt', []]]);
 });
