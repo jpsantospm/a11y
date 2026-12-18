@@ -4,7 +4,7 @@ import { readFileSync, readdirSync, mkdtempSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join, relative } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { FULL_SHA, KIT_SOURCE, KIT_REPO, DEFAULT_SOURCE, repoFromSource, resolveSource, resolveKitSource, SOURCE_FROM, kitPin, kitSource, kitCommand, expandKit } from './kit.mjs';
+import { FULL_SHA, KIT_SOURCE, KIT_REPO, DEFAULT_SOURCE, repoFromSource, resolveSource, resolveKitSource, sameRepo, SOURCE_FROM, kitPin, kitSource, kitCommand, expandKit } from './kit.mjs';
 
 const sha = 'a'.repeat(40);
 
@@ -75,7 +75,7 @@ test('resolveSource: a valid source is kept; empty or invalid falls back to the 
   assert.deepEqual(resolveSource('ext::sh -c id', 'config'), { ...mirror, note: ' kit.source is not a valid source; using the default.' });
   assert.equal(resolveSource('null', 'config').note, SOURCE_FROM.config);
   assert.throws(() => resolveSource('x/y', 'other'), /unknown origin/);
-  assert.deepEqual(resolveSource('ext::sh -c id', 'lock'), { ...mirror, note: " The skill's source in skills-lock.json is not a valid source; using the default." });
+  assert.deepEqual(resolveSource('ext::sh -c id', 'lock'), { ...mirror, note: " The source in the skill's lock entry is not a valid source; using the default." });
 });
 
 test('resolveSource: a config accepts only the kit.source forms; lock-only forms are valid for the lock alone', () => {
@@ -120,4 +120,13 @@ test('the mirror slug is written only in kit.mjs', () => {
   const files = ['scripts', 'bin'].flatMap((d) => walk(join(root, d))).filter((f) => f.endsWith('.mjs') && !f.endsWith('.test.mjs'));
   assert.ok(files.length > 10);
   assert.deepEqual(files.filter((f) => readFileSync(f, 'utf8').includes('jpsantospm/a11y')).map((f) => relative(root, f)), ['scripts/kit.mjs']);
+});
+
+test('sameRepo: one repo in any accepted form; invalid or empty is never the same', () => {
+  assert.equal(sameRepo('jpsantospm/a11y', 'https://github.com/jpsantospm/a11y.git'), true);
+  assert.equal(sameRepo('github:jpsantospm/a11y', 'https://github.com/jpsantospm/a11y/'), true);
+  assert.equal(sameRepo('someone/a11y', 'jpsantospm/a11y'), false);
+  assert.equal(sameRepo('ext::sh -c id', 'ext::sh -c id'), false);
+  assert.equal(sameRepo('/local/folder', '/local/folder'), false);
+  assert.equal(sameRepo(null, 'jpsantospm/a11y'), false);
 });

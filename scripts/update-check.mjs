@@ -9,14 +9,18 @@ import { tmpdir, homedir } from 'node:os';
 import { join, dirname, resolve } from 'node:path';
 import { runIfMain } from './cli.mjs';
 import { readJson } from './json.mjs';
-import { FULL_SHA, KIT_SLUG, resolveSource, resolveKitSource, kitPin } from './kit.mjs';
+import { FULL_SHA, KIT_SLUG, resolveSource, resolveKitSource, kitPin, sameRepo } from './kit.mjs';
 
 const SKILL = 'a11y';
 const DAY = 24 * 3600 * 1000;
 const FAILED = "Couldn't check for kit updates (offline or no access).";
 const run = promisify(execFile);
 
-/** The `skills` CLI lock entry for this kit in a lock's `skills` map: keyed by name, or installed under another name (`skillName`). */
+/** An entry of the `skills` CLI's lock for this kit. `commit` is always a full sha or null (see `kitLock`).
+ * @typedef {{ source?: string, sourceType?: string, sourceUrl?: string, skillName?: string, ref?: string, commit?: string | null }} LockEntry */
+
+/** The `skills` CLI lock entry for this kit in a lock's `skills` map: keyed by name, or installed under another name (`skillName`).
+ * @returns {LockEntry | null} */
 const entryIn = (lock) => {
   const skills = lock?.skills;
   if (!skills || typeof skills !== 'object') return null;
@@ -32,15 +36,17 @@ export const LOCK_PLACE = Object.freeze(/** @type {const} */ ({ project: 'projec
 export const globalLockPath = ({ env = process.env, home = homedir() } = {}) =>
   env.XDG_STATE_HOME ? join(env.XDG_STATE_HOME, 'skills', '.skill-lock.json') : join(home, '.agents', '.skill-lock.json');
 
-/** The one place that finds the kit's lock entry: the project's skills-lock.json (found walking up from `start`), else the skills CLI's global lock (only read when no project lock has the kit; a missing or unreadable one is just no entry). `dir` is the project root, null for a global entry.
+/** The one place that finds the kit's lock entry: the project's skills-lock.json (found walking up from `start`), else the skills CLI's global lock (only read when no project lock has the kit; a missing or unreadable one is just no entry). The global lock is shared by all of a developer's projects, so its entry counts only when `source` (the project's `kit.source`, null when not set) is unset or names the same repo as the entry. A commit that is not a full sha counts as no commit.
  * @param {string} start
- * @param {{ env?: NodeJS.ProcessEnv, home?: string }} [where]
- * @returns {{ entry: any, place: 'project' | 'global', dir: string | null } | null} */
-export function kitLock(start, where = {}) {
+ * @param {{ env?: NodeJS.ProcessEnv, home?: string, source?: string | null }} [where]
+ * @returns {{ entry: LockEntry, place: (typeof LOCK_PLACE)[keyof typeof LOCK_PLACE] } | null} */
+export function kitLock(start, { source = null, ...where } = {}) {
   const dir = findProjectDir(start);
-  if (dir) return { entry: projectEntry(dir), place: LOCK_PLACE.project, dir };
-  const entry = entryIn(readJson(globalLockPath(where)));
-  return entry ? { entry, place: LOCK_PLACE.global, dir: null } : null;
+  const place = dir ? LOCK_PLACE.project : LOCK_PLACE.global;
+  const raw = dir ? projectEntry(dir) : entryIn(readJson(globalLockPath(where)));
+  if (!raw) return null;
+  if (!dir && source !== null && !sameRepo(source, raw.sourceUrl ?? raw.source)) return null;
+  return { entry: { ...raw, commit: FULL_SHA.test(raw.commit ?? '') ? raw.commit : null }, place };
 }
 
 /** A lock entry for a skill installed from a folder on this machine (no remote to compare with). */
@@ -68,7 +74,7 @@ export function findProjectDir(start) {
 export async function commitToPin({ cwd = process.cwd(), lsRemote = lsRemoteHead, ...where } = {}) {
   const pin = kitPin(cwd);
   if (pin.commit) return { commit: pin.commit, note: null };
-  const found = kitLock(cwd, where);
+  const found = kitLock(cwd, { ...where, source: pin.source });
   if (found?.entry?.commit) return { commit: found.entry.commit, note: found.place === LOCK_PLACE.global ? "Pinned to the commit of the global install (the skills CLI's global lock)." : null };
   const { url, source, note } = resolveSource(pin.source, 'config');
   let head; try { head = await lsRemote(url); } catch { head = null; }
@@ -111,15 +117,15 @@ export async function updateCheck({ projectDir = process.cwd(), skillDir = resol
   try {
     if (env.CI) return null;
     // The project lock is searched walking up from the working folder only (never from the kit's own folder: under npx that is a cache, and a lock found there would be unrelated); then the global lock.
-    const found = kitLock(projectDir, { env, home });
+    const pin = kitPin(projectDir);
+    const found = kitLock(projectDir, { env, home, source: pin.source });
     const place = found?.place;
     const lockVersion = localVersion({ entry: found?.entry, skillDir, gitHead });
     const { local } = lockVersion;
-    const pin = kitPin(projectDir);
     const { url, slug, note, ref } = resolveKitSource(pin.source, lockVersion);
     const say = (line) => (line && note ? line + note : line);
     if (!local && !pin.commit && isLocalSource(found?.entry)) return say("The skill was installed from a local folder, so there is no remote to compare it with; no update check.");
-    if (!local && !pin.commit) return say(`Can't tell which kit version is installed (no lock entry in the project's skills-lock.json or the global skills lock). Reinstall the skill with \`npx skills add ${KIT_SLUG}\` to get update checks.`);
+    if (!local && !pin.commit) return say(`Can't tell which kit version is installed (${found ? "no commit in the kit's lock entry" : "no lock entry in the project's skills-lock.json or the global skills lock"}). Reinstall the skill with \`npx skills add ${KIT_SLUG}\` to get update checks.`);
     const file = cachePath(projectDir, tmp);
     let cached = readJson(file);
     if (cached?.url !== url) cached = null; // the source changed
