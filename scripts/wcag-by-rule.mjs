@@ -115,7 +115,7 @@ const HTML_VALIDATE = {
   'meta-refresh': ['2.2.1'], // page cites 2.2.1 Timing Adjustable (3.2.5 and 2.2.4 are level AAA)
   'multiple-labeled-controls': ['1.3.1', '4.1.2'], // a label tied to several controls names none of them reliably
   'no-abstract-role': ['4.1.2'], // axe aria-roles: an abstract role is not a valid role
-  'no-autoplay': ['1.4.2'], // axe no-autoplay-audio
+  'no-autoplay': [], // no criterion: it cannot tell a muted video (not 1.4.2, which is about audio) from one with sound; axe no-autoplay-audio checks real audio over 3 s without a control, and keeps 1.4.2
   'no-deprecated-aria-attr': [],
   'no-dup-id': [], // 4.1.1, removed in WCAG 2.2
   'no-implicit-button-type': [], // HTML correctness; the kit turns it off

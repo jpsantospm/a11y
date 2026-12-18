@@ -164,18 +164,19 @@ test('best-practice checks cite no criterion and are recommended; A/AA criteria 
 
 test('rendered-html: html-validate on the page, a11y preset plus heading-level', async (t) => {
   if (skip) return t.skip(skip);
-  const html = '<!DOCTYPE html><html lang="en"><head><title>t</title></head><body><main><h1>x</h1><h3>skipped</h3><img src="a.png"><div id="a"></div><div id="a"></div><p style="color:red">hi</p></main></body></html>';
+  const html = '<!DOCTYPE html><html lang="en"><head><title>t</title></head><body><main><h1>x</h1><h3>skipped</h3><form><input aria-label="q"></form><div id="a"></div><div id="a"></div><p style="color:red">hi</p></main></body></html>';
   const r = await withPage(html, (p) => runChecks(p, { flow: 'f', checkpoint: 'c' }, { only: ['rendered-html'] }), { width: 1280, height: 800 });
   assert.deepEqual(r.ran, ['rendered-html']);
-  assert.match(r.html, /<img/);
+  assert.match(r.html, /<form/);
   const rules = r.findings.map((f) => f.rule);
-  assert.ok(rules.includes('wcag/h37') && rules.includes('no-dup-id'));
+  assert.ok(rules.includes('wcag/h32') && rules.includes('no-dup-id'));
   assert.equal(r.findings.find((f) => f.rule === 'heading-level').severity, 'recommended');
   assert.ok(!rules.includes('no-inline-style'));
-  const h37 = r.findings.find((f) => f.rule === 'wcag/h37');
-  assert.equal(h37.source, 'rendered-html');
-  assert.equal(h37.severity, 'required');
-  assert.deepEqual(h37.wcag, ['1.1.1']);
+  const h32 = r.findings.find((f) => f.rule === 'wcag/h32');
+  assert.equal(h32.source, 'rendered-html');
+  assert.equal(h32.severity, 'required');
+  assert.deepEqual(h32.wcag, ['3.2.2']);
+  assert.ok(!rules.includes('wcag/h37')); // axe image-alt reports a missing alt
 });
 
 test('`only` limits the checks; the dialog check runs first; focus and scroll are restored', async (t) => {
@@ -200,10 +201,10 @@ test('`only` limits the checks; the dialog check runs first; focus and scroll ar
 
 test('rendered-html: rules that map to no WCAG criterion are recommended; criterion rules stay required', async (t) => {
   if (skip) return t.skip(skip);
-  const html = '<!DOCTYPE html><html lang="en"><head><title>t</title></head><body><main><h1>x</h1><button role="button">ok</button><img src="a.png"></main></body></html>';
+  const html = '<!DOCTYPE html><html lang="en"><head><title>t</title></head><body><main><h1>x</h1><button role="button">ok</button><form><input aria-label="q"></form></main></body></html>';
   const r = await withPage(html, (p) => runChecks(p, { flow: 'f', checkpoint: 'c' }, { only: ['rendered-html'] }));
   assert.equal(has(r.findings, 'no-redundant-role').severity, 'recommended');
-  assert.equal(has(r.findings, 'wcag/h37').severity, 'required');
+  assert.equal(has(r.findings, 'wcag/h32').severity, 'required');
 });
 
 test('GATE_CHECKS lives in checks.mjs', () => {

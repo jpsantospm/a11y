@@ -8,10 +8,27 @@ import { stableSelector } from './checks.mjs';
 // Rules that are not about accessibility are off: the rendered DOM of an app is not the place for them.
 // Severity does not come from this config: every error goes through severityFor with the rule's criteria from scripts/wcag-by-rule.mjs.
 // `heading-level` is switched on (it is in the Document preset, not this one); the rest of the rules are the preset's own.
+// One problem, one finding: a rule axe already checks on the same rendered page is off here (AXE_COVERED), so it is reported once, by axe.
+// Each entry: html-validate rule → the axe rule (run with the walk's AXE_TAGS) that checks the same thing on the DOM. Only exact overlaps are listed:
+// html-validate's `aria-label-misuse` (axe's `aria-prohibited-attr` may only ask a human), `text-content` and `wcag/h30` (name rules that differ at the edges),
+// `dialog-name` (axe's `aria-dialog-name` is not in the walk's tags), `heading-level`, `empty-heading` and `unique-landmark` (axe's are best practices, not run) stay on.
+export const AXE_COVERED = Object.freeze({
+  'area-alt': { axe: 'area-alt', reason: 'same check: an <area> with href needs a text alternative' },
+  'aria-allowed-attr': { axe: 'aria-allowed-attr', reason: 'same check: ARIA attributes allowed for the element\'s role' },
+  'aria-hidden-body': { axe: 'aria-hidden-body', reason: 'same check: aria-hidden on <body>' },
+  'empty-title': { axe: 'document-title', reason: 'same check: the page has a non-empty <title>' },
+  'hidden-focusable': { axe: 'aria-hidden-focus', reason: 'same check: no focusable element inside aria-hidden content' },
+  'meta-refresh': { axe: 'meta-refresh', reason: 'same check: no timed <meta http-equiv="refresh">' },
+  'no-abstract-role': { axe: 'aria-roles', reason: 'same check: role values must be valid, non-abstract roles' },
+  'valid-autocomplete': { axe: 'autocomplete-valid', reason: 'same check: autocomplete tokens must be valid for the input' },
+  'wcag/h36': { axe: 'input-image-alt', reason: 'same check: <input type="image"> needs alt text' },
+  'wcag/h37': { axe: 'image-alt', reason: 'same check: <img> needs alt text' },
+});
+
 export const RENDERED_CONFIG = {
   root: true,
   extends: ['html-validate:a11y'],
-  rules: { 'heading-level': 'warn', 'no-implicit-button-type': 'off', 'deprecated-rule': 'off' },
+  rules: { 'heading-level': 'warn', 'no-implicit-button-type': 'off', 'deprecated-rule': 'off', ...Object.fromEntries(Object.keys(AXE_COVERED).map((r) => [r, 'off'])) },
 };
 
 let validator;
