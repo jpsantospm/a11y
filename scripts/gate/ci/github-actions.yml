@@ -30,7 +30,7 @@ jobs:
       # The kit commit, set once: it is `kit.commit` in a11y.config.json. To bump it, change that and re-run `<a11y> ci --write --force`.
       A11Y_COMMIT: <COMMIT>
       # a11y:block env
-      # One line per name: the `valueEnv` of the flows' fill steps. Never hard-code values.
+      # One line per name: the `valueEnv` of the main flows and the setup flows they run `after`, plus `stack.app.secretEnv`. Values come from the CI's secret store; never hard-code them.
       <ENV_NAMES>
       # a11y:end
     steps:

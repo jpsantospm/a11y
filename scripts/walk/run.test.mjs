@@ -6,7 +6,7 @@ import { mkdtempSync, readFileSync, existsSync, writeFileSync, mkdirSync } from 
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { walkFlows, main, spotConfig, resolveRun, probeReady, noteScanned } from './run.mjs';
-import { withSetups } from '../flows.mjs';
+import { withSetups, localizedFlows } from '../flows.mjs';
 import { GATE_CHECKS } from './checks.mjs';
 import { withDefaults, selectFlows } from '../config.mjs';
 import { reporter } from '../output.mjs';
@@ -99,6 +99,14 @@ test('probeReady: a 2xx passes; a refused connection, a 4xx or a 5xx stops with 
 
 test('walkFlows stops early when mockBackend.ready does not answer', async () => {
   await assert.rejects(walkWithDefaults({ flows: [login], stack: { app: { baseUrl: 'http://x.test' }, mockBackend: { start: 'x', ready: 'http://127.0.0.1:1/health' } } }, [login]), /Mock backend is not answering/);
+});
+
+test('a walk\'s env check includes the setup flows the flows run after, localized copies too', async () => {
+  const setup = { id: 'login', locales: ['pt'], steps: [{ goto: '/' }, { fill: { label: 'u' }, valueEnv: 'A11Y_TEST_SETUP' }] };
+  const flow = { id: 'home', locales: ['pt'], after: 'login', steps: [{ goto: '/' }, { scan: 's' }] };
+  const config = { flows: [setup, flow], locales: { pt: { pathPrefix: '/pt' } }, stack: { app: { baseUrl: 'http://x.test' } } };
+  const copy = localizedFlows(config).find((f) => f.id === 'home@pt');
+  await assert.rejects(walkWithDefaults(config, [copy], { env: {} }), /^Error: Environment variables not set: A11Y_TEST_SETUP$/);
 });
 
 test('a walk checks the flows\' valueEnv but not stack.app.secretEnv (the app is already running)', async () => {
