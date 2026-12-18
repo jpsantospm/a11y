@@ -188,10 +188,16 @@ export function stepperFor(page, { baseUrl = '', env = process.env, errorText = 
   };
 }
 
-/** Wait until the page has settled: loaded, network idle (best effort, 5 s), then one animation frame. */
+/** Wait until the page has settled: loaded, network idle (best effort, 5 s), then every finite animation and transition finished (fade-ins, same 5 s bound), then one animation frame. */
 async function settle(page) {
   await page.waitForLoadState('load');
   await page.waitForLoadState('networkidle', { timeout: SETTLE_MS }).catch(() => {});
+  await page.evaluate(async (limit) => {
+    // Re-read until nothing finite is left: a finished fade can start the next one. Endless animations (spinners) are left running.
+    const finite = () => document.getAnimations().filter((a) => a.playState === 'running' && Number.isFinite(a.effect?.getComputedTiming().endTime));
+    const deadline = performance.now() + limit;
+    for (let a = finite(); a.length && performance.now() < deadline; a = finite()) await Promise.race([Promise.allSettled(a.map((x) => x.finished)), new Promise((r) => setTimeout(r, 250))]);
+  }, SETTLE_MS).catch(() => {});
   await page.evaluate(() => new Promise((r) => requestAnimationFrame(() => r()))).catch(() => {});
 }
 
