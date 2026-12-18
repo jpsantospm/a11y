@@ -33,6 +33,8 @@ Axe impact (critical … minor) is input, not the verdict: judge by who is block
 | `mock-data` | Seen against mock data: markup is reliable; copy and empty/error states need a recheck on real data |
 | `manual` | Found by a person (screen-reader pass, keyboard, review) |
 
+`measured` (optional) holds what a tool measured, so a person can tell a real failure from text caught mid-animation without a re-run. Today: axe `color-contrast` and `color-contrast-enhanced` (`fg`, `bg`, `ratio`, `expected`, `fontSize`, `fontWeight`; `reason` when axe could not decide, e.g. `bgImage`). It is not part of the id, so known-failures pairing is unchanged.
+
 Ids are stable: axe ids use a normalised target; lint ids are file + rule + occurrence. The same finding at several widths is one finding at the narrowest width.
 
 ## Criteria, not conventions

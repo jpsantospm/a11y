@@ -49,3 +49,10 @@ test('findingsCountText: the total, then the non-zero counts by severity in summ
   const md = summarize(many, opts);
   for (const line of ['- required: 2', '- recommended: 1', '- needs-human: 1']) assert.ok(md.includes(line), 'the same numbers as the summary');
 });
+
+test('a contrast finding shows what axe measured, a single one in its item line', () => {
+  const measured = { fg: '#777777', bg: '#ffffff', ratio: 4.48, expected: 4.5, fontSize: '16px', fontWeight: 'normal' };
+  const md = summarize([f({ rule: 'color-contrast', message: 'Elements must meet contrast', measured }), f({ rule: 'image-alt' })], opts);
+  assert.ok(top(md).some((l) => l.includes('Elements must meet contrast (#777777 on #ffffff, 4.48:1 (needs 4.5:1), 16px normal) — `t`')));
+  assert.ok(!top(md).some((l) => l.includes('image-alt') && l.includes('(#')));
+});

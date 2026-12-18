@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 import { chromium } from '@playwright/test';
 import { checkAxe, checkZoom, checkLabels, checkKeyboard, checkReflow, checkDialog, checkContrastNonText, checkSpacing, checkStructure, runChecks, GATE_CHECKS } from './checks.mjs';
 import { RENDERED_CONFIG } from './rendered-html.mjs';
+import { makeFinding, measuredText } from '../findings.mjs';
 
 let browser, skip = false;
 const ctx = { flow: 'f', checkpoint: 'c', width: 1280 };
@@ -286,4 +287,31 @@ test('checkTitles: hashbang routes (#!/x) are different pages too', async () => 
   ];
   const fs = checkTitles(scans, { flow: 'f', evidence: 'browser' });
   assert.equal(fs.filter((f) => f.rule === 'page-title-duplicate').length, 1);
+});
+
+test('axe contrast findings carry the measured colours and ratio, and the id does not depend on them', async (t) => {
+  if (skip) return t.skip(skip);
+  const page = (colour) => `<html lang="en"><head><title>t</title></head><body><main><h1>x</h1><p id="p" style="color:${colour};background:#fff;font-size:16px">Low contrast text</p></main></body></html>`;
+  const f = has(await withPage(page('#777'), (p) => checkAxe(p, ctx)), 'color-contrast');
+  assert.deepEqual(f.measured, { fg: '#777777', bg: '#ffffff', ratio: 4.47, expected: 4.5, fontSize: '16px', fontWeight: 'normal' });
+  assert.equal(measuredText(f.measured), '#777777 on #ffffff, 4.47:1 (needs 4.5:1), 16px normal');
+  assert.equal(f.evidence, 'browser');
+  const g = has(await withPage(page('#767676'), (p) => checkAxe(p, ctx)), 'color-contrast');
+  assert.equal(g, undefined); // 4.54:1 passes
+  const h = has(await withPage(page('#888'), (p) => checkAxe(p, ctx)), 'color-contrast');
+  assert.equal(h.id, f.id); // other colours, same finding
+  assert.equal(f.id, makeFinding(ctx, { source: 'axe', rule: 'color-contrast', severity: 'required', target: f.target, idTarget: 'p#p', message: 'x' }).id);
+});
+
+test('axe contrast over a background image is needs-human and says why', async (t) => {
+  if (skip) return t.skip(skip);
+  const html = '<html lang="en"><head><title>t</title></head><body><main><h1>x</h1><p id="p" style="color:#777;font-size:16px;background:url(data:image/gif;base64,R0lGODlhAQABAIAAAAUEBAAAACwAAAAAAQABAAACAkQBADs=)">Text on an image</p></main></body></html>';
+  const f = has(await withPage(html, (p) => checkAxe(p, ctx)), 'color-contrast');
+  assert.equal(f.severity, 'needs-human');
+  assert.equal(f.measured.reason, 'bgImage');
+  assert.match(measuredText(f.measured), /reason: bgImage$/);
+});
+
+test('a finding without measured data has no measured key', () => {
+  assert.equal('measured' in makeFinding(ctx, { source: 'axe', rule: 'r', severity: 'required', message: 'm' }), false);
 });

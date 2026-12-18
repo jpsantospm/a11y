@@ -2,7 +2,8 @@
 // The one findings module: constants, severity, builder, ids. What the fields mean: references/findings.md.
 import { createHash } from 'node:crypto';
 
-/** @typedef {{ id: string, flow: string, checkpoint: string, width: number | null, source: string, rule: string, wcag: string[], severity: string, impact: string | null, target: string, message: string, evidence: string, url: string | null }} Finding */
+/** @typedef {{ id: string, flow: string, checkpoint: string, width: number | null, source: string, rule: string, wcag: string[], severity: string, impact: string | null, target: string, message: string, evidence: string, url: string | null, measured?: Measured }} Finding */
+/** What the tool measured, for a person to judge it without a re-run. Colours as axe reports them; `reason` only when axe could not decide. @typedef {{ fg?: string, bg?: string, ratio?: number, expected?: number, fontSize?: string, fontWeight?: string, reason?: string }} Measured */
 
 export const SEVERITY = Object.freeze({ REQUIRED: 'required', RECOMMENDED: 'recommended', OPTIONAL: 'optional', NEEDS_HUMAN: 'needs-human' });
 export const SEVERITIES = Object.freeze(Object.values(SEVERITY)); // report order
@@ -77,7 +78,7 @@ export function fingerprint({ flow, checkpoint, rule, target }) {
  * Build a finding. `ctx` = { flow, checkpoint, width, evidence, url }. `idTarget` (optional) is a more stable
  * form of `target` used only for the id (see stableAxeTarget; lint uses an occurrence index).
  * @param {{ flow: string, checkpoint: string, width?: number | null, evidence?: string, url?: string | null }} ctx
- * @param {{ source: string, rule: string, wcag?: string[], severity: string, impact?: string | null, target?: string, message: string, idTarget?: string }} f
+ * @param {{ source: string, rule: string, wcag?: string[], severity: string, impact?: string | null, target?: string, message: string, idTarget?: string, measured?: Measured }} f
  * @returns {Finding}
  */
 export function makeFinding(ctx, f) {
@@ -86,5 +87,20 @@ export function makeFinding(ctx, f) {
     source: f.source, rule: f.rule, wcag: f.wcag ?? [], severity: f.severity, impact: f.impact ?? null,
     target: f.target ?? 'page', message: f.message, evidence: ctx.evidence ?? 'browser', url: ctx.url ?? null,
   };
-  return { id: fingerprint({ ...finding, target: f.idTarget ?? finding.target }), ...finding };
+  // Not part of the id: adding it never changes pairing with known failures.
+  const measured = f.measured && Object.keys(f.measured).length ? { measured: f.measured } : {};
+  return { id: fingerprint({ ...finding, target: f.idTarget ?? finding.target }), ...finding, ...measured };
+}
+
+/**
+ * Compact text for a finding's measured data, e.g. "#777777 on #ffffff, 4.48:1 (needs 4.5:1), 16px normal"; '' when none.
+ * @param {Measured | undefined} m
+ */
+export function measuredText(m) {
+  if (!m) return '';
+  const colours = m.fg && m.bg ? `${m.fg} on ${m.bg}` : m.fg ?? m.bg ?? '';
+  const ratio = m.ratio === undefined ? '' : `${m.ratio}:1${m.expected === undefined ? '' : ` (needs ${m.expected}:1)`}`;
+  const font = [m.fontSize, m.fontWeight].filter(Boolean).join(' ');
+  const parts = [[colours, ratio].filter(Boolean).join(', '), font, m.reason && `reason: ${m.reason}`].filter(Boolean);
+  return parts.join(', ');
 }
