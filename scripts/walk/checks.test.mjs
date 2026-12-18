@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 import { chromium } from '@playwright/test';
 import { checkAxe, checkZoom, checkLabels, checkKeyboard, checkReflow, checkDialog, checkContrastNonText, checkSpacing, checkStructure, runChecks, tabWalk, reflow, zoom200, textSpacing, GATE_CHECKS } from './checks.mjs';
 import { RENDERED_CONFIG } from './rendered-html.mjs';
+import { contentWithoutOverlays } from './dev-overlays.mjs';
 import { makeFinding, measuredText } from '../findings.mjs';
 
 let browser, skip = false;
@@ -378,10 +379,26 @@ test('a dev overlay holding an open dialog (in its shadow root or not) gives one
   assert.deepEqual(none.warnings, []);
 });
 
-test('focus landing inside a dev overlay during the tab walk gives one warning', async (t) => {
+test('focus landing inside a dev overlay with no dialog (the Next.js dev indicator) gives no warning', async (t) => {
   if (skip) return t.skip(skip);
   const r = await withPage('<body><button>A</button><nextjs-portal><button>P</button></nextjs-portal><button>B</button></body>', (p) => runChecks(p, { ...ctx, checkpoint: 'cp' }, { only: ['keyboard'] }));
-  assert.deepEqual(r.warnings, ["warning: a dev overlay is open at cp (nextjs-portal); an error may be showing, the scan may not be the app's real state"]);
+  assert.deepEqual(r.warnings, []);
+});
+
+test('reading the HTML without overlays does not run custom-element constructors and equals page.content() when there is no overlay', async (t) => {
+  if (skip) return t.skip(skip);
+  const html = '<!doctype html><html lang="en"><head><title>t</title></head><body><main><h1>x</h1><input id="i" value="a"><textarea>t</textarea><template><p>in template</p></template><my-el></my-el></main><script>window.made = 0; customElements.define("my-el", class extends HTMLElement { constructor() { super(); window.made++; } });</script></body></html>';
+  await withPage(html, async (p) => {
+    await p.fill('#i', 'typed');
+    const made = await p.evaluate(() => window.made);
+    const got = await contentWithoutOverlays(p);
+    assert.equal(await p.evaluate(() => window.made), made);
+    assert.equal(got, await p.content());
+    assert.match(got, /<template><p>in template<\/p><\/template>/);
+  });
+  await withPage('<body><main>m</main><nextjs-portal><p>dev</p></nextjs-portal></body>', async (p) => {
+    assert.equal(await contentWithoutOverlays(p), (await p.content()).replace('<nextjs-portal><p>dev</p></nextjs-portal>', ''));
+  });
 });
 
 test('a devframes-dock-embedded with a shadow root is skipped by rendered-html, the own checks and the tab walk', async (t) => {
@@ -390,6 +407,5 @@ test('a devframes-dock-embedded with a shadow root is skipped by rendered-html, 
   const r = await withPage(html, (p) => runChecks(p, { ...ctx, checkpoint: 'cp' }, { only: ['rendered-html', 'keyboard'] }));
   assert.deepEqual(r.findings.map((f) => f.rule), []);
   assert.doesNotMatch(r.html, /<devframes-dock-embedded/);
-  assert.equal(r.warnings.length, 1); // the tab walk entered it
-  assert.match(r.warnings[0], /devframes-dock-embedded/);
+  assert.deepEqual(r.warnings, []); // no open dialog in it
 });

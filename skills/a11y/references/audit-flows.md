@@ -15,7 +15,7 @@
 
 ## Checks per checkpoint
 
-On a dev server the checks, axe and the rendered-HTML check skip the framework's own overlays and toolbars (`nextjs-portal`, `vite-error-overlay`, `astro-dev-toolbar`, `#nuxt-devtools-container`, `devframes-dock-embedded`) and everything inside them: they are not the app, and the walk would report their off-screen focus stops and contrast. The list is `DEV_OVERLAY_SELECTORS` in `scripts/walk/dev-overlays.mjs`. If focus lands in an overlay or one shows an open dialog (a runtime error, for example), the walk warns once for that checkpoint: the scan may not be the app's real state, so fix the error and walk again.
+On a dev server the checks, axe and the rendered-HTML check skip the framework's own overlays and toolbars (`nextjs-portal`, `vite-error-overlay`, `astro-dev-toolbar`, `#nuxt-devtools-container`, `devframes-dock-embedded`) and everything inside them: they are not the app, and the walk would report their off-screen focus stops and contrast. The list is `DEV_OVERLAY_SELECTORS` in `scripts/walk/dev-overlays.mjs`. If an overlay holds an open dialog (a runtime error, for example), the walk warns once for that checkpoint: the scan may not be the app's real state, so fix the error and walk again.
 
 Run by [`scripts/walk`](https://github.com/jpsantospm/a11y/blob/main/scripts/walk) at every `scan`, after the page settles (network idle, finite animations finished, the DOM unchanged for 300 ms, at most 2 s, and one animation frame):
 
