@@ -10,6 +10,9 @@ const CAN_NAVIGATE = Object.freeze(['click', 'select']);
 const ACTIONS = Object.freeze(['goto', ...LOCATOR_ACTIONS, 'press', 'scan']);
 /** How long the walk waits for the page to settle, and for a `select` option that loads late. */
 const SETTLE_MS = 5000;
+/** How long the DOM must stay unchanged before a scan, and the most the walk waits for that (a page that never stops changing is scanned at the bound, with no warning). */
+const QUIET_MS = 300;
+const QUIET_MAX_MS = 2000;
 /** How long after a select to look for the navigation its change handler may start (counted from when the select returns). */
 const NAVIGATION_START_MS = 500;
 
@@ -188,7 +191,7 @@ export function stepperFor(page, { baseUrl = '', env = process.env, errorText = 
   };
 }
 
-/** Wait until the page has settled: loaded, network idle (best effort, 5 s), then every finite animation and transition finished (fade-ins, same 5 s bound), then one animation frame. Returns false when the animations were still running at the bound. */
+/** Wait until the page has settled: loaded, network idle (best effort, 5 s), then every finite animation and transition finished (fade-ins, same 5 s bound), then the DOM unchanged for 300 ms (bounded at 2 s, silently: a ticker or carousel never stops), then one animation frame. Returns false when the animations were still running at the bound. */
 async function settle(page) {
   await page.waitForLoadState('load');
   await page.waitForLoadState('networkidle', { timeout: SETTLE_MS }).catch(() => {});
@@ -199,6 +202,15 @@ async function settle(page) {
     for (let a = finite(); a.length && performance.now() < deadline; a = finite()) await Promise.race([Promise.allSettled(a.map((x) => x.finished)), new Promise((r) => setTimeout(r, 250))]);
     return !finite().length;
   }, SETTLE_MS).catch(() => true);
+  // A re-render after a server action can leave the page briefly without its <title> or text: wait until nothing in the document, <head> included, has changed for QUIET_MS.
+  await page.evaluate(({ quiet, max }) => new Promise((resolve) => {
+    let timer;
+    const done = () => { observer.disconnect(); clearTimeout(timer); clearTimeout(cap); resolve(undefined); };
+    const observer = new MutationObserver(() => { clearTimeout(timer); timer = setTimeout(done, quiet); });
+    const cap = setTimeout(done, max);
+    observer.observe(document, { subtree: true, childList: true, attributes: true, characterData: true });
+    timer = setTimeout(done, quiet);
+  }), { quiet: QUIET_MS, max: QUIET_MAX_MS }).catch(() => {});
   await page.evaluate(() => new Promise((r) => requestAnimationFrame(() => r()))).catch(() => {});
   return settled;
 }
