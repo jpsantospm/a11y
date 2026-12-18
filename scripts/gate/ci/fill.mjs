@@ -12,7 +12,8 @@ import { parseArgs } from 'node:util';
 import { spawnSync } from 'node:child_process';
 import { realpathSync } from 'node:fs';
 import { FULL_SHA, kitCommand, expandKit, kitSource } from '../../kit.mjs';
-import { loadConfig, envNames, lintEnabled } from '../../config.mjs';
+import { loadConfig, envNames, lintEnabled, selectFlows } from '../../config.mjs';
+import { afterChain } from '../../flows.mjs';
 
 const TEMPLATE = resolve(import.meta.dirname, 'github-actions.yml');
 const SCRIPT_TEMPLATE = resolve(import.meta.dirname, 'a11y-gate.sh');
@@ -49,6 +50,10 @@ export function render(nodes, used) {
 
 // The CLI as the workflow runs it: the commit comes from the job's A11Y_COMMIT env, so it is written in one place.
 const COMMIT_VAR = '$A11Y_COMMIT';
+
+const SCRIPT_BODY = '# a11y:output-starts-here';
+/** The first line of both generated files. */
+const generatedHeader = (template) => `# Generated from the a11y kit's ${template} by fill.mjs. Edit freely.`;
 
 const unique = (xs) => [...new Set(xs)];
 
@@ -114,14 +119,11 @@ export function projectNodeWarning(dir, file) {
 export function fillTemplate(template, config, options = {}) {
   const v = ciValues(config, options);
   const { commit, projectPath = '' } = options;
-  const { env, hasLint, hasWalk, pmName, project, report } = v;
-  const used = new Set();
+  const { env, pmName, project, report } = v;
+  const used = v.used;
   if (project.nodeVersionFile) used.add('node-from-nvmrc');
-  if (pmName) used.add('project-install');
   if (pmName === 'pnpm' || pmName === 'yarn') used.add(pmName);
   if (env.length) used.add('env');
-  if (hasLint) used.add('lint');
-  if (hasWalk) used.add('walk');
   if (projectPath) used.add('subfolder');
   const body = template.slice(template.indexOf('\nname: a11y') + 1);
   const lockfile = { npm: 'package-lock.json', pnpm: 'pnpm-lock.yaml', yarn: 'yarn.lock', 'yarn-classic': 'yarn.lock' }[pmName];
@@ -135,25 +137,22 @@ export function fillTemplate(template, config, options = {}) {
     if (line.includes('<LINT_REPORT>') && !report) return [];
     return [line.replace(/<[A-Z0-9_]+>/g, (p) => map[p] ?? p).replace(/ +$/, '')];
   });
-  return finish(`# Generated from the a11y kit's github-actions.yml by fill.mjs. Edit freely.\n${lines.join('\n').replace(/\n{3,}/g, '\n\n')}`);
+  return finish(`${generatedHeader('github-actions.yml')}\n${lines.join('\n').replace(/\n{3,}/g, '\n\n')}`);
 }
 
 /** Fill the shell script template (a11y-gate.sh) from the same values as the workflow. `options` as for fillTemplate; the script changes into its own directory, so projectPath is not used. */
 export function fillScript(template, config, options = {}) {
   const v = ciValues(config, options);
-  const { env, hasLint, hasWalk, pmName, report } = v;
-  const used = new Set();
-  if (pmName) used.add('project-install');
+  const { gateEnv: env, pmName, report } = v;
+  const used = v.used;
   if (pmName === 'pnpm' || pmName === 'yarn') used.add('corepack');
   if (env.length) used.add('env');
-  if (hasLint) used.add('lint');
-  if (hasWalk) used.add('walk');
   const map = {
     '<A11Y>': v.a11y, '<COMMIT>': options.commit, '<LINT_COMMAND>': v.lintCommand, '<LINT_ARGS>': v.lintArgs, '<LINT_REPORT_NOTE>': report ? ` and the lint report (${report})` : '',
     '<NODE_MAJOR>': String(KIT_NODE_MAJOR), '<INSTALL_COMMAND>': INSTALL[pmName], '<ENV_NAMES>': env.join(' '),
   };
-  // The template's own header (up to the shebang's next block of comments) explains the blocks; the output starts at the `# Generated from` line, after the shebang.
-  const body = `${template.slice(0, template.indexOf('\n'))}\n${template.slice(template.indexOf('# Generated from'))}`;
+  // The template's own comments explain the blocks; the output is the shebang, the generated header and what follows the marker line.
+  const body = `${template.slice(0, template.indexOf('\n'))}\n${generatedHeader('a11y-gate.sh')}\n${template.slice(template.indexOf(SCRIPT_BODY) + SCRIPT_BODY.length + 1)}`;
   const lines = render(parseBlocks(body), used).map((line) => line.replace(/<[A-Z0-9_]+>/g, (p) => map[p] ?? p).replace(/ +$/, ''));
   return finish(lines.join('\n').replace(/\n{3,}/g, '\n\n'));
 }
@@ -163,6 +162,13 @@ function finish(out) {
   const left = out.match(/<[A-Z0-9_]+>/g);
   if (left) throw new Error(`placeholders left unfilled: ${unique(left).join(', ')}`);
   return out;
+}
+
+/** The flows `gate --flows main` walks: the main flows and the setup flows they run `after` (the closure `withSetups` in scripts/walk/run.mjs builds; that module loads the browser tooling, so it is not imported here). */
+function gateFlows(config) {
+  const byId = new Map((config.flows ?? []).map((f) => [f.id, f]));
+  const ids = new Set(selectFlows(config, 'main').flatMap((f) => afterChain(f.id, byId)));
+  return [...ids].map((id) => byId.get(id));
 }
 
 /**
@@ -181,8 +187,13 @@ function ciValues(config, { commit, project = { nodeVersionFile: null, packageMa
   if (hasWalk && (!app.start || !app.baseUrl)) throw new Error('stack.app.start and stack.app.baseUrl are needed to walk the flows in CI: the gate starts the app (and the mock) itself');
   const report = hasLint ? lintReportPath(lint.command) : '';
   const source = kitSource(config);
+  // The blocks both outputs keep; each adds its own (the workflow: node, pnpm/yarn, env, subfolder; the script: corepack, env).
+  const used = new Set();
+  if (project.packageManager) used.add('project-install');
+  if (hasLint) used.add('lint');
+  if (hasWalk) used.add('walk');
   return {
-    hasLint, hasWalk, project, report, pmName: project.packageManager, env: envNames(config.flows),
+    used, hasLint, hasWalk, project, report, pmName: project.packageManager, env: envNames(config.flows), gateEnv: hasWalk ? envNames(gateFlows(config)) : [],
     a11y: kitCommand(COMMIT_VAR, source), lintCommand: expandKit(lint.command, COMMIT_VAR, source),
     lintArgs: report ? `--lint ${/\s/.test(report) ? `"${report}"` : report}` : '',
   };
@@ -212,6 +223,7 @@ export function main(argv = process.argv.slice(2)) {
   if (warning) console.error(`a11y ci: ${warning}`);
   // A subfolder of a repository: GitHub only reads <git root>/.github/workflows, and two apps must not share a file name.
   const workflowOut = projectPath ? join(root, '.github', 'workflows', `a11y-${projectPath.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '')}.yml`) : '.github/workflows/a11y.yml';
+  if (values.script && values.out && resolve(dirname(resolve(values.out))) !== resolve(dir)) throw new Error(`--out ${values.out} is outside ${dir}: the script changes into its own folder, so it must sit next to ${values.config}`);
   const out = values.out ?? (values.script ? join(dir, 'a11y-gate.sh') : workflowOut);
   if (!values.write) { process.stdout.write(text.endsWith('\n') ? text : `${text}\n`); return 0; }
   if (existsSync(out) && !values.force) throw new Error(`${out} exists: use --force to replace it`);

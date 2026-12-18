@@ -4,7 +4,7 @@
 # Blocks: `# a11y:block <name>` ... `# a11y:end` (they can nest). An optional `# a11y:else` splits a block: the part after it
 # stays when the block is deleted. Block names: corepack, project-install, env, lint, walk.
 #
-# Generated from the a11y kit's a11y-gate.sh by fill.mjs. Edit freely.
+# a11y:output-starts-here
 # This script does not set up Node, cache anything or upload artifacts: your CI file does that. It needs Node <NODE_MAJOR> or later on PATH.
 # Keep `.a11y/` (the gate's raw output)<LINT_REPORT_NOTE> as artifacts of the job, also when it fails.
 set -euo pipefail
@@ -14,6 +14,10 @@ cd "$(dirname "${BASH_SOURCE[0]}")"
 A11Y_COMMIT=<COMMIT>
 
 # Node: the kit needs <NODE_MAJOR> or later.
+if ! command -v node >/dev/null 2>&1; then
+  echo "a11y-gate: node is not on PATH. Set Node <NODE_MAJOR> or later up in your CI file." >&2
+  exit 2
+fi
 node_major="$(node -p 'Number(process.versions.node.split(".")[0])')"
 if [ "$node_major" -lt <NODE_MAJOR> ]; then
   echo "a11y-gate: Node <NODE_MAJOR> or later is needed, found $(node -v). Set Node up in your CI file." >&2
@@ -33,6 +37,10 @@ fi
 # a11y:end
 
 # a11y:block corepack
+if ! command -v corepack >/dev/null 2>&1; then
+  echo "a11y-gate: corepack is not installed (Node 25 and later do not bundle it). Install it (npm install -g corepack) or use Node 24." >&2
+  exit 2
+fi
 corepack enable
 # a11y:end
 # a11y:block project-install
@@ -66,8 +74,12 @@ if [ -n "$base" ]; then
     echo "a11y-gate: the base branch name is not a valid branch name: $base" >&2
     exit 2
   fi
-  git fetch --depth=1 origin "+refs/heads/$base:refs/remotes/origin/$base"
-  base_ref="origin/$base"
+  # The base ref only lists the known failures added since the base branch; it never changes the exit code. A failed fetch (no credentials, no network) is a warning.
+  if git fetch --depth=1 origin "+refs/heads/$base:refs/remotes/origin/$base"; then
+    base_ref="origin/$base"
+  else
+    echo "a11y-gate: could not fetch origin/$base; running the gate without --base-ref (added known failures are not listed)." >&2
+  fi
 fi
 
 # a11y:block walk

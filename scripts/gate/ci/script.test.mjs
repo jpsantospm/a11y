@@ -19,7 +19,7 @@ const npm = { nodeVersionFile: null, packageManager: 'npm' };
 
 const walkConfig = {
   stack: { framework: 'react', lint: { tool: 'eslint', command: 'npx eslint -f json -o .a11y/eslint-report.json .' }, app: { start: 'npm run dev', baseUrl: 'http://localhost:5173' } },
-  flows: [{ id: 'sign-in', steps: [{ goto: '/login' }, { fill: { label: 'Email' }, valueEnv: 'A11Y_USER' }, { fill: { label: 'Password' }, valueEnv: 'A11Y_PASSWORD' }, { scan: 'home' }] }],
+  flows: [{ id: 'sign-in', priority: 'main', steps: [{ goto: '/login' }, { fill: { label: 'Email' }, valueEnv: 'A11Y_USER' }, { fill: { label: 'Password' }, valueEnv: 'A11Y_PASSWORD' }, { scan: 'home' }] }],
 };
 const lintOnlyConfig = { stack: { lint: { tool: 'eslint', command: 'npx eslint -f json -o r.json .' } }, flows: [] };
 
@@ -93,7 +93,7 @@ test('CLI --script prints; --write saves a11y-gate.sh next to the config (0755);
   assert.equal(again.status, 1);
   assert.match(again.stderr, /--force/);
   assert.equal(run('--write', '--force').status, 0);
-  const out = join(dir, 'ci', 'gate.sh');
+  const out = join(dir, 'gate.sh');
   assert.equal(run('--write', '--out', out).status, 0);
   assert.equal(statSync(out).mode & 0o777, 0o755);
 });
@@ -114,16 +114,16 @@ test('CLI --script in a monorepo subfolder saves next to the config, not in .git
 const REAL_GIT = spawnSync('which', ['git'], { encoding: 'utf8' }).stdout.trim();
 const stub = (dir, name, body) => { const f = join(dir, name); writeFileSync(f, `#!/bin/sh\n${body}\n`); chmodSync(f, 0o755); };
 
-function sandbox(config = walkConfig, options = { project: npm }) {
+function sandbox(config = walkConfig, options = { project: npm }, omit = []) {
   const dir = tmp();
   const bin = join(dir, 'bin');
   mkdirSync(bin);
   const log = join(dir, 'calls.log');
   const rec = `echo "$(basename "$0") $*" >> "${log}"`;
-  stub(bin, 'node', `${rec}\ncase "$1" in -p) echo "\${FAKE_NODE_MAJOR:-${KIT_NODE_MAJOR}}";; -v) echo "v\${FAKE_NODE_MAJOR:-${KIT_NODE_MAJOR}}.0.0";; esac`);
+  if (!omit.includes('node')) stub(bin, 'node', `${rec}\ncase "$1" in -p) echo "\${FAKE_NODE_MAJOR:-${KIT_NODE_MAJOR}}";; -v) echo "v\${FAKE_NODE_MAJOR:-${KIT_NODE_MAJOR}}.0.0";; esac`);
   stub(bin, 'npx', `${rec}\ncase " $*" in *" gate "*) exit "\${FAKE_GATE_EXIT:-0}";; *" eslint "*) exit "\${FAKE_LINT_EXIT:-0}";; esac`);
-  for (const n of ['npm', 'pnpm', 'yarn', 'corepack']) stub(bin, n, rec);
-  stub(bin, 'git', `${rec}\ncase "$1" in check-ref-format) exec "${REAL_GIT}" "$@";; esac`);
+  for (const n of ['npm', 'pnpm', 'yarn', 'corepack']) if (!omit.includes(n)) stub(bin, n, rec);
+  stub(bin, 'git', `${rec}\ncase "$1" in check-ref-format) exec "${REAL_GIT}" "$@";; fetch) exit "\${FAKE_FETCH_EXIT:-0}";; esac`);
   const script = join(dir, 'a11y-gate.sh');
   writeFileSync(script, fillScript(config, options));
   chmodSync(script, 0o755);
@@ -220,4 +220,50 @@ test('script: pnpm project runs corepack then pnpm; lint-only runs no browser', 
   assert.equal(lo.status, 0, lo.stderr);
   assert.equal(lo.calls.some((c) => c.includes('install-browser')), false);
   assert.match(gateCall(lo.calls), / gate --config a11y\.config\.json --lint-only --lint r\.json$/);
+});
+
+test('script: env check lists only the main flows and the setup flows they run after, and only when walking', () => {
+  const step = (valueEnv) => ({ fill: { label: 'x' }, valueEnv });
+  const config = { ...walkConfig, flows: [
+    { id: 'login', priority: 'secondary', steps: [step('SETUP_USER')] },
+    { id: 'main-flow', priority: 'main', after: 'login', steps: [step('MAIN_PASSWORD')] },
+    { id: 'other', priority: 'secondary', steps: [step('OTHER_SECRET')] },
+  ] };
+  const text = fillScript(config, { project: npm });
+  assert.match(text, /for name in MAIN_PASSWORD SETUP_USER; do/);
+  assert.doesNotMatch(text, /OTHER_SECRET/);
+  const light = { ...config, triage: { track: 'Light' } };
+  assert.doesNotMatch(fillScript(light, { project: npm }), /for name in|OTHER_SECRET|SETUP_USER/);
+  assert.doesNotMatch(fillScript(lintOnlyConfig, { project: npm }), /for name in/);
+});
+
+test('CLI --script refuses --out outside the config folder', () => {
+  const dir = tmp();
+  writeFileSync(join(dir, 'a11y.config.json'), JSON.stringify(onDisk()));
+  const r = spawnSync(process.execPath, [fill, '--config', join(dir, 'a11y.config.json'), '--script', '--write', '--out', join(tmp(), 'gate.sh')], { encoding: 'utf8' });
+  assert.equal(r.status, 1);
+  assert.match(r.stderr, /next to .*a11y\.config\.json/);
+});
+
+test('script: a failed base-branch fetch warns on stderr and runs the gate without --base-ref', () => {
+  const { run } = sandbox();
+  const r = run({ CHANGE_TARGET: 'main', FAKE_FETCH_EXIT: '128', FAKE_GATE_EXIT: '1' });
+  assert.equal(r.status, 1);
+  assert.match(r.stderr, /could not fetch origin\/main; running the gate without --base-ref/);
+  assert.doesNotMatch(gateCall(r.calls), /--base-ref/);
+});
+
+test('script: node missing from PATH exits 2 with a message', () => {
+  const r = sandbox(walkConfig, { project: npm }, ['node']).run();
+  assert.equal(r.status, 2);
+  assert.match(r.stderr, /node is not on PATH/);
+});
+
+test('script: corepack missing exits 2 with a hint, only for a pnpm or yarn project', () => {
+  const pn = { project: { nodeVersionFile: null, packageManager: 'pnpm' } };
+  const r = sandbox(walkConfig, pn, ['corepack']).run();
+  assert.equal(r.status, 2);
+  assert.match(r.stderr, /corepack is not installed.*Node 24/);
+  assert.equal(r.calls.some((c) => c.startsWith('pnpm')), false);
+  assert.equal(sandbox(walkConfig, { project: npm }, ['corepack']).run().status, 0);
 });
