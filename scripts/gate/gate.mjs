@@ -18,8 +18,8 @@ import { LEVEL_OPTIONS, openOutput, linesText } from '../output.mjs';
 import { asWalk, walkProblems } from '../walk/result.mjs';
 import { snapshotFlagsRefusal } from '../walk/snapshot.mjs';
 import { stackProgress } from './progress.mjs';
-import { loadConfig, selectFlows, lintEnabled, missingEnv, missingEnvMessage } from '../config.mjs';
-import { withSetups, localizedFlows } from '../flows.mjs';
+import { loadConfig, selectFlows, lintEnabled, missingEnv, missingEnvMessage, walkedFlows } from '../config.mjs';
+import { localizedFlows } from '../flows.mjs';
 
 /**
  * @typedef {import('../findings.mjs').Finding} Finding
@@ -159,7 +159,7 @@ export async function main(argv = process.argv.slice(2), { stdout = process.stdo
   // Managed stack: the gate starts the mock and the app per data state (stack.app.start in the config), unless --no-stack.
   const managed = !lintOnly && managedStack(config, values['no-stack']);
   if (!lintOnly) { // before anything starts: the flows' valueEnv, and stack.app.secretEnv when the gate starts the app itself; all in one message
-    const unset = missingEnv(config, withSetups(flows, localizedFlows(config)), env, { secrets: managed }); // the setup flows they run `after` count too
+    const unset = missingEnv(config, walkedFlows(config, flows), env, { secrets: managed }); // the setup flows they run `after` count too
     if (unset.length) { console.error(`Gate could not run: ${missingEnvMessage(unset)}`); return 2; }
   }
   const dir = join(resolve(config.docs.rawOutput), new Date().toISOString().slice(0, 10), 'gate');

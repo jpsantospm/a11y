@@ -1,7 +1,7 @@
 // @ts-check
 // The one loader of a11y.config.json: parse, validate (schema + semantic rules), apply the schema's defaults.
 import { readFileSync } from 'node:fs';
-import { localizedFlows } from './flows.mjs';
+import { localizedFlows, withSetups } from './flows.mjs';
 import { validateConfig, withDefaults } from './static/validate-config.mjs';
 
 /**
@@ -55,6 +55,10 @@ export function selectFlows(config, selection, source = 'the config') {
 export function envNames(flows) {
   return [...new Set((flows ?? []).flatMap((f) => f.steps.flatMap((s) => (s.valueEnv ? [s.valueEnv] : []))))].sort();
 }
+
+/** The flows a gate or walk run really walks: the selected flows plus the setup flows they run `after`, looked up among the localized flows (a localized flow's setup may be `<setup>@<locale>`). The one place that rule lives.
+ * @param {Config} config @param {Flow[]} selected @returns {Flow[]} */
+export const walkedFlows = (config, selected) => withSetups(selected, localizedFlows(config));
 
 /** The env var names the project needs from outside: the flows' `valueEnv`, plus `stack.app.secretEnv` when `secrets` is set
  * (only when the kit starts the app itself: a dev server the developer started reads its own env files). Sorted, once each. Names only.

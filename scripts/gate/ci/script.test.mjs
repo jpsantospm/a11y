@@ -269,3 +269,15 @@ test('script: corepack missing exits 2 with a hint, only for a pnpm or yarn proj
   assert.equal(r.calls.some((c) => c.startsWith('pnpm')), false);
   assert.equal(sandbox(walkConfig, { project: npm }, ['corepack']).run().status, 0);
 });
+
+test('localized flows: a main flow and its setup that list the same locale need the names of the localized copies, and nothing throws', () => {
+  const step = (valueEnv, goto) => (valueEnv ? { fill: { label: 'x' }, valueEnv } : { goto });
+  const config = { ...walkConfig, locales: { pt: { pathPrefix: '/pt' } }, flows: [
+    { id: 'login', priority: 'secondary', locales: ['pt'], steps: [step('SETUP_USER')] },
+    { id: 'home', priority: 'main', locales: ['pt'], after: 'login', steps: [step(null, '/'), step('HOME_CODE')] },
+    { id: 'other', priority: 'secondary', steps: [step('OTHER_SECRET')] },
+  ] };
+  const text = fillScript(config, { project: npm });
+  assert.match(text, /for name in HOME_CODE SETUP_USER; do/);
+  assert.doesNotMatch(text, /OTHER_SECRET/);
+});
