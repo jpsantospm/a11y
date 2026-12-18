@@ -17,7 +17,7 @@ A kit that gets a web project accessible and keeps it so: triage, audit, browser
 
 ## Plain `a11y`
 
-0. Run `<a11y> update-check` and print its one line first (`a11y <mode>` too: see Always), after the source and pin checks above. It prints nothing in CI, or when it already reported a failure today (that day's result is cached per project). It never blocks.
+0. Run `<a11y> update-check` and print its one line first (`a11y <mode>` too: see Always), after the source and pin checks above. It prints nothing in CI, or when it already reported a failure today (that day's result is cached per project). It reads the installed version from the project's `skills-lock.json`, else from the skills CLI's global lock (a `-g` install). It never blocks.
 1. No `a11y.config.json` → say so in one line and offer two things: check what you're working on now (`check`, no setup), or `setup`. Wait.
 2. Otherwise read the config and `ACCESSIBILITY.md` (and the latest audit and plan in `docs.dir`). Run `<a11y> validate`.
 3. Say where the project stands in at most 6 lines: track, target, flows walked vs planned, gate on or off, last review date.
