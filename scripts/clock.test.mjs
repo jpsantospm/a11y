@@ -5,6 +5,7 @@ import { fileURLToPath, pathToFileURL } from 'node:url';
 import { mkdtempSync, mkdirSync, copyFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
+import { chromium } from '@playwright/test';
 import { instantIn, clockEnv, newContext, anchored, canonicalZone } from './clock.mjs';
 
 const preload = fileURLToPath(new URL('./clock-preload.mjs', import.meta.url));
@@ -80,6 +81,7 @@ test('a preload path with spaces works in a real child process', () => {
   mkdirSync(dir);
   const spaced = join(dir, 'clock-preload.mjs');
   copyFileSync(preload, spaced);
+  copyFileSync(fileURLToPath(new URL('./clock-date.mjs', import.meta.url)), join(dir, 'clock-date.mjs')); // the preload imports its sibling
   const env = clockEnv({ time: '2001-01-01T10:00:00', timeZone: 'UTC', since: Date.now() }, {}, spaced);
   const r = run('console.log(new Date().getUTCFullYear())', env);
   assert.equal(r.stdout.trim(), '2001', r.stderr);
@@ -124,18 +126,27 @@ test('a worker_threads Worker in a preloaded process sees the pinned time', () =
   assert.equal(r.stdout.trim(), '2001', r.stderr);
 });
 
-test('newContext pins the zone and installs the clock, carried forward from the anchor, in each context it opens', async () => {
-  const calls = [];
-  const browser = { newContext: async (o) => { calls.push(['context', o]); return { clock: { install: async (o2) => calls.push(['install', o2]) } }; } };
-  const c = { ...clock, since: Date.now() - 60000 };
-  await newContext(browser, { viewport: { width: 320, height: 800 } }, c);
-  await newContext(browser, { viewport: { width: 1280, height: 900 } }, c);
-  assert.deepEqual(calls.map((x) => x[0]), ['context', 'install', 'context', 'install']);
-  assert.equal(calls[0][1].timezoneId, 'Europe/Lisbon');
-  assert.equal(calls[0][1].viewport.width, 320);
-  const moved = calls[1][1].time.getTime() - Date.parse('2026-07-02T09:00:00.000Z');
-  assert.ok(moved >= 60000 && moved < 65000, String(moved));
-  assert.equal(calls[2][1].timezoneId, 'Europe/Lisbon');
+test('newContext pins the zone and shifts Date in the page, carried forward from the anchor, and leaves timers, rAF and performance.now real', async (t) => {
+  let browser;
+  try { browser = await chromium.launch(); } catch (e) { return t.skip(`headless Chromium not available: ${e.message.split('\n')[0]}`); }
+  try {
+    const c = { ...clock, since: Date.now() - 60000 };
+    const context = await newContext(browser, { viewport: { width: 320, height: 800 } }, c);
+    const page = await context.newPage();
+    await page.goto('about:blank');
+    const r = await page.evaluate(async () => {
+      const d0 = Date.now();
+      await new Promise((res) => setTimeout(res, 300));
+      return { d0, d1: Date.now(), ctor: new Date().constructor === Date, iso: new Date(d0).toISOString(), origin: performance.timeOrigin, now: performance.now(), tz: Intl.DateTimeFormat().resolvedOptions().timeZone };
+    });
+    const moved = r.d0 - Date.parse('2026-07-02T09:00:00.000Z');
+    assert.ok(moved >= 60000 && moved < 65000, `Date starts at the pinned time plus the time since the anchor: ${moved}`);
+    assert.ok(r.d1 - r.d0 >= 290 && r.d1 - r.d0 < 400, `Date keeps moving: ${r.d1 - r.d0}`);
+    assert.ok(r.ctor, 'Date is still Date');
+    assert.equal(r.tz, 'Europe/Lisbon');
+    assert.ok(Math.abs(r.origin - Date.now()) < 60000, `performance.timeOrigin is the real time, so timelines and animations are not shifted: ${r.origin}`);
+    assert.ok(r.now < 30000, 'performance.now is not faked');
+  } finally { await browser.close(); }
 });
 
 test('newContext with no clock changes nothing', async () => {

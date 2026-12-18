@@ -1,6 +1,7 @@
 // Pin the time: resolve a local date-time in an IANA zone to a UTC instant, build the env for Node
 // processes the gate starts, and open browser contexts with the same clock.
 import { fileURLToPath, pathToFileURL } from 'node:url';
+import { shiftDate } from './clock-date.mjs';
 
 const TIME_PATTERN = /^(\d{4})-(\d\d)-(\d\d)T(\d\d):(\d\d)(?::(\d\d))?$/;
 const PRELOAD = fileURLToPath(new URL('./clock-preload.mjs', import.meta.url));
@@ -57,10 +58,10 @@ export function clockEnv(clock, base = process.env, preload = PRELOAD) {
   };
 }
 
-/** A browser context in the pinned zone with the clock installed before any page loads, carried forward by the time passed since `clock.since`. */
+/** A browser context in the pinned zone whose pages see the pinned time (moving on, from `clock.since`) in Date and nothing else: Playwright's own clock fakes timers, rAF and performance.now too, which shifts when animations finish. */
 export async function newContext(browser, options, clock) {
   const zone = clock && canonicalZone(clock.timeZone);
   const context = await browser.newContext({ ...options, ...(clock ? { timezoneId: zone } : {}) });
-  if (clock) await context.clock.install({ time: new Date(instantIn(clock.time, zone).getTime() + (Date.now() - (clock.since ?? Date.now()))) });
+  if (clock) await context.addInitScript(shiftDate, instantIn(clock.time, zone).getTime() - (clock.since ?? Date.now()));
   return context;
 }
