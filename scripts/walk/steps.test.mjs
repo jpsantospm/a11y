@@ -18,6 +18,7 @@ const PAGES = {
   '/spa': html('s', '<h1>Spa</h1><button onclick="history.pushState({},\'\',\'/spa2\')">Go</button>'),
   '/late': html('l', '<label for="c">Country</label><select id="c"><option>Spain</option></select><script>setTimeout(() => c.add(new Option("Portugal")), 600)</script>'),
   '/never': html('n', '<label for="c">Country</label><select id="c"><option>Spain</option><option>Portugal</option></select>'),
+  '/slowsel': html('s', '<h1>Sel</h1><label for="c">Next</label><select id="c" disabled onchange="location = this.value"><option value="">Pick</option><option value="/slow500">Broken</option></select><script>setTimeout(() => c.disabled = false, 800)</script>'),
   '/chk': html('c', '<h1>Chk</h1><label><input type="checkbox" id="t"> Agree</label>'),
   '/selnav': html('s', '<h1>Sel</h1><label for="c">Next</label><select id="c" onchange="location = this.value"><option value="">Pick</option><option value="/slow200">Fine</option><option value="/slow500">Broken</option></select>'),
   '/snap': html('s', '<h1>Home</h1><div class="wide" style="display:none"><p>x</p></div><nav aria-label="Main"><button>A</button><button>B</button></nav>'),
@@ -291,8 +292,8 @@ test('select errors start with the step: not a select, and no matching element',
     await assert.rejects(stepper.run({ select: { css: '#t' }, option: 'x' }), { message: 'select {"css":"#t"} option "x": locator("#t") is not a <select>' });
   });
   await withStepper({}, async (stepper, page) => {
-    page.setDefaultTimeout(300);
     await stepper.run({ goto: '/chk' });
+    page.setDefaultTimeout(300);
     await assert.rejects(stepper.run({ select: { css: '#nope' }, option: 'x' }), (e) => /^select \{"css":"#nope"\} option "x": Timeout 300ms exceeded/.test(e.message) && e.cause instanceof Error);
   });
 });
@@ -301,6 +302,10 @@ test('a select that navigates: a 5xx answer is an error as for click; a good one
   if (skip) return t.skip(skip);
   await withStepper({}, async (stepper) => {
     await stepper.run({ goto: '/selnav' });
+    await assert.rejects(stepper.run({ select: { label: 'Next' }, option: 'Broken' }), /slow500 responded 500/);
+  });
+  await withStepper({}, async (stepper) => {
+    await stepper.run({ goto: '/slowsel' }); // enabled only after 800 ms: selectOption itself outlasts the 500 ms window
     await assert.rejects(stepper.run({ select: { label: 'Next' }, option: 'Broken' }), /slow500 responded 500/);
   });
   await withStepper({}, async (stepper) => {
