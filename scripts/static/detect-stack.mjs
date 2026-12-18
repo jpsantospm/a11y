@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 // Detects the `stack` part of a11y.config.json by reading files only. Never runs project code.
-import { existsSync, readFileSync, readdirSync } from 'node:fs';
+import { existsSync, readFileSync, realpathSync, readdirSync } from 'node:fs';
 import { homedir } from 'node:os';
 import { dirname, isAbsolute, join, relative, resolve } from 'node:path';
 import { runIfMain } from '../cli.mjs';
@@ -142,6 +142,8 @@ function readGateConfig(dir) {
     if (typeof file !== 'string' || !file) return;
     const rel = relative(resolve(dir), resolve(dir, file));
     if (isAbsolute(file) || !rel || rel.startsWith('..') || isAbsolute(rel)) return;
+    const real = relative(realpathSync(dir), realpathSync(join(dir, file))); // a symlink must not lead outside
+    if (!real || real.startsWith('..') || isAbsolute(real)) return;
     return { file, text: readFileSync(join(dir, file), 'utf8') };
   } catch { /* none, unreadable or invalid */ }
 }
@@ -243,13 +245,14 @@ export function detectStack(dir) {
 
   const scripts = pkg?.scripts ?? {};
   const name = ['dev', 'start', 'serve'].find((s) => s in scripts);
-  const stack = { framework: framework ?? 'other', ...(metaFramework && { metaFramework }), e2e, lint, ci, ...(ciFile && { ciFile }) };
+  const stack = { framework: framework ?? 'other', ...(metaFramework && { metaFramework }), e2e, lint, ci };
   if (name && !php) stack.app = { start: name === 'start' ? 'npm start' : `npm run ${name}` };
   else unknown.push('app.start'); // with PHP the package.json scripts only build assets, so the start is always asked
   unknown.push('app.baseUrl'); // a port in a script is a guess; setup always asks
   const urlHint = baseUrlHint(dir) ?? (php ? undefined : devScriptHint(pkg)); // with PHP, package.json scripts only build assets
   return {
     stack, unknown,
+    ...(ciFile && { ciFile }), // detection output, not config
     ...(urlHint && { baseUrlHint: urlHint }), recommend, present, hints,
     lint: { ...(mainConfig && { mainConfig }) }, // detection output, not config
     ...(htmlDir && { htmlDir }),
