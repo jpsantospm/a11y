@@ -13,7 +13,7 @@
 
 `--write` refuses to replace an existing file unless `--force` (a kit bump is `--write --force`); `--out <file>` saves somewhere else. In a monorepo the script sits in the project folder and changes into its own directory first, so the CI can call it from the repository root (`./apps/web/a11y-gate.sh`) or from the folder. It is filled from the same values as the workflow: `kit.commit` (full sha, set once as `A11Y_COMMIT`), the package manager's lockfile, `stack.lint.command`, and the env names of the flows. A project with no flows gets a lint-only gate.
 
-The script, in order: checks Node (exit 2 below the kit's minimum), checks that every secret the flows need is set (lists all missing names, exit 2, never prints values), installs the project, runs the lint command (exit 0 or 1 go on, 2 or more fails), installs the browser, works out the base branch, runs the gate and exits with its code. It does **not** set up Node, cache or upload artifacts: the CI file does. Keep `.a11y/` (the gate's raw output) and the lint report as artifacts, also when the job fails.
+The script, in order: checks that Node is on PATH and recent enough (exit 2 otherwise), checks that every secret the walked flows need is set (the `main` flows and the setup flows they run `after`; all missing names listed, exit 2, never prints values; no walk, no check), installs the project (pnpm and Yarn 2+ through `corepack`, which Node 25 and later no longer bundle: install it or use Node 24), runs the lint command (exit 0 or 1 go on, 2 or more fails), installs the browser, works out the base branch, runs the gate and exits with its code. It does **not** set up Node, cache or upload artifacts: the CI file does. Keep `.a11y/` (the gate's raw output) and the lint report as artifacts, also when the job fails.
 
 ## The base branch
 
@@ -24,15 +24,19 @@ On a pull request the gate also lists the known failures added since the base br
 3. `BITBUCKET_PR_DESTINATION_BRANCH` (Bitbucket Pipelines),
 4. `CI_MERGE_REQUEST_TARGET_BRANCH_NAME` (GitLab CI).
 
-The name must be a valid branch name (`git check-ref-format --branch`), otherwise the script exits 2. It then runs `git fetch --depth=1 origin` for that branch and passes `--base-ref origin/<branch>`. None set: no `--base-ref`, which is right for builds of the main branch.
+The name must be a valid branch name (`git check-ref-format --branch`), otherwise the script exits 2. It then runs `git fetch --depth=1 origin` for that branch and passes `--base-ref origin/<branch>`. None set: no `--base-ref`, which is right for builds of the main branch. If the fetch fails (a private remote with no credentials, no network), the script warns on stderr and runs the gate without `--base-ref`: the base ref only lists the known failures added since the base branch, so the verdict and the exit code do not change, but a reviewer loses that list. Give the fetch credentials (see Jenkins below) to get it back.
 
 ## Secrets
 
 Pull requests from forks get no secrets in most CI systems (GitLab runs a fork's merge request pipeline in the fork, not the parent project). A walk with a login then stops at the env check with exit 2. Skip the walk on those builds, or run it on a trusted one.
 
+## Artifacts
+
+Keep two things, also when the job fails: the gate's raw output folder `.a11y/`, and the lint report, at the path the script header names (it is the file `stack.lint.command` writes; the examples below write it as `<lint report>`, so replace that with the path). If the report is already under `.a11y/` (for example `.a11y/eslint-report.json`), the `.a11y/` entry covers it and you can drop the second line. In a monorepo, artifact paths are relative to the repository (or workspace) root, not to the project folder, so prefix both with it: `apps/web/.a11y/` and `apps/web/<lint report>`.
+
 ## Jenkins
 
-Declarative `Jenkinsfile`, multibranch pipeline (the base branch variable exists only there). `-u root` is needed because the browser's system packages are installed with `--with-deps`; drop it if your agent already runs as root.
+Declarative `Jenkinsfile`, multibranch pipeline (the base branch variable exists only there). Two things come from running in a container: `-u root` is needed because `--with-deps` installs the browser's system packages (drop it if your agent already runs as root), and git then refuses a workspace owned by another user ("dubious ownership"), so the first step marks it safe. The base-branch fetch needs credentials when the remote is private: bind them around the script with `gitUsernamePassword` (an HTTPS credential; set `gitToolName` to a Git tool configured in Jenkins) or, for an SSH remote, wrap the step in `sshagent(credentials: ['<id>'])`.
 
 ```groovy
 pipeline {
@@ -43,16 +47,21 @@ pipeline {
   }
   stages {
     stage('a11y') {
-      steps { sh './a11y-gate.sh' }
+      steps {
+        sh 'git config --global --add safe.directory "$WORKSPACE"'
+        withCredentials([gitUsernamePassword(credentialsId: 'a11y-git', gitToolName: 'git-tool')]) {
+          sh './a11y-gate.sh'
+        }
+      }
     }
   }
   post {
-    always { archiveArtifacts artifacts: '.a11y/**, a11y-lint-report.json', allowEmptyArchive: true }
+    always { archiveArtifacts artifacts: '.a11y/**, <lint report>', allowEmptyArchive: true }
   }
 }
 ```
 
-Use the lint report path the script header names. Verified against the Jenkins docs: the `docker` agent with `image`, `archiveArtifacts` with `allowEmptyArchive`, `credentials()` in `environment`, `post { always }`. Not verified there: `CHANGE_TARGET` (it is in the Pipeline Syntax global variable reference inside Jenkins, which the public site does not serve); `-u root` is common practice, not from those pages.
+Docs: [Pipeline syntax](https://www.jenkins.io/doc/book/pipeline/syntax/) (`docker` agent, `post`), [Jenkinsfile](https://www.jenkins.io/doc/book/pipeline/jenkinsfile/) (`credentials()`, `WORKSPACE`), [Git plugin](https://plugins.jenkins.io/git/) (`gitUsernamePassword`), [SSH Agent](https://www.jenkins.io/doc/pipeline/steps/ssh-agent/), [archiveArtifacts](https://www.jenkins.io/doc/pipeline/steps/core/). `CHANGE_TARGET` is in the Pipeline Syntax variable reference inside your Jenkins (`<your Jenkins>/pipeline-syntax/globals`); check it is set on your pull request builds. The `safe.directory` setting is git's own (see `git help config`).
 
 ## Bitbucket Pipelines
 
@@ -67,13 +76,18 @@ pipelines:
           script:
             - ./a11y-gate.sh
           artifacts:
-            - .a11y/**
-            - a11y-lint-report.json
+            upload:
+              - name: a11y
+                type: scoped
+                paths:
+                  - .a11y/**
+                  - <lint report>
+                capture-on: always
 ```
 
-Put the secrets in repository variables, marked **Secured** (Repository settings, Repository variables). Pull request pipelines from forks do not get secured variables. Add a `branches: main:` pipeline with the same step if you want the gate on the main branch too.
+`capture-on: always` uploads the artifacts when the step fails too, which is when you need them. Put the secrets in repository variables, marked **Secured** (Repository settings, Repository variables). Pull request pipelines from forks do not get secured variables. Add a `branches: main:` pipeline with the same step if you want the gate on the main branch too. After the first run, open the step's Artifacts tab to check that `.a11y/**` matched the dot folder; if it did not, list the files explicitly.
 
-Verified against Atlassian's docs: `image`, `pipelines: pull-requests:` with a `'**'` pattern, `artifacts` globs, `BITBUCKET_PR_DESTINATION_BRANCH` (set only for pull request pipelines). Not verified: that the dot folder `.a11y/` is matched by `.a11y/**` (check the step's Artifacts tab on the first run), and that artifacts are kept when the script fails (Atlassian documents a `capture-on` setting for the object form, default `always`; this list form is not stated).
+Docs: [Pipeline start conditions](https://support.atlassian.com/bitbucket-cloud/docs/pipeline-start-conditions/) (`pull-requests`), [Use artifacts in steps](https://support.atlassian.com/bitbucket-cloud/docs/use-artifacts-in-steps/) (`upload`, `capture-on`), [Variables and secrets](https://support.atlassian.com/bitbucket-cloud/docs/variables-and-secrets/) (`BITBUCKET_PR_DESTINATION_BRANCH`).
 
 ## GitLab CI
 
@@ -88,13 +102,11 @@ a11y:
     when: always
     paths:
       - .a11y/
-      - a11y-lint-report.json
+      - <lint report>
 ```
 
-Put the secrets in CI/CD variables (Settings, CI/CD, Variables), marked **Masked**, and **Protected** if they should only reach protected branches (a merge request from an unprotected branch then gets none). Add `- if: $CI_COMMIT_BRANCH == $CI_DEFAULT_BRANCH` as a second rule to run on the default branch too.
+Put the secrets in CI/CD variables (Settings, CI/CD, Variables), marked **Masked**, and **Protected** if they should only reach protected branches (a merge request from an unprotected branch then gets none). Add `- if: $CI_COMMIT_BRANCH == $CI_DEFAULT_BRANCH` as a second rule to run on the default branch too. If the first run uploads no `.a11y/` files, add `untracked: true` under `artifacts` (the folder is usually git-ignored).
 
-Verified against GitLab's docs: `rules:if` with `merge_request_event`, `artifacts:when: always`, `artifacts:paths`, `CI_MERGE_REQUEST_TARGET_BRANCH_NAME`, forks (a merge request pipeline from a fork runs in the fork). Not verified: that `.a11y/` (a dot folder) is picked up by `paths` without `untracked`.
-
-Sources: [Jenkins Pipeline syntax](https://www.jenkins.io/doc/book/pipeline/syntax/) · [Jenkins steps](https://www.jenkins.io/doc/pipeline/steps/core/) · [Bitbucket Pipelines](https://support.atlassian.com/bitbucket-cloud/docs/pipeline-start-conditions/) · [GitLab CI/CD YAML](https://docs.gitlab.com/ci/yaml/)
+Docs: [CI/CD YAML reference](https://docs.gitlab.com/ci/yaml/) (`rules:if`, `artifacts:when`, `artifacts:paths`), [Job artifacts](https://docs.gitlab.com/ci/jobs/job_artifacts/), [Merge request pipelines](https://docs.gitlab.com/ci/pipelines/merge_request_pipelines/) (forks), [Predefined variables](https://docs.gitlab.com/ci/variables/predefined_variables/) (`CI_MERGE_REQUEST_TARGET_BRANCH_NAME`).
 
 Last checked: 2026-12-18
