@@ -7,7 +7,7 @@ import { ROLES, linesText } from '../output.mjs';
 const f = (id, rule = 'r', flow = 'sign-in', target = id) => ({ id, flow, checkpoint: 'cp', rule, target, severity: 'required', source: 'axe' });
 const entry = (id, flow = 'sign-in', rule = 'r', target = id) => ({ ...f(id, rule, flow, target), reason: 'x', addedOn: '2026-11-25', ticket: '' });
 const snap = (id) => ({ id, flow: 'sign-in', checkpoint: 'nav', rule: 'aria-snapshot-changed', target: 'getByRole("navigation")', severity: 'required', source: 'structure', message: 'ARIA snapshot "nav" differs\n- a\n+ b' });
-const judged = (over = {}) => ({ kind: VERDICT_KINDS.JUDGED, code: 0, findings: [], newFailures: [], stale: [], snapshotFails: [], unstable: [], confirmed: [], skipped: [], judged: [], acceptedCount: 0, ignoredCount: 0, ...over });
+const judged = (over = {}) => ({ kind: VERDICT_KINDS.JUDGED, code: 0, findings: [], newFailures: [], stale: [], downgraded: [], snapshotFails: [], unstable: [], confirmed: [], skipped: [], judged: [], acceptedCount: 0, ignoredCount: 0, ...over });
 const report = (over = {}) => ({ kind: VERDICT_KINDS.REPORT, code: 0, findings: [], required: [], others: { recommended: 0, optional: 0, 'needs-human': 0 }, snapshotFails: [], ...over });
 const snaps = (over = {}) => ({ results: [], orphans: [], dir: 'docs.snapshots', update: false, ...over });
 const ctx = (over = {}) => ({ groups: [], flows: [], snapshots: snaps(), knownFailuresPath: 'docs/kf.json', walked: true, knownFailures: [], ...over });
@@ -215,4 +215,11 @@ test('the checks line follows the walk constants', async () => {
 
 test('the checks line is not in the could-not-finish text', () => {
   assert.doesNotMatch(linesText(resultText({ kind: VERDICT_KINDS.CONFIRM_FAILED, code: 2, findings: [], ids: ['a'], problems: ['p'] }, ctx())), /Checks run/);
+});
+
+test('JUDGED: entries now recommended are a warning that names the file, not a failure', () => {
+  const lines = resultText(judged({ downgraded: [f('a'), f('b')] }), ctx());
+  assert.ok(lines.some((l) => l.role === ROLES.WARN && l.text === `2 known failures are now recommended (no WCAG criterion in your target): they no longer gate; remove them from ${ctx().knownFailuresPath}.`));
+  assert.equal(last(lines).role, ROLES.PASS);
+  assert.match(last(lines).text, /^PASSED: 0 new, 0 stale/);
 });

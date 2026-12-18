@@ -144,3 +144,17 @@ test('null with --seed is a seed, not a report; an empty list is still the ratch
   assert.equal((await verdict({ flows: [res([f('a')])], knownFailures: null, seed: seedOpts() })).kind, VERDICT_KINDS.SEED);
   assert.equal((await verdict({ flows: [res([f('a')])], knownFailures: [] })).kind, VERDICT_KINDS.JUDGED);
 });
+
+test('an entry whose finding is now recommended is a downgrade: exit 0, no second walk; a gone one is still stale', async () => {
+  const rec = { ...f('kept'), severity: 'recommended' };
+  const { asked, confirm } = counting([]);
+  const only = await verdict({ flows: [res([rec])], knownFailures: [entry('kept')], confirm });
+  assert.equal(only.code, 0);
+  assert.deepEqual(only.downgraded.map((e) => e.id), ['kept']);
+  assert.deepEqual(only.stale, []);
+  assert.deepEqual(asked, []);
+  const mixed = await verdict({ flows: [res([rec])], knownFailures: [entry('kept'), entry('gone')], confirm: counting([res([rec])]).confirm });
+  assert.equal(mixed.code, 1);
+  assert.deepEqual(mixed.downgraded.map((e) => e.id), ['kept']);
+  assert.deepEqual(mixed.stale.map((e) => e.id), ['gone']);
+});

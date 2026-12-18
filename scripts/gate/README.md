@@ -1,6 +1,6 @@
 # Gate
 
-The known-failures ratchet. It fails the build on a **new `required`** finding, and on a **stale** entry in `known-failures.json` (listed, but no longer found). The list should only shrink; entries added since a base ref are listed in the output (`--base-ref`). `recommended`, `optional` and `needs-human` findings never fail it. Rules and the reasons for them: `references/failure-baseline-gate.md`.
+The known-failures ratchet. It fails the build on a **new `required`** finding, and on a **stale** entry in `known-failures.json` (listed, but its finding is gone). The list should only shrink; entries added since a base ref are listed in the output (`--base-ref`). `recommended`, `optional` and `needs-human` findings never fail it. Rules and the reasons for them: `references/failure-baseline-gate.md`.
 
 **The known-failures file is optional.** With no file on disk the gate runs in **report mode**: it shows the findings and compares nothing (see below). The ratchet starts when the file exists.
 
@@ -79,7 +79,7 @@ To stop a gate run, signal the gate process (SIGINT, SIGTERM or SIGHUP): the CLI
 
 Per flow × width: axe (WCAG A/AA tags), the dialog keyboard check on scans marked `"dialog": true`, `rendered-html` (html-validate on the page as rendered, html-validate's `a11y` preset plus `heading-level`), and the lint findings. Nothing else runs in the gate (`runChecks(..., { only })`): the heuristic checks (focus visibility, contrast estimates, order, reflow, zoom, spacing) are too noisy for a gate. Run them with the walk.
 
-The result says so: every result (report, judged, seed; not exit 2) has a line `Checks run: axe, dialog, rendered-html, lint. Not run in the gate: … (run `a11y walk`).`, built from `GATE_CHECKS` and `CHECK_NAMES` in `scripts/walk/checks.mjs`; `lint` appears only when a lint report was read. A clean gate is not a clean walk.
+The result says so: every result (report, judged, seed; not exit 2) has a line `Checks run: axe, dialog, rendered-html, lint. Not run in the gate: … (run `a11y walk`).`, built from `GATE_CHECKS` and `CHECK_NAMES` in `scripts/walk/check-names.mjs`; `lint` appears only when a lint report was read. A clean gate is not a clean walk.
 
 ## In CI
 
@@ -127,6 +127,8 @@ The dry run prints the summary (count by rule, and by flow) and writes nothing. 
 ## Remove stale entries
 
 When a fix lands the gate lists the entry as stale. Delete that entry from the file in the same PR as the fix. Never add an entry to make a red build green without a reason and a ticket.
+
+An entry whose finding is still found (same id) but is no longer `required` is not stale. That happens after a kit update when the finding's rule has no WCAG criterion in your target. The gate prints a warning (`N known failures are now recommended (no WCAG criterion in your target): they no longer gate; remove them from <file>.`) and the exit code is not affected. Remove those entries when convenient: they gate nothing now.
 
 ## What it does NOT check
 

@@ -29,9 +29,10 @@ test('recommended, optional and needs-human are ignored and never fail', () => {
   assert.equal(r.ignored.length, 3);
 });
 
-test('an entry whose finding is now only optional is stale', () => {
+test('an entry whose finding is now only optional is downgraded, not stale', () => {
   const r = compare([f('a', 'optional')], [k('a')]);
-  assert.deepEqual(r.stale.map((x) => x.id), ['a']);
+  assert.deepEqual(r.downgraded.map((x) => x.id), ['a']);
+  assert.deepEqual(r.stale, []);
 });
 
 test('duplicate finding ids count once', () => {
@@ -90,7 +91,7 @@ test('normaliseTarget drops positions and state attributes only', () => {
   assert.equal(normaliseTarget('#login button[type=submit]'), '#login button[type=submit]');
 });
 
-test('the lifefit pair: the same tile on two days is known, not new + stale', () => {
+test('a list tile that moves between two days is known, not new + stale', () => {
   const r = compare([v('id-day2', DAY2)], [v('id-day1', DAY1, { reason: 'r' })]);
   assert.equal(r.newFailures.length, 0);
   assert.equal(r.stale.length, 0);
@@ -209,4 +210,12 @@ test('an emptied :not() and its comma are stripped', () => {
   assert.equal(normaliseTarget('a:not(:first-child, .x)'), 'a:not(.x)');
   assert.equal(normaliseTarget('a:not(.x, :last-child)'), 'a:not(.x)');
   assert.equal(normaliseTarget('a:not(:first-child)'), 'a');
+});
+
+test('an entry whose finding is still there but no longer required is downgraded, not stale', () => {
+  const rec = { ...v('kept', 'ul > li a'), severity: 'recommended' };
+  const r = compare([rec], [v('kept', 'ul > li a', { reason: 'r' }), v('gone', 'p', { reason: 'r' })]);
+  assert.deepEqual(r.downgraded.map((e) => e.id), ['kept']);
+  assert.deepEqual(r.stale.map((e) => e.id), ['gone']);
+  assert.equal(r.ignored.length, 1);
 });

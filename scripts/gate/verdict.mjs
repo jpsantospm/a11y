@@ -15,7 +15,7 @@ import { isSnapshotFinding } from '../walk/snapshot.mjs';
  * @typedef {{ kind: typeof VERDICT_KINDS.REFUSED, code: 2, findings: Finding[], file: string, entries: number }} Refused
  * @typedef {{ kind: typeof VERDICT_KINDS.CONFIRM_FAILED, code: 2, findings: Finding[], ids: string[], problems: string[] }} ConfirmFailed
  * @typedef {{ kind: typeof VERDICT_KINDS.SEED, code: 0, findings: Finding[], seedEntries: KnownFailure[], unstable: Unstable[], snapshotFails: Finding[] }} Seeded
- * @typedef {{ kind: typeof VERDICT_KINDS.JUDGED, code: 0 | 1, findings: Finding[], newFailures: Finding[], stale: KnownFailure[], snapshotFails: Finding[], unstable: Unstable[], confirmed: string[], skipped: KnownFailure[], judged: KnownFailure[], acceptedCount: number, ignoredCount: number }} Judged
+ * @typedef {{ kind: typeof VERDICT_KINDS.JUDGED, code: 0 | 1, findings: Finding[], newFailures: Finding[], stale: KnownFailure[], downgraded: KnownFailure[], snapshotFails: Finding[], unstable: Unstable[], confirmed: string[], skipped: KnownFailure[], judged: KnownFailure[], acceptedCount: number, ignoredCount: number }} Judged
  * @typedef {{ kind: typeof VERDICT_KINDS.REPORT, code: 0 | 1, findings: Finding[], required: Finding[], others: Record<string, number>, snapshotFails: Finding[] }} Report
  * @typedef {Refused | ConfirmFailed | Seeded | Judged | Report} Verdict
  */
@@ -46,7 +46,7 @@ export const VERDICT_KINDS = Object.freeze({ REFUSED: 'refused', CONFIRM_FAILED:
  *   REFUSED         { file, entries }: seeding over a non-empty list without --force
  *   CONFIRM_FAILED  { ids, problems }: the second walk failed
  *   SEED            { seedEntries, unstable, snapshotFails }
- *   JUDGED          { newFailures, stale, snapshotFails, unstable, confirmed, skipped, judged, acceptedCount, ignoredCount }
+ *   JUDGED          { newFailures, stale, downgraded (entries now not required: a warning, never failing), snapshotFails, unstable, confirmed, skipped, judged, acceptedCount, ignoredCount }
  *   REPORT          { required, others, snapshotFails }: no known-failures file (knownFailures null) and not seeding; nothing is compared,
  *                   there is no second walk. others: the count of each other severity. Code 1 when anything required was found.
  * @param {{ flows: FlowResult[], lintFindings?: Finding[], linted?: boolean, knownFailures?: KnownFailure[] | null, seed?: SeedOpts, confirm?: (ids: string[]) => Promise<FlowResult[]> }} input
@@ -66,7 +66,7 @@ export async function verdict({ flows, lintFindings = [], linted = false, knownF
   const judged = knownFailures.filter((e) => scope.has(e.flow));
   const skipped = knownFailures.filter((e) => !scope.has(e.flow));
   let snapshotFails = snapshotsOf(flows);
-  let { newFailures, stale, accepted, ignored } = compare(findings, judged);
+  let { newFailures, stale, downgraded, accepted, ignored } = compare(findings, judged);
   let unstable = [], confirmed = [];
   const allFindings = () => [...findings, ...snapshotFails];
   if (seedOpts && knownFailures.length && !seedOpts.force && !seedOpts.dryRun) { // refuse before a second walk starts stacks for nothing
@@ -100,5 +100,5 @@ export async function verdict({ flows, lintFindings = [], linted = false, knownF
     return { kind: VERDICT_KINDS.SEED, code: 0, findings: allFindings(), seedEntries, unstable, snapshotFails };
   }
   const code = newFailures.length + stale.length + snapshotFails.length ? 1 : 0;
-  return { kind: VERDICT_KINDS.JUDGED, code, findings: allFindings(), newFailures, stale, snapshotFails, unstable, confirmed, skipped, judged, acceptedCount: accepted.length, ignoredCount: ignored.length };
+  return { kind: VERDICT_KINDS.JUDGED, code, findings: allFindings(), newFailures, stale, downgraded, snapshotFails, unstable, confirmed, skipped, judged, acceptedCount: accepted.length, ignoredCount: ignored.length };
 }

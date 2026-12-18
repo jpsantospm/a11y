@@ -186,13 +186,14 @@ function reportText({ code, required, others, snapshotFails }, c) {
 }
 
 /** @param {import('./verdict.mjs').Judged} v @param {Context} c @returns {ResultLine[]} */
-function judgedText({ code, newFailures, stale, snapshotFails, unstable, confirmed, skipped, judged, acceptedCount, ignoredCount }, c) {
+function judgedText({ code, newFailures, stale, downgraded, snapshotFails, unstable, confirmed, skipped, judged, acceptedCount, ignoredCount }, c) {
   const out = [...groupSection(c.groups, c.flows)];
   if (confirmed.length) out.push(...section([plain(`Confirmed by a second walk of: ${confirmed.join(', ')}.`)]));
   if (newFailures.length) out.push(...section([fail(`New required failures (${newFailures.length}): fix them, or add to known-failures with a reason and ticket.`), ...newFailures.map((f) => plain(lineWithId(f)))]));
   out.push(...snapshotDifferences(snapshotFails, 'not known failures. Fix the page, or accept the change with --update-snapshots and review the file in the PR.'),
     ...snapshotLines(c.snapshots), ...orphanLines(c.snapshots.orphans));
   if (stale.length) out.push(...section([fail(`Stale entries (${stale.length}): no longer found. Remove them from known-failures.`), ...stale.map((f) => plain(line(f)))]));
+  if (downgraded.length) out.push(...section([warn(`${plural(downgraded.length, 'known failure is', 'known failures are')} now recommended (no WCAG criterion in your target): ${downgraded.length === 1 ? 'it no longer gates' : 'they no longer gate'}; remove ${downgraded.length === 1 ? 'it' : 'them'} from ${c.knownFailuresPath}.`), ...downgraded.map((f) => plain(line(f)))]));
   out.push(...unstableLines(unstable), ...volatileLines(judged));
   if (skipped.length) {
     /** @param {KnownFailure} e */
