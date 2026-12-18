@@ -26,6 +26,8 @@ const LEVELS = { A: 1, AA: 2, AAA: 3 };
 // The kit's working floor per market. EU: EN 301 549 v3.2.1 = WCAG 2.1 AA.
 const EU_MINIMUM = { wcag: '2.1', level: 'AA' };
 const MARKET_MINIMUM = { EU: EU_MINIMUM, ...Object.fromEntries(EU_MEMBERS.map((m) => [m, EU_MINIMUM])) };
+// Names in stack.app.env that suggest a secret: such a value would be committed.
+const SECRET_NAME = /KEY|SECRET|TOKEN|PASSWORD|PASS/;
 const TRACK_RANK = { light: 0, middle: 1, full: 2 };
 
 function describe(err) {
@@ -112,6 +114,13 @@ export function configWarnings(config) {
   const { command, config: lintConfig } = config?.stack?.lint ?? {};
   if (command && lintConfig && !command.includes(lintConfig)) {
     warnings.push(`/stack/lint/command: does not mention stack.lint.config "${lintConfig}"; the gate reads the report of the gate-only config, so the command should run it (for example with -c ${lintConfig})`);
+  }
+  const appEnv = config?.stack?.app?.env ?? {};
+  for (const [name, value] of Object.entries(appEnv)) {
+    if (value !== '' && SECRET_NAME.test(name.toUpperCase())) warnings.push(`/stack/app/env/${name}: looks like a secret; values here are committed: move it to stack.app.secretEnv and set it from the CI's secrets`);
+  }
+  for (const name of config?.stack?.app?.secretEnv ?? []) {
+    if (name in appEnv) warnings.push(`/stack/app/env/${name}: also in stack.app.secretEnv; keep it in one place (secrets by name, plain values in env)`);
   }
   const states = config?.stack?.mockBackend?.states;
   for (const f of config?.flows ?? []) {

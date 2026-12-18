@@ -1,4 +1,4 @@
-// Shared rules for flows that run `after` a setup flow (used by the config validator and the walk).
+// Shared rules for flows that run `after` a setup flow (used by the config validator, the gate and the walk).
 
 /**
  * The ids of `flowId` and the setup flows it runs after, nearest first: [flowId, its setup, that one's setup, ...].
@@ -14,4 +14,14 @@ export function afterChain(flowId, byId) {
     f = next;
   }
   return chain;
+}
+
+/** `flows` plus the setup flows they run `after`, following chains, each once. Throws on an unknown setup flow or a cycle. */
+export function withSetups(flows, known) {
+  const byId = new Map([...known, ...flows].map((k) => [k.id, k]));
+  const out = new Map(flows.map((f) => [f.id, f]));
+  for (const flow of flows) {
+    for (const id of afterChain(flow.id, byId)) if (!out.has(id)) out.set(id, byId.get(id));
+  }
+  return [...out.values()];
 }

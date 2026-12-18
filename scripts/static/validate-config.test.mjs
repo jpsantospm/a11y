@@ -370,3 +370,24 @@ test('stack.metaFramework accepts next, nuxt and sveltekit and rejects anything 
   const c = exampleConfig(); c.stack.metaFramework = 'remix';
   has(validateConfig(c), '/stack/metaFramework');
 });
+
+test('stack.app.env and secretEnv: accepted shapes, rejected shapes', () => {
+  const ok = exampleConfig(); Object.assign(ok.stack.app, { env: { MAIL_MOCK: 'true', SMTP_HOST: '' }, secretEnv: ['CAPTCHA_SECRET'] });
+  assert.deepEqual(validateConfig(ok), []);
+  const bad = (patch) => { const c = exampleConfig(); Object.assign(c.stack.app, patch); return validateConfig(c); };
+  has(bad({ env: { A: 1 } }), '/stack/app/env/A');
+  has(bad({ env: [] }), '/stack/app/env');
+  has(bad({ secretEnv: ['A', 'A'] }), '/stack/app/secretEnv');
+  has(bad({ secretEnv: [''] }), '/stack/app/secretEnv/0');
+  has(bad({ secretEnv: ['not a name'] }), '/stack/app/secretEnv/0');
+  has(bad({ secretEnv: 'A' }), '/stack/app/secretEnv');
+});
+
+test('stack.app.env: a secret-looking name with a value warns; an empty value does not; a name also in secretEnv warns', () => {
+  const warn = (app) => { const c = exampleConfig(); Object.assign(c.stack.app, app); return configWarnings(c).join('\n'); };
+  for (const name of ['CAPTCHA_SECRET_KEY', 'api_token', 'DB_PASSWORD', 'SMTP_PASS']) {
+    assert.match(warn({ env: { [name]: 'x' } }), new RegExp(`/stack/app/env/${name}: looks like a secret; values here are committed: move it to stack.app.secretEnv and set it from the CI's secrets`));
+  }
+  assert.equal(warn({ env: { CAPTCHA_SECRET_KEY: '', MAIL_MOCK: 'true' } }), '');
+  assert.match(warn({ env: { A: '1' }, secretEnv: ['A'] }), /\/stack\/app\/env\/A: also in stack\.app\.secretEnv; keep it in one place/);
+});

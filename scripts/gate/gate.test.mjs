@@ -90,6 +90,24 @@ test('main writes the seed file, and not on a dry run', async () => {
   assert.ok(Array.isArray(JSON.parse(readFileSync(kf, 'utf8'))));
 });
 
+test('main stops before starting anything, listing every missing env name (valueEnv and secretEnv) in one message, no values', async () => {
+  const { main } = await import('./gate.mjs');
+  const dir = mkdtempSync(join(tmpdir(), 'gate-env-'));
+  const config = join(dir, 'a11y.config.json');
+  const base = exampleConfig();
+  writeFileSync(config, JSON.stringify({ ...base, stack: { ...base.stack, lint: { tool: 'none' }, app: { ...base.stack.app, secretEnv: ['A11Y_TEST_SECRET', 'A11Y_TEST_OTHER'] } }, docs: { rawOutput: join(dir, 'raw') }, gate: { knownFailures: join(dir, 'kf.json') } }));
+  const saved = { ...process.env };
+  for (const k of ['A11Y_USER', 'A11Y_PASSWORD', 'A11Y_TEST_SECRET']) delete process.env[k];
+  process.env.A11Y_TEST_OTHER = 'hunter2';
+  const errors = []; const err = console.error; console.error = (m) => errors.push(m);
+  let code;
+  try { code = await main(['--config', config]); } finally { console.error = err; process.env = saved; delete process.env.A11Y_TEST_OTHER; }
+  assert.equal(code, 2);
+  assert.deepEqual(errors, ['Gate could not run: Environment variables not set: A11Y_PASSWORD, A11Y_TEST_SECRET, A11Y_USER']);
+  assert.ok(!errors.join('').includes('hunter2'));
+  assert.equal(existsSync(join(dir, 'raw')), false);
+});
+
 test('lint-only gate needs no walk', async () => {
   const r = await runGate({ lint: () => [f('l', 'required', 'lint', 'static')], knownFailures: [] });
   assert.equal(r.code, 1);

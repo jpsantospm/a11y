@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { writeFileSync, mkdtempSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { loadConfig, selectFlows, envNames, lintEnabled } from './config.mjs';
+import { loadConfig, selectFlows, envNames, lintEnabled, requiredEnv, missingEnv, missingEnvMessage } from './config.mjs';
 import { validateConfig } from './static/validate-config.mjs';
 import { exampleConfig } from './config.test-helper.mjs';
 
@@ -87,6 +87,17 @@ test('envNames lists each valueEnv once, sorted', () => {
   const flows = [{ steps: [{ fill: {}, valueEnv: 'B' }, { goto: '/' }] }, { steps: [{ valueEnv: 'A' }, { valueEnv: 'B' }] }];
   assert.deepEqual(envNames(flows), ['A', 'B']);
   assert.deepEqual(envNames([]), []);
+});
+
+test('requiredEnv: valueEnv and secretEnv together, sorted, once; missingEnv lists them all, never values', () => {
+  const flows = [{ steps: [{ fill: {}, valueEnv: 'B' }, { valueEnv: 'S' }] }];
+  const config = { stack: { app: { secretEnv: ['S', 'A'] } } };
+  assert.deepEqual(requiredEnv(config, flows), ['A', 'B', 'S']);
+  assert.deepEqual(requiredEnv({ stack: {} }, flows), ['B', 'S']);
+  assert.deepEqual(requiredEnv({ stack: {} }, undefined), []);
+  assert.deepEqual(missingEnv(config, flows, { B: 'hunter2', S: '' }), ['A', 'S']); // an empty value counts as unset
+  assert.deepEqual(missingEnv(config, flows, { A: '1', B: '2', S: '3' }), []);
+  assert.equal(missingEnvMessage(['A', 'S']), 'Environment variables not set: A, S');
 });
 
 test('lintEnabled: false for none or unset, true for a tool', () => {
