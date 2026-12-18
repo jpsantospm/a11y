@@ -1,62 +1,11 @@
 // Lint report readers for the gate: ESLint JSON (`eslint -f json`) and html-validate JSON (`html-validate -f json`).
 // The format is detected from the content. A lint warning is `recommended`; an error is `required` only when a cited criterion is within the project's target (`severityFor`).
 // The gate reads every message of the report: the report comes from the gate-only lint config (references/stacks.md), which
-// holds only accessibility rules. WCAG criteria are attached only where known (the jsx-a11y map, html-validate's wcag/h* rules).
+// holds only accessibility rules. Each rule's WCAG criteria come from `scripts/wcag-by-rule.mjs`.
 import { readFileSync } from 'node:fs';
 import { relative, isAbsolute } from 'node:path';
 import { SOURCE, SEVERITY, DEFAULT_TARGET, severityFor, makeFinding } from '../findings.mjs';
-
-// Rule -> WCAG criteria, as cited on each rule's docs page (eslint-plugin-jsx-a11y 6.10.2). 4.1.1 (cited by `scope`) is dropped: WCAG 2.2 removed it.
-// Empty list = best practice, not a cited A/AA criterion.
-export const JSX_A11Y_CRITERIA = {
-  'jsx-a11y/accessible-emoji': ['1.1.1'], // deprecated in 6.10.2
-  'jsx-a11y/alt-text': ['1.1.1'],
-  'jsx-a11y/anchor-has-content': ['2.4.4', '4.1.2'],
-  'jsx-a11y/anchor-is-valid': ['2.1.1'],
-  'jsx-a11y/anchor-ambiguous-text': [],
-  'jsx-a11y/aria-activedescendant-has-tabindex': [],
-  'jsx-a11y/aria-props': ['4.1.2'],
-  'jsx-a11y/aria-proptypes': ['4.1.2'],
-  'jsx-a11y/aria-role': ['4.1.2'],
-  'jsx-a11y/aria-unsupported-elements': ['4.1.2'],
-  'jsx-a11y/autocomplete-valid': ['1.3.5'],
-  'jsx-a11y/click-events-have-key-events': ['2.1.1'],
-  'jsx-a11y/control-has-associated-label': ['1.3.1', '3.3.2', '4.1.2'],
-  'jsx-a11y/heading-has-content': ['2.4.6'],
-  'jsx-a11y/html-has-lang': ['3.1.1'],
-  'jsx-a11y/iframe-has-title': ['2.4.1', '4.1.2'],
-  'jsx-a11y/img-redundant-alt': [],
-  'jsx-a11y/interactive-supports-focus': ['2.1.1'],
-  'jsx-a11y/label-has-associated-control': ['1.3.1', '3.3.2', '4.1.2'],
-  'jsx-a11y/label-has-for': ['1.3.1', '3.3.2', '4.1.2'], // deprecated in 6.10.2
-  'jsx-a11y/lang': ['3.1.1'],
-  'jsx-a11y/media-has-caption': ['1.2.2', '1.2.3'],
-  'jsx-a11y/mouse-events-have-key-events': ['2.1.1'],
-  'jsx-a11y/no-access-key': [],
-  'jsx-a11y/no-aria-hidden-on-focusable': [],
-  'jsx-a11y/no-autofocus': [],
-  'jsx-a11y/no-distracting-elements': ['2.2.2'],
-  'jsx-a11y/no-interactive-element-to-noninteractive-role': ['4.1.2'],
-  'jsx-a11y/no-noninteractive-element-interactions': ['4.1.2'],
-  'jsx-a11y/no-noninteractive-element-to-interactive-role': ['4.1.2'],
-  'jsx-a11y/no-noninteractive-tabindex': ['2.1.1'],
-  'jsx-a11y/no-onchange': ['3.2.2'], // deprecated in 6.10.2
-  'jsx-a11y/no-redundant-roles': [],
-  'jsx-a11y/no-static-element-interactions': ['4.1.2'],
-  'jsx-a11y/prefer-tag-over-role': [],
-  'jsx-a11y/role-has-required-aria-props': ['4.1.2'],
-  'jsx-a11y/role-supports-aria-props': ['4.1.2'],
-  'jsx-a11y/scope': ['1.3.1'],
-  'jsx-a11y/tabindex-no-positive': ['2.4.3'],
-};
-
-// html-validate's WCAG technique rules (H30 etc.).
-export const HTML_VALIDATE_CRITERIA = {
-  'wcag/h30': ['2.4.4'], 'wcag/h32': ['3.2.2'], 'wcag/h36': ['1.1.1'], 'wcag/h37': ['1.1.1'],
-  'wcag/h63': ['1.3.1'], 'wcag/h67': ['1.1.1'], 'wcag/h71': ['1.3.1', '3.3.2'],
-};
-
-export const WCAG_BY_RULE = { ...JSX_A11Y_CRITERIA, ...HTML_VALIDATE_CRITERIA };
+import { wcagFor } from '../wcag-by-rule.mjs';
 
 // Accessibility rules of the stacks the kit lints (the gate-only config loads only these).
 // A missing plugin makes all its rule ids missing, so the plugin name is enough.
@@ -124,7 +73,7 @@ export function readLintReport(report, { cwd = process.cwd(), target = DEFAULT_T
       if (!m.ruleId) continue; // parse errors and the like have no rule
       const n = counts.get(m.ruleId) ?? 0;
       counts.set(m.ruleId, n + 1);
-      const wcag = WCAG_BY_RULE[m.ruleId] ?? [];
+      const wcag = wcagFor(m.ruleId, m.message);
       out.push(makeFinding(
         { flow: 'static', checkpoint: rel, width: null, evidence: 'code' },
         { source: SOURCE.LINT, rule: m.ruleId, wcag, severity: m.severity >= 2 ? severityFor(wcag, target) : SEVERITY.RECOMMENDED, target: `${rel}:${m.line}:${m.column}`, idTarget: `#${n}`, message: m.message },
