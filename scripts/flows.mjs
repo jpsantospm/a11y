@@ -54,7 +54,7 @@ export function translateStep(step, text = {}) {
   return { ...step, [found.action]: spec, ...(typeof step.option === 'string' && { option: translate(step.option, text) }) };
 }
 
-/** The strings of a flow's locators that the `text` map can translate. @returns {Set<string>} */
+/** The strings of a flow's locators, and a `select` step's `option`, that the `text` map can translate. @returns {Set<string>} */
 export function usedTexts(flow) {
   const used = new Set();
   for (const step of flow.steps) {

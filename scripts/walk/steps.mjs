@@ -5,8 +5,13 @@ const LOCATOR_KEYS = ['role', 'label', 'text', 'testId', 'css'];
 /** The step actions that take a locator, and the locator fields that hold an accessible name or text (role's `name`, `label`, `text`). */
 export const LOCATOR_ACTIONS = Object.freeze(['click', 'check', 'uncheck', 'select', 'fill', 'waitFor', 'ariaSnapshot']);
 export const LOCATOR_TEXT_KEYS = Object.freeze(['name', 'label', 'text']);
-const CAN_NAVIGATE = new Set(['click', 'check', 'uncheck', 'select']);
-const ACTIONS = ['goto', 'click', 'check', 'uncheck', 'select', 'fill', 'press', 'waitFor', 'scan', 'ariaSnapshot'];
+/** The actions that can leave the page (a click, or a select that submits on change; `check` cannot, since Playwright re-reads the checkbox on the page it ends on). A frozen array, so `includes` and no mutable Set. */
+const CAN_NAVIGATE = Object.freeze(['click', 'select']);
+const ACTIONS = Object.freeze(['goto', ...LOCATOR_ACTIONS, 'press', 'scan']);
+/** How long the walk waits for the page to settle, and for a `select` option that loads late. */
+const SETTLE_MS = 5000;
+/** How long after a select to look for the navigation its change handler may start (counted from just before the select). */
+const NAVIGATION_START_MS = 500;
 
 /** Pure: the locator of a step, `{ action, spec }`, or undefined for a step without one (goto, press, scan). */
 export function locatorOf(step) {
@@ -68,7 +73,17 @@ export function describeStep(step) {
 
 /** A Playwright failure of a form step, restated with the step first: `check {"label":"X"}: Not a checkbox or radio button`. */
 function namedError(step, e) {
-  return new Error(`${describeStep(step).text}: ${String(e.message).split('\n')[0].replace(/^locator\.\w+: (Error: )?/, '')}`);
+  return new Error(`${describeStep(step).text}: ${String(e.message).replace(/^locator\.\w+: (Error: )?/, '')}`, { cause: e });
+}
+
+/** The labels of a native select's options (as Playwright matches them), re-read for up to SETTLE_MS until `wanted` is among them; null when the element is not a select. */
+async function optionLabels(locator, wanted) {
+  const read = () => locator.evaluate((el) => (el instanceof HTMLSelectElement ? Array.from(el.options, (o) => o.label) : null));
+  const deadline = Date.now() + SETTLE_MS;
+  for (let labels = await read(); ; labels = await read()) {
+    if (!labels || labels.includes(wanted) || Date.now() >= deadline) return labels;
+    await new Promise((r) => setTimeout(r, 100));
+  }
 }
 
 /**
@@ -110,11 +125,15 @@ export function stepperFor(page, { baseUrl = '', env = process.env, errorText = 
     else if (action === 'select') {
       if (typeof step.option !== 'string' || step.option === '') throw new Error('select needs a non-empty `option` (the visible label of the option)');
       const l = resolveLocator(page, arg);
-      // Looked up first: selectOption would wait its whole timeout for an option that is not there.
-      const labels = await l.evaluate((el) => (el instanceof HTMLSelectElement ? Array.from(el.options, (o) => o.label.trim()) : null));
-      if (!labels) throw new Error(`select: ${describeLocator(arg)} is not a <select>`);
-      if (!labels.includes(step.option.trim())) throw new Error(`select: no option labelled ${JSON.stringify(step.option)} in ${describeLocator(arg)} (options: ${labels.map((x) => JSON.stringify(x)).join(', ')})`);
+      // Looked up first: selectOption would wait its whole timeout for an option that is not there. Options that an API fills in after mount are waited for.
+      const fail = (message) => new Error(`${describeStep(step).text}: ${message}`);
+      const labels = await optionLabels(l, step.option).catch((e) => { throw namedError(step, e); });
+      if (!labels) throw fail(`${describeLocator(arg)} is not a <select>`);
+      if (!labels.includes(step.option)) throw fail(`no option labelled ${JSON.stringify(step.option)} in ${describeLocator(arg)} (options: ${labels.map((x) => JSON.stringify(x)).join(', ')})`);
+      // selectOption returns before a navigation its change handler starts has been answered: watch for one, and let its answer arrive.
+      const navigation = page.waitForEvent('request', { predicate: (r) => r.isNavigationRequest() && r.frame() === page.mainFrame(), timeout: NAVIGATION_START_MS }).catch(() => undefined);
       await l.selectOption({ label: step.option }).catch((e) => { throw namedError(step, e); });
+      await (await navigation)?.response().catch(() => {});
     } else if (action === 'fill') {
       let value = step.value;
       if (step.valueEnv !== undefined) {
@@ -131,7 +150,7 @@ export function stepperFor(page, { baseUrl = '', env = process.env, errorText = 
       if (action === 'ariaSnapshot') return snapshot(step);
       log(`  ${text}`);
       // A control that submits on change (an auto-submitting select) can navigate too: its answer is checked like a click's.
-      if (action === 'goto' || CAN_NAVIGATE.has(action)) { response = undefined; expectStatus = step.expectStatus; }
+      if (action === 'goto' || CAN_NAVIGATE.includes(action)) { response = undefined; expectStatus = step.expectStatus; }
       await act(step, action);
       const isScan = action === 'scan';
       const checkpoint = isScan || action === 'waitFor';
@@ -142,7 +161,7 @@ export function stepperFor(page, { baseUrl = '', env = process.env, errorText = 
         if (seen) throw new Error(`landed on the app's error page (saw "${seen}"): the app or its backend is not in the state this flow needs`);
       }
       if (action === 'goto') requested = new URL(step.goto, baseUrl || undefined).href;
-      else if (CAN_NAVIGATE.has(action)) requested = undefined;
+      else if (CAN_NAVIGATE.includes(action)) requested = undefined;
       if (!isScan) return { kind: 'none' };
       const asked = requested;
       requested = undefined;
@@ -154,7 +173,7 @@ export function stepperFor(page, { baseUrl = '', env = process.env, errorText = 
 /** Wait until the page has settled: loaded, network idle (best effort, 5 s), then one animation frame. */
 async function settle(page) {
   await page.waitForLoadState('load');
-  await page.waitForLoadState('networkidle', { timeout: 5000 }).catch(() => {});
+  await page.waitForLoadState('networkidle', { timeout: SETTLE_MS }).catch(() => {});
   await page.evaluate(() => new Promise((r) => requestAnimationFrame(() => r()))).catch(() => {});
 }
 

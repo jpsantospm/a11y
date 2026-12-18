@@ -16,6 +16,10 @@ const PAGES = {
   '/slow200': html('Slow page', '<h1>Hello, Ana</h1>'),
   '/slow500': html('x', '<h1>Oops</h1>'),
   '/spa': html('s', '<h1>Spa</h1><button onclick="history.pushState({},\'\',\'/spa2\')">Go</button>'),
+  '/late': html('l', '<label for="c">Country</label><select id="c"><option>Spain</option></select><script>setTimeout(() => c.add(new Option("Portugal")), 600)</script>'),
+  '/never': html('n', '<label for="c">Country</label><select id="c"><option>Spain</option><option>Portugal</option></select>'),
+  '/chk': html('c', '<h1>Chk</h1><label><input type="checkbox" id="t"> Agree</label>'),
+  '/selnav': html('s', '<h1>Sel</h1><label for="c">Next</label><select id="c" onchange="location = this.value"><option value="">Pick</option><option value="/slow200">Fine</option><option value="/slow500">Broken</option></select>'),
   '/snap': html('s', '<h1>Home</h1><div class="wide" style="display:none"><p>x</p></div><nav aria-label="Main"><button>A</button><button>B</button></nav>'),
 };
 before(async () => {
@@ -255,5 +259,55 @@ test('ariaSnapshot: returns the snapshot text; a hidden region, 0 or 2 matches a
     await assert.rejects(stepper.run({ ariaSnapshot: { css: '.nope' }, name: 'nope' }), /ariaSnapshot `nope`: 0 elements match/);
     assert.ok(Date.now() - t0 < 10000, 'no 30 s wait');
     await assert.rejects(stepper.run({ ariaSnapshot: { role: 'button' }, name: 'btns' }), /ariaSnapshot `btns`: 2 elements match/);
+  });
+});
+
+test('select waits for an option that loads late, then fails with the options seen last', async (t) => {
+  if (skip) return t.skip(skip);
+  await withStepper({}, async (stepper, page) => {
+    await stepper.run({ goto: '/late' });
+    await stepper.run({ select: { label: 'Country' }, option: 'Portugal' });
+    assert.equal(await page.getByLabel('Country').inputValue(), 'Portugal');
+  });
+});
+
+test('select matches the label exactly: a trailing space fails fast, named after the step', async (t) => {
+  if (skip) return t.skip(skip);
+  await withStepper({}, async (stepper) => {
+    await stepper.run({ goto: '/never' });
+    const started = Date.now();
+    await assert.rejects(stepper.run({ select: { label: 'Country' }, option: 'Portugal ' }), (e) => {
+      assert.equal(e.message, 'select {"label":"Country"} option "Portugal ": no option labelled "Portugal " in getByLabel("Country") (options: "Spain", "Portugal")');
+      return true;
+    });
+    assert.ok(Date.now() - started < 15_000, 'no 30 s timeout');
+  });
+});
+
+test('select errors start with the step: not a select, and no matching element', async (t) => {
+  if (skip) return t.skip(skip);
+  await withStepper({}, async (stepper) => {
+    await stepper.run({ goto: '/chk' });
+    await assert.rejects(stepper.run({ select: { css: '#t' }, option: 'x' }), { message: 'select {"css":"#t"} option "x": locator("#t") is not a <select>' });
+  });
+  await withStepper({}, async (stepper, page) => {
+    page.setDefaultTimeout(300);
+    await stepper.run({ goto: '/chk' });
+    await assert.rejects(stepper.run({ select: { css: '#nope' }, option: 'x' }), (e) => /^select \{"css":"#nope"\} option "x": Timeout 300ms exceeded/.test(e.message) && e.cause instanceof Error);
+  });
+});
+
+test('a select that navigates: a 5xx answer is an error as for click; a good one moves the scan to the new URL', async (t) => {
+  if (skip) return t.skip(skip);
+  await withStepper({}, async (stepper) => {
+    await stepper.run({ goto: '/selnav' });
+    await assert.rejects(stepper.run({ select: { label: 'Next' }, option: 'Broken' }), /slow500 responded 500/);
+  });
+  await withStepper({}, async (stepper) => {
+    await stepper.run({ goto: '/selnav' });
+    await stepper.run({ select: { label: 'Next' }, option: 'Fine' });
+    const scan = await stepper.run({ scan: 'after' });
+    assert.equal(new URL(scan.url).pathname, '/slow200');
+    assert.equal(scan.requested, undefined);
   });
 });

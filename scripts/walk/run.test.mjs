@@ -130,7 +130,7 @@ test('check, uncheck and select act on a form; a wrong target or option fails th
   assert.deepEqual(by.form.checkpoints, ['sent']);
   assert.match(by['not-a-checkbox'].errors[0], /^1280px: check \{"role":"button","name":"Send"\}: Not a checkbox or radio button$/);
   assert.deepEqual(by['not-a-checkbox'].checkpoints, []);
-  assert.match(by['no-option'].errors[0], /select: no option labelled "Atlantis" in getByLabel\("Country"\) \(options: "Spain", "Portugal"\)/);
+  assert.match(by['no-option'].errors[0], /^1280px: select \{"label":"Country"\} option "Atlantis": no option labelled "Atlantis" in getByLabel\("Country"\) \(options: "Spain", "Portugal"\)$/);
 });
 
 test('each scan has its own entry with name, url and title read when it ran', async (t) => {
