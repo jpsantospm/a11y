@@ -123,6 +123,9 @@ export function looksLikeSecretName(name) {
   return name.replace(/([a-z0-9])([A-Z])/g, '$1_$2').split(/[_-]/).some((t) => /(KEY|SECRET|TOKEN|PASS|PASSWORD|PWD)$/.test(t.toUpperCase()));
 }
 
+/** Env name prefixes that frameworks build into the browser bundle: such a value is public already, so it never warns as a secret. */
+export const PUBLIC_ENV_PREFIXES = Object.freeze(['NEXT_PUBLIC_', 'VITE_', 'NUXT_PUBLIC_', 'PUBLIC_', 'REACT_APP_', 'EXPO_PUBLIC_', 'GATSBY_']);
+
 /** Things worth saying that don't make the config invalid. Call on a config that passed validateConfig. */
 export function configWarnings(config) {
   const warnings = [];
@@ -131,9 +134,15 @@ export function configWarnings(config) {
     warnings.push(`/stack/lint/command: does not mention stack.lint.config "${lintConfig}"; the gate reads the report of the gate-only config, so the command should run it (for example with -c ${lintConfig})`);
   }
   const appEnv = config?.stack?.app?.env ?? {};
+  const publicEnv = config?.stack?.app?.publicEnv ?? [];
   for (const [name, value] of Object.entries(appEnv)) {
-    if (value !== '' && looksLikeSecretName(name)) warnings.push(`/stack/app/env/${name}: looks like a secret; values here are committed: move it to stack.app.secretEnv and set it from the CI's secrets`);
+    if (value === '' || !looksLikeSecretName(name) || publicEnv.includes(name) || PUBLIC_ENV_PREFIXES.some((p) => name.startsWith(p))) continue;
+    warnings.push(`/stack/app/env/${name}: looks like a secret; values here are committed: move it to stack.app.secretEnv and set it from the CI's secrets, or list it in stack.app.publicEnv if the value is public on purpose`);
   }
+  publicEnv.forEach((name, i) => {
+    if (!(name in appEnv)) warnings.push(`/stack/app/publicEnv/${i}: "${name}" is not in stack.app.env; there is no value to mark public`);
+    if ((config?.stack?.app?.secretEnv ?? []).includes(name)) warnings.push(`/stack/app/publicEnv/${i}: "${name}" is also in stack.app.secretEnv; it cannot be both public and secret`);
+  });
   for (const name of config?.stack?.app?.secretEnv ?? []) {
     if (name in appEnv) warnings.push(`/stack/app/env/${name}: also in stack.app.secretEnv; keep it in one place (secrets by name, plain values in env)`);
   }
