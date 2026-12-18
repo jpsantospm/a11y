@@ -257,6 +257,18 @@ test('a scan waits for fade-ins to finish: the page is measured at rest, not mid
   });
 });
 
+test('a scan that cannot settle because a finite animation keeps restarting warns once, naming the checkpoint', async (t) => {
+  if (skip) return t.skip(skip);
+  PAGES['/restart'] = html('r', '<h1>R</h1><div id="d">x</div><script>const go = () => document.getElementById("d").animate([{opacity:0.9},{opacity:1}], 400).finished.then(go, go); go();</script>');
+  const logged = [];
+  await withStepper({ log: (l) => logged.push(l) }, async (stepper) => {
+    await stepper.run({ goto: '/restart' });
+    await stepper.run({ scan: 'restarting' });
+  });
+  const warnings = logged.filter((l) => /warning: finite animations/.test(l));
+  assert.deepEqual(warnings, ['  warning: finite animations still running after 5 s at restarting; the scan may measure mid-animation']);
+});
+
 test('ariaSnapshot: returns the snapshot text; a hidden region, 0 or 2 matches are errors, checked before waiting', async (t) => {
   if (skip) return t.skip(skip);
   await withStepper({}, async (stepper) => {

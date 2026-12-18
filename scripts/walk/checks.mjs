@@ -77,7 +77,7 @@ const setScrollBehavior = (page, off) => page.evaluate(([off, key]) => {
 
 export async function tabWalk(page, max = 70) {
   await setScrollBehavior(page, true);
-  try { return await tabWalkInner(page, max); } finally { await setScrollBehavior(page, false); }
+  try { return await tabWalkInner(page, max); } finally { await setScrollBehavior(page, false).catch(() => {}); } // a page that navigated or closed must not mask the real error
 }
 
 async function tabWalkInner(page, max) {
@@ -195,7 +195,7 @@ export async function reflow(page, vp) {
 // overflow hidden) is clipped by design and skipped.
 const CLIP = () => {
   const out = [];
-  const hiddenOnPurpose = (s, b) => /^rect\(0(px)?,? 0(px)?,? 0(px)?,? 0(px)?\)$/.test(s.clip) || /^inset\(50%/.test(s.clipPath)
+  const hiddenOnPurpose = (s, b) => /^rect\(0(px)?,? 0(px)?,? 0(px)?,? 0(px)?\)$/.test(s.clip) || s.clipPath === 'inset(50%)'
     || (b.width <= 1 && b.height <= 1 && (s.overflowX !== 'visible' || s.overflowY !== 'visible'));
   for (const e of document.querySelectorAll('body *')) {
     const s = getComputedStyle(e);

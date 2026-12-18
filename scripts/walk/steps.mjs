@@ -172,7 +172,7 @@ export function stepperFor(page, { baseUrl = '', env = process.env, errorText = 
       await act(step, action);
       const isScan = action === 'scan';
       const checkpoint = isScan || action === 'waitFor';
-      if (checkpoint) await settle(page);
+      if (checkpoint && !(await settle(page))) log(`  warning: finite animations still running after ${SETTLE_MS / 1000} s at ${step.scan ?? text}; the scan may measure mid-animation`);
       checkResponse(response, expectStatus);
       if (checkpoint && expectStatus === undefined) {
         const seen = await errorTextVisible(page, errorText);
@@ -188,17 +188,19 @@ export function stepperFor(page, { baseUrl = '', env = process.env, errorText = 
   };
 }
 
-/** Wait until the page has settled: loaded, network idle (best effort, 5 s), then every finite animation and transition finished (fade-ins, same 5 s bound), then one animation frame. */
+/** Wait until the page has settled: loaded, network idle (best effort, 5 s), then every finite animation and transition finished (fade-ins, same 5 s bound), then one animation frame. Returns false when the animations were still running at the bound. */
 async function settle(page) {
   await page.waitForLoadState('load');
   await page.waitForLoadState('networkidle', { timeout: SETTLE_MS }).catch(() => {});
-  await page.evaluate(async (limit) => {
+  const settled = await page.evaluate(async (limit) => {
     // Re-read until nothing finite is left: a finished fade can start the next one. Endless animations (spinners) are left running.
     const finite = () => document.getAnimations().filter((a) => a.playState === 'running' && Number.isFinite(a.effect?.getComputedTiming().endTime));
     const deadline = performance.now() + limit;
     for (let a = finite(); a.length && performance.now() < deadline; a = finite()) await Promise.race([Promise.allSettled(a.map((x) => x.finished)), new Promise((r) => setTimeout(r, 250))]);
-  }, SETTLE_MS).catch(() => {});
+    return !finite().length;
+  }, SETTLE_MS).catch(() => true);
   await page.evaluate(() => new Promise((r) => requestAnimationFrame(() => r()))).catch(() => {});
+  return settled;
 }
 
 /** Throws when the last main-document answer is not the one this step expects (≥ 400 unless `expectStatus` says otherwise). */
