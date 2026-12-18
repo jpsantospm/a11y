@@ -53,8 +53,9 @@ export function pairUp(items, pool) {
 
 /**
  * @param {import('../findings.mjs').Finding[]} findings @param {KnownFailure[]} knownFailures
- * @returns {{ newFailures: import('../findings.mjs').Finding[], stale: KnownFailure[], accepted: import('../findings.mjs').Finding[], ignored: import('../findings.mjs').Finding[] }}
- * newFailures: required findings not in the file. stale: file entries with no matching required finding.
+ * @returns {{ newFailures: import('../findings.mjs').Finding[], stale: KnownFailure[], downgraded: KnownFailure[], accepted: import('../findings.mjs').Finding[], ignored: import('../findings.mjs').Finding[] }}
+ * newFailures: required findings not in the file. stale: file entries whose finding is gone.
+ * downgraded: file entries whose finding (same id) is still there but no longer `required`: they no longer gate, and are not stale.
  * accepted: findings the file covers. ignored: recommended, optional and needs-human (never fail).
  */
 export function compare(findings, knownFailures) {
@@ -69,8 +70,11 @@ export function compare(findings, knownFailures) {
   const accepted = gated.filter((_, i) => at[i] >= 0);
   const newFailures = gated.filter((_, i) => at[i] < 0);
   const used = new Set(at);
-  const stale = knownFailures.filter((_, j) => !used.has(j));
-  return { newFailures, stale, accepted, ignored };
+  const unused = knownFailures.filter((_, j) => !used.has(j));
+  const stillThere = new Set(ignored.map((f) => f.id));
+  const downgraded = unused.filter((e) => stillThere.has(e.id));
+  const stale = unused.filter((e) => !stillThere.has(e.id));
+  return { newFailures, stale, downgraded, accepted, ignored };
 }
 
 /** known-failures entries for the current required findings (legacy projects, after the first audit). */
