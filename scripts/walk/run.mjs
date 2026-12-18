@@ -105,6 +105,13 @@ export function countBySeverity(findings) {
   return Object.fromEntries(SEVERITIES.map((s) => [s, findings.filter((f) => f.severity === s).length]));
 }
 
+/** `266 findings: 18 required, 27 recommended, 221 needs-human`: the total, then the non-zero counts of `countBySeverity` (the numbers summary.md lists). */
+export function findingsCountText(findings) {
+  const counts = countBySeverity(findings);
+  const by = SEVERITIES.filter((s) => counts[s]).map((s) => `${counts[s]} ${s}`);
+  return `${plural(findings.length, 'finding')}${by.length ? `: ${by.join(', ')}` : ''}`;
+}
+
 /** Axe `incomplete` items of one rule collapse into one needs-human line; the rest sort by severity (SEVERITIES order, stable). At most 10. */
 function topItems(findings) {
   const incompleteOf = (f) => f.source === 'axe' && f.severity === 'needs-human';
@@ -322,7 +329,7 @@ export async function main(argv = process.argv.slice(2), { stdout = process.stdo
     if (values['update-snapshots']) out(resultLine(ROLES.PLAIN, ` ${snapshotSummary(r.snapshots)}`));
     if (r.orphans.length) out(resultLine(ROLES.WARN, ` ${plural(r.orphans.length, 'orphan snapshot file')}, no step produces ${r.orphans.length === 1 ? 'it' : 'them'} (--update-snapshots --prune-snapshots deletes them):`), ...r.orphans.map((f) => resultLine(ROLES.DIM, `   ${f}`)));
     report.verbose(`evidence: ${dir}`);
-    out(resultLine(r.errors.length ? ROLES.FAIL : ROLES.PASS, ` wrote ${dir} (${plural(r.findings.length, 'finding')}${r.errors.length ? `, ${plural(r.errors.length, 'error')}` : ''})`),
+    out(resultLine(r.errors.length ? ROLES.FAIL : ROLES.PASS, ` wrote ${dir} (${findingsCountText(r.findings)}${r.errors.length ? `, ${plural(r.errors.length, 'error')}` : ''})`),
       ...r.errors.map((e) => resultLine(ROLES.FAIL, `   ✗ ${r.flow} @ ${e}`)));
   }
   for (const e of stackErrors) out(resultLine(ROLES.FAIL, ` ✗ stack: ${e}`));

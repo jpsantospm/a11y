@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { summarize } from './run.mjs';
+import { summarize, findingsCountText } from './run.mjs';
 
 const f = (over) => ({ id: Math.random().toString(), source: 'axe', rule: 'x', severity: 'required', checkpoint: 'c', width: 320, message: 'm', target: 't', wcag: [], ...over });
 const opts = { flow: 'f', date: '2026-01-01', widths: [320] };
@@ -39,4 +39,13 @@ test('summary.md carries the missing-baseline line, and only then', () => {
   const missing = [{ file: 'a.yml', status: 'missing' }, { file: 'b.yml', status: 'missing' }, { file: 'c.yml', status: 'same' }];
   assert.match(summarize([], { ...opts, snapshots: missing }), /2 ARIA snapshots have no baseline: run with --update-snapshots to create them\./);
   assert.doesNotMatch(summarize([], { ...opts, snapshots: [{ file: 'c.yml', status: 'same' }] }), /no baseline/);
+});
+
+test('findingsCountText: the total, then the non-zero counts by severity in summary order', () => {
+  assert.equal(findingsCountText([]), '0 findings');
+  assert.equal(findingsCountText([f({})]), '1 finding: 1 required');
+  const many = [f({}), f({}), f({ severity: 'needs-human' }), f({ severity: 'recommended' })];
+  assert.equal(findingsCountText(many), '4 findings: 2 required, 1 recommended, 1 needs-human');
+  const md = summarize(many, opts);
+  for (const line of ['- required: 2', '- recommended: 1', '- needs-human: 1']) assert.ok(md.includes(line), 'the same numbers as the summary');
 });
