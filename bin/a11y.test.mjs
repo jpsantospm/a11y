@@ -139,3 +139,9 @@ test('html-validate --help is passed through to the tool', () => {
   assert.match(r.stdout, /html-validate/);
   assert.ok(!r.stdout.includes('Run: npx'));
 });
+
+test('--help after `--` belongs to the command start runs, not to a11y', () => {
+  const r = a11y('start', '--', 'node', '-h');
+  assert.ok(!r.stdout.includes('Run: npx'));
+  assert.match(r.stderr, /one quoted argument/); // start ran and judged its own args
+});
