@@ -21,6 +21,7 @@ const PAGES = {
   '/slowsel': html('s', '<h1>Sel</h1><label for="c">Next</label><select id="c" disabled onchange="location = this.value"><option value="">Pick</option><option value="/slow500">Broken</option></select><script>setTimeout(() => c.disabled = false, 800)</script>'),
   '/chk': html('c', '<h1>Chk</h1><label><input type="checkbox" id="t"> Agree</label>'),
   '/selnav': html('s', '<h1>Sel</h1><label for="c">Next</label><select id="c" onchange="location = this.value"><option value="">Pick</option><option value="/slow200">Fine</option><option value="/slow500">Broken</option></select>'),
+  '/fade': html('f', '<style>p{color:#767676;animation:f 900ms linear both}@keyframes f{from{opacity:0}to{opacity:1}}</style><h1>Fade</h1><p>Grey text that fades in</p>'),
   '/snap': html('s', '<h1>Home</h1><div class="wide" style="display:none"><p>x</p></div><nav aria-label="Main"><button>A</button><button>B</button></nav>'),
 };
 before(async () => {
@@ -244,6 +245,15 @@ test('a scan event has the checkpoint, the dialog flag, the settled URL and titl
     const home = await stepper.run({ scan: 'home' });
     assert.deepEqual([home.url, home.title, home.requested], [`${base}/slow200`, 'Slow page', undefined]);
     assert.ok(home.opener, 'the last clicked locator');
+  });
+});
+
+test('a scan waits for fade-ins to finish: the page is measured at rest, not mid-animation', async (t) => {
+  if (skip) return t.skip(skip);
+  await withStepper({}, async (stepper, page) => {
+    await stepper.run({ goto: '/fade' });
+    await stepper.run({ scan: 'fade' });
+    assert.equal(await page.evaluate(() => getComputedStyle(document.querySelector('p')).opacity), '1');
   });
 });
 
