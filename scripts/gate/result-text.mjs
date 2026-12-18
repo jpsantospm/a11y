@@ -13,7 +13,7 @@ import { SNAPSHOT_STATUS, snapshotSummary } from '../walk/snapshot.mjs';
  * @typedef {import('../walk/result.mjs').FlowResult} FlowResult
  * @typedef {import('../walk/result.mjs').Group} Group
  * @typedef {{ results: import('../walk/snapshot.mjs').SnapshotResult[], orphans: string[], dir: string, update: boolean }} SnapshotContext
- * @typedef {{ groups: Group[], flows: FlowResult[], snapshots: SnapshotContext, knownFailuresPath: string, walked: boolean, knownFailures: KnownFailure[] | null, baseRef?: string, baseKnown?: KnownFailure[] | null | 'failed', configFlows?: string[], seedOpts?: import('./verdict.mjs').SeedOpts, newEntriesPath?: string }} Context  What the text needs besides the verdict (see `resultText`).
+ * @typedef {{ groups: Group[], flows: FlowResult[], snapshots: SnapshotContext, knownFailuresPath: string, walked: boolean, lintSkipped?: import('./lint-readers.mjs').LintSkipped, knownFailures: KnownFailure[] | null, baseRef?: string, baseKnown?: KnownFailure[] | null | 'failed', configFlows?: string[], seedOpts?: import('./verdict.mjs').SeedOpts, newEntriesPath?: string }} Context  What the text needs besides the verdict (see `resultText`).
  */
 
 /** @typedef {{ flow: string, checkpoint: string, rule: string, target: string }} Where  What every finding and known failure has: where a rule broke.
@@ -138,6 +138,9 @@ function snapshotLines({ results: snapshotResults, update: updateSnapshots, dir:
 
 /** @param {string[]} orphans @returns {ResultLine[]} */
 const orphanLines = (orphans) => (orphans.length ? section([warn(`Orphan snapshot files (${orphans.length}): no step produces them, not failing. Delete them, or run with --update-snapshots --prune-snapshots.`), ...orphans.map((f) => plain(`  - ${f}`))]) : []);
+/** One line when the lint reader dropped messages about rules of plugins the gate-only config doesn't load. Not a finding, no effect on the exit code.
+ * @param {import('./lint-readers.mjs').LintSkipped | undefined} skipped @returns {ResultLine[]} */
+const lintSkippedLines = (skipped) => (skipped?.count ? section([dim(`Skipped ${plural(skipped.count, 'lint message')} about rules from plugins this config doesn't load${skipped.plugins.length ? ` (${skipped.plugins.join(', ')})` : ''}.`)]) : []);
 /** @param {boolean} walked @returns {ResultLine[]} */
 const lintOnlyLines = (walked) => (walked ? [] : section([dim('Lint only: the browser walk was not run.')]));
 /** @param {string} path */
@@ -146,10 +149,10 @@ const pasteReady = (path) => section([plain(`Paste-ready entries for the new fin
 const closing = (code, text) => section([dim('Automated checks cover only part of the problem; this gate is not proof of accessibility.'), verdictLine(code, text)]);
 
 /** @param {import('./verdict.mjs').Seeded} v @param {Context & { seedOpts: import('./verdict.mjs').SeedOpts }} c @returns {ResultLine[]} */
-function seedText({ seedEntries: entries, unstable, snapshotFails }, { groups, flows, seedOpts }) {
+function seedText({ seedEntries: entries, unstable, snapshotFails }, { groups, flows, seedOpts, lintSkipped }) {
   const [title, ...rest] = seedSummary(entries).trimEnd().split('\n');
   const known = plural(entries.length, 'known failure');
-  return [...groupSection(groups, flows), ...section([heading(title), plain(rest.join('\n'))]), ...volatileLines(entries), ...unstableLines(unstable),
+  return [...groupSection(groups, flows), ...section([heading(title), plain(rest.join('\n'))]), ...volatileLines(entries), ...unstableLines(unstable), ...lintSkippedLines(lintSkipped),
     ...(seedOpts.dryRun ? section([pass(`DRY RUN: ${known} would be seeded, nothing written. ${seedOpts.file} is unchanged.`)])
       : section([plain(`Seeded ${known} into ${seedOpts.file}. Give each a reason and a ticket.`),
         ...(snapshotFails.length ? [warn(`${plural(snapshotFails.length, 'ARIA snapshot difference')} ${snapshotFails.length === 1 ? 'was' : 'were'} not seeded: accept them with --update-snapshots.`)] : []),
@@ -166,7 +169,7 @@ function reportText({ code, required, others, snapshotFails }, c) {
     ...snapshotDifferences(snapshotFails, 'fix the page, or accept the change with --update-snapshots and review the file in the PR.'),
     ...snapshotLines(c.snapshots), ...orphanLines(c.snapshots.orphans),
     ...section([plain(`No known-failures file at ${c.knownFailuresPath}, so nothing was compared. To start a ratchet: preview with --seed --dry-run, then run with --seed.`)]),
-    ...lintOnlyLines(c.walked));
+    ...lintSkippedLines(c.lintSkipped), ...lintOnlyLines(c.walked));
   const tally = [`${required.length} required`, ...Object.entries(others).map(([severity, n]) => `${n} ${severity}`), ...(snapshotFails.length ? [`${snapshotFails.length} snapshot`] : [])].join(', ');
   return [...out, ...closing(code, `FOUND: ${tally}.`)];
 }
@@ -192,7 +195,7 @@ function judgedText({ code, newFailures, stale, snapshotFails, unstable, confirm
     const added = addedSince(/** @type {KnownFailure[]} */ (c.knownFailures), /** @type {KnownFailure[] | null} */ (c.baseKnown));
     if (added.length) out.push(...section([plain(`Added to known failures since ${c.baseRef}: ${added.length}`), ...added.map((e) => plain(`  - ${e.id}: ${e.reason || '(no reason)'}`))]));
   }
-  out.push(...lintOnlyLines(c.walked), ...(newFailures.length && c.newEntriesPath ? pasteReady(c.newEntriesPath) : []));
+  out.push(...lintSkippedLines(c.lintSkipped), ...lintOnlyLines(c.walked), ...(newFailures.length && c.newEntriesPath ? pasteReady(c.newEntriesPath) : []));
   return [...out, ...closing(code, `${code ? 'FAILED' : 'PASSED'}: ${newFailures.length} new, ${stale.length} stale, ${snapshotFails.length} snapshot, ${acceptedCount} known, ${ignoredCount} not gated (recommended / optional / needs-human).`)];
 }
 
