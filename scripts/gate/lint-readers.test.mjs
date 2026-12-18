@@ -21,9 +21,9 @@ test('format is detected from the content', () => {
   assert.equal(detectFormat(hv), 'html-validate');
 });
 
-test('ESLint: error is required, warning recommended, no rule filter, ids survive a line shift', () => {
+test('ESLint: error with a cited criterion is required, other messages recommended, no rule filter, ids survive a line shift', () => {
   const fs = readLintReport(eslint, { cwd: '/p' }).findings;
-  assert.deepEqual(fs.map((x) => [x.rule, x.severity]), [['jsx-a11y/alt-text', 'required'], ['jsx-a11y/no-autofocus', 'recommended'], ['no-unused-vars', 'required'], ['jsx-a11y/alt-text', 'required']]);
+  assert.deepEqual(fs.map((x) => [x.rule, x.severity]), [['jsx-a11y/alt-text', 'required'], ['jsx-a11y/no-autofocus', 'recommended'], ['no-unused-vars', 'recommended'], ['jsx-a11y/alt-text', 'required']]);
   assert.deepEqual(fs[0].wcag, ['1.1.1']);
   assert.deepEqual(fs[1].wcag, []);
   assert.equal(fs[0].checkpoint, 'src/A.jsx');
@@ -36,6 +36,25 @@ test('html-validate: wcag rules carry a criterion, others none', () => {
   const fs = readLintReport(hv).findings;
   assert.deepEqual(fs.map((x) => [x.rule, x.severity, x.wcag]), [['wcag/h37', 'required', ['1.1.1']], ['prefer-native-element', 'recommended', []]]);
   assert.ok(fs.every((x) => x.source === 'lint' && x.evidence === 'code'));
+});
+
+test('a lint error is required only when a cited criterion is within the target; a warning stays recommended', () => {
+  const m = (ruleId, severity) => ({ ruleId, severity, message: 'm', line: 1, column: 1 });
+  const report = [{ filePath: 'a.jsx', messages: [m('jsx-a11y/alt-text', 2), m('jsx-a11y/no-autofocus', 2), m('vuejs-accessibility/no-autofocus', 2), m('jsx-a11y/alt-text', 1)] }];
+  assert.deepEqual(readLintReport(report).findings.map((x) => x.severity), ['required', 'recommended', 'recommended', 'recommended']);
+  // 2.5.8 is a 2.2 AA criterion: outside a 2.1 target
+  const w = (ruleId, target) => readLintReport([{ filePath: 'a', messages: [m(ruleId, 2)] }], { target }).findings[0].severity;
+  assert.equal(w('jsx-a11y/alt-text', { wcag: '2.0', level: 'A' }), 'required');
+  assert.equal(w('jsx-a11y/autocomplete-valid', { wcag: '2.0', level: 'A' }), 'recommended'); // 1.3.5 is 2.1 AA
+  assert.equal(w('jsx-a11y/autocomplete-valid', { wcag: '2.1', level: 'AA' }), 'required');
+  assert.equal(w('jsx-a11y/autocomplete-valid', undefined), 'required'); // default target 2.2 AA
+});
+
+test('readLintReportFiles passes the target to the reader', () => {
+  const dir = reportsDir();
+  const p = write(dir, 'e.json', [{ filePath: 'a', messages: [{ ruleId: 'jsx-a11y/autocomplete-valid', severity: 2, message: 'm', line: 1, column: 1 }] }]);
+  assert.equal(readLintReportFiles([p], { target: { wcag: '2.0', level: 'A' } }).findings[0].severity, 'recommended');
+  assert.equal(readLintReportFiles([p]).findings[0].severity, 'required');
 });
 
 test('invalid reports are named', () => {
@@ -90,7 +109,8 @@ test('every message of the gate-only report is read, whatever the plugin names i
   const report = [{ filePath: 'src/x', messages: ids.map((ruleId, i) => ({ ruleId, severity: 2, message: 'm', line: i + 1, column: 1 })) }];
   const fs = readLintReport(report).findings;
   assert.deepEqual(fs.map((x) => x.rule), ids);
-  assert.ok(fs.every((x) => x.severity === 'required' && x.source === 'lint'));
+  assert.ok(fs.every((x) => x.source === 'lint'));
+  assert.deepEqual(fs.map((x) => x.severity), ['recommended', 'recommended', 'recommended', 'recommended', 'required']); // only the jsx-a11y map cites criteria
 });
 
 test('messages without a rule id (parse errors) are still skipped', () => {
