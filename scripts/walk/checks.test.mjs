@@ -320,7 +320,7 @@ const OVERLAY_BODY = (tag, attrs = '') => `<html lang="en"><head><title>t</title
 
 test('dev overlays are ignored by axe and the own checks, the same content outside them is found', async (t) => {
   if (skip) return t.skip(skip);
-  for (const [tag, attrs] of [['nextjs-portal', ''], ['vite-error-overlay', ''], ['astro-dev-toolbar', ''], ['div', ' id="nuxt-devtools-container"'], ['div', ' id="nuxt-devtools-anchor"']]) {
+  for (const [tag, attrs] of [['nextjs-portal', ''], ['vite-error-overlay', ''], ['astro-dev-toolbar', ''], ['div', ' id="nuxt-devtools-container"'], ['devframes-dock-embedded', '']]) {
     const inside = await withPage(OVERLAY_BODY(tag, attrs), async (p) => [...await checkAxe(p, ctx), ...await checkKeyboard(p, ctx), ...await checkLabels(p, ctx), ...await checkContrastNonText(p, ctx)]);
     assert.deepEqual(inside.map((f) => f.rule), [], tag + attrs);
   }
@@ -345,11 +345,11 @@ test('dev overlays: a focus stop inside one is not counted, and reflow, zoom and
 
 test('look-alikes of the Nuxt overlay (another id, a class, a tag) are the app: they are not skipped', async (t) => {
   if (skip) return t.skip(skip);
-  for (const attrs of [' id="nuxt-devtools-container-x"', ' class="nuxt-devtools-container"', ' id="my-nuxt-devtools-anchor"']) {
+  for (const attrs of [' id="nuxt-devtools-container-x"', ' class="nuxt-devtools-container"', ' id="devframes-dock-embedded"', ' id="nuxt-devtools-anchor"']) {
     const found = await withPage(OVERLAY_BODY('div', attrs), async (p) => [...await checkAxe(p, ctx), ...await checkKeyboard(p, ctx), ...await checkLabels(p, ctx)]);
     assert.ok(has(found, 'color-contrast') && has(found, 'focus-offscreen') && has(found, 'input-no-name'), attrs);
   }
-  const tagged = await withPage(OVERLAY_BODY('nuxt-devtools-container'), async (p) => checkLabels(p, ctx));
+  const tagged = await withPage(OVERLAY_BODY('nuxt-devtools-container'), async (p) => checkLabels(p, ctx)); // an id selector, not a tag
   assert.ok(has(tagged, 'input-no-name'));
 });
 
@@ -358,7 +358,7 @@ test('rendered-html skips a light-DOM dev overlay, and still reads the same mark
   const page = (attrs) => `<!doctype html><html lang="en"><head><title>t</title></head><body><main><h1>x</h1></main><div${attrs}><h4>skipped levels</h4></div></body></html>`;
   const rules = async (attrs) => (await withPage(page(attrs), async (p) => runChecks(p, ctx, { only: ['rendered-html'] }))).findings.map((f) => f.rule);
   assert.deepEqual(await rules(' id="nuxt-devtools-container"'), []);
-  assert.deepEqual(await rules(' id="nuxt-devtools-anchor"'), []);
+  assert.deepEqual(await rules(' id="nuxt-devtools-anchor"'), ['heading-level']); // only the container holds it
   assert.deepEqual(await rules(' id="nuxt-devtools-container-x"'), ['heading-level']);
   assert.deepEqual(await rules(' class="nuxt-devtools-container"'), ['heading-level']);
   const r = await withPage(page(' id="nuxt-devtools-container"'), (p) => runChecks(p, ctx, { only: ['rendered-html'] }));
@@ -382,4 +382,14 @@ test('focus landing inside a dev overlay during the tab walk gives one warning',
   if (skip) return t.skip(skip);
   const r = await withPage('<body><button>A</button><nextjs-portal><button>P</button></nextjs-portal><button>B</button></body>', (p) => runChecks(p, { ...ctx, checkpoint: 'cp' }, { only: ['keyboard'] }));
   assert.deepEqual(r.warnings, ["warning: a dev overlay is open at cp (nextjs-portal); an error may be showing, the scan may not be the app's real state"]);
+});
+
+test('a devframes-dock-embedded with a shadow root is skipped by rendered-html, the own checks and the tab walk', async (t) => {
+  if (skip) return t.skip(skip);
+  const html = '<!doctype html><html lang="en"><head><title>t</title></head><body><main><h1>x</h1></main><button>A</button><devframes-dock-embedded><h4>dock</h4></devframes-dock-embedded><script>document.querySelector("devframes-dock-embedded").attachShadow({ mode: "open" }).innerHTML = "<button>dock</button>";</script></body></html>';
+  const r = await withPage(html, (p) => runChecks(p, { ...ctx, checkpoint: 'cp' }, { only: ['rendered-html', 'keyboard'] }));
+  assert.deepEqual(r.findings.map((f) => f.rule), []);
+  assert.doesNotMatch(r.html, /<devframes-dock-embedded/);
+  assert.equal(r.warnings.length, 1); // the tab walk entered it
+  assert.match(r.warnings[0], /devframes-dock-embedded/);
 });
