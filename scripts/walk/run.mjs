@@ -13,6 +13,8 @@ import { stepperFor } from './steps.mjs';
 import { compareSnapshot, snapshotFinding, snapshotPath, orphanSnapshots, snapshotFlagsRefusal, snapshotSummary, hasSnapshotFiles, SNAPSHOT_STATUS } from './snapshot.mjs';
 import { plural, LEVEL_OPTIONS, openOutput, ROLES, resultLine } from '../output.mjs';
 import { loadConfig, selectFlows, withDefaults, missingEnv, missingEnvMessage, walkedFlows } from '../config.mjs';
+import { walkPerState } from '../gate/stack.mjs';
+import { stackProgress } from '../gate/progress.mjs';
 
 export const viewportFor = (width) => ({ width, height: width <= 390 ? 800 : 900 });
 
@@ -289,7 +291,7 @@ export function resolveRun(values) {
 
 /** `io` is for tests: { stdout, stderr, env }. Progress goes to stderr (a spinner on a TTY), the result to stdout, each coloured by its own stream. */
 export async function main(argv = process.argv.slice(2), { stdout = process.stdout, stderr = process.stderr, env = process.env } = {}) {
-  const { values } = parseArgs({ args: argv, options: { config: { type: 'string' }, url: { type: 'string' }, out: { type: 'string' }, flow: { type: 'string' }, widths: { type: 'string' }, evidence: { type: 'string', default: 'browser' }, 'update-snapshots': { type: 'boolean', default: false }, 'prune-snapshots': { type: 'boolean', default: false }, ...LEVEL_OPTIONS } });
+  const { values } = parseArgs({ args: argv, options: { config: { type: 'string' }, url: { type: 'string' }, out: { type: 'string' }, flow: { type: 'string' }, widths: { type: 'string' }, evidence: { type: 'string', default: 'browser' }, 'update-snapshots': { type: 'boolean', default: false }, 'prune-snapshots': { type: 'boolean', default: false }, stack: { type: 'boolean', default: false }, ...LEVEL_OPTIONS } });
   const { refusal: outputRefusal, report, print } = openOutput(values, { stdout, stderr, env });
   const refusal = outputRefusal ?? snapshotFlagsRefusal(values, env);
   if (refusal) { console.error(refusal); return 1; }
@@ -299,7 +301,16 @@ export async function main(argv = process.argv.slice(2), { stdout = process.stdo
   const { config, flows, only, raw, widths, note } = run;
   if (note) out(resultLine(ROLES.PLAIN, note));
   const date = new Date().toISOString().slice(0, 10);
-  const results = await walkFlows(config, flows, { widths, evidence: values.evidence, report, only, updateSnapshots: values['update-snapshots'], pruneSnapshots: values['prune-snapshots'] });
+  const walkOptions = { widths, evidence: values.evidence, report, only, updateSnapshots: values['update-snapshots'], pruneSnapshots: values['prune-snapshots'] };
+  let results, stackErrors = [];
+  if (values.stack) {
+    const problem = stackRefusal(values, config, flows, env);
+    if (problem) { console.error(problem); return 1; }
+    if (config.stack.clock) config.stack.clock = anchored(config.stack.clock); // one start time for the mock, the app and every browser context, as in the gate
+    const walked = await walkPerState(config, flows, (group) => walkFlows(config, group, walkOptions), { logDir: join(raw, date, 'walk-logs'), onEvent: stackProgress(report) });
+    results = walked.results;
+    stackErrors = walked.groups.filter((g) => g.error).map((g) => g.error);
+  } else results = await walkFlows(config, flows, walkOptions);
   for (const r of results) {
     const dir = join(raw, date, r.flow);
     mkdirSync(dir, { recursive: true });
@@ -313,7 +324,15 @@ export async function main(argv = process.argv.slice(2), { stdout = process.stdo
     out(resultLine(r.errors.length ? ROLES.FAIL : ROLES.PASS, ` wrote ${dir} (${plural(r.findings.length, 'finding')}${r.errors.length ? `, ${plural(r.errors.length, 'error')}` : ''})`),
       ...r.errors.map((e) => resultLine(ROLES.FAIL, `   ✗ ${r.flow} @ ${e}`)));
   }
-  return results.some((r) => r.errors.length) ? 1 : 0;
+  for (const e of stackErrors) out(resultLine(ROLES.FAIL, ` ✗ stack: ${e}`));
+  return results.some((r) => r.errors.length) || stackErrors.length ? 1 : 0;
+}
+
+/** Why `--stack` cannot run, or undefined. Checked before anything starts; the gate's rule: with a managed stack `stack.app.secretEnv` counts too. */
+function stackRefusal(values, config, flows, env) {
+  if (values.url) return 'a11y walk: --stack needs a config (it starts what stack.app.start says; the schema requires it in every config that has flows); drop --url';
+  const unset = missingEnv(config, walkedFlows(config, flows), env, { secrets: true });
+  return unset.length ? `a11y walk: ${missingEnvMessage(unset)}` : undefined;
 }
 
 /** The rendered HTML of each scan, next to findings.json (html-validate findings point into it). */
