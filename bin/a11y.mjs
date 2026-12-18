@@ -55,6 +55,8 @@ export async function main(argv = process.argv.slice(2)) {
   if (!name || name === '--help' || name === '-h' || name === 'help') { process.stdout.write(HELP); return 0; }
   const cmd = COMMANDS[name];
   if (!cmd) { process.stderr.write(`Unknown command "${name}".\n\n${HELP}`); return 2; }
+  // Any `--help`/`-h` among the kit command's own args prints its help and does not run it (even as a value: `--url -h`). Passthrough tools keep their own help.
+  if (!cmd.tool && rest.some((a) => a === '--help' || a === '-h')) { process.stdout.write(`a11y ${name}: ${cmd.help}\n\nRun: npx -y ${KIT_REPO}#<commit> a11y ${name}\n`); return 0; }
   if (cmd.file) { process.stdout.write(readFileSync(join(root, cmd.file[rest.includes('--light') ? 1 : 0]))); return 0; }
   if (cmd.tool) return spawnNode(binOf(cmd.tool), [...(cmd.args ?? []), ...rest]);
   return spawnNode(join(root, cmd.script), rest);

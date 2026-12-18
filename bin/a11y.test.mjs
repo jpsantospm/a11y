@@ -122,3 +122,20 @@ test('a child killed by SIGKILL gives 137 through the bin', async () => {
   const p = spawn(process.execPath, [runner], { stdio: 'ignore' });
   assert.equal(await new Promise((r) => p.once('close', r)), 137);
 });
+
+test('<command> --help and -h print that command\'s help and do not run it', () => {
+  for (const [name, flag] of [['gate', '--help'], ['validate', '-h'], ['update-check', '--help'], ['stop', '--help']]) {
+    const r = a11y(name, flag);
+    assert.equal(r.status, 0, name);
+    assert.ok(r.stdout.includes(COMMANDS[name].help), name);
+    assert.match(r.stdout, new RegExp(`Run: npx -y \\S+#<commit> a11y ${name}\\n`));
+    assert.equal(r.stderr, '', name);
+  }
+});
+
+test('html-validate --help is passed through to the tool', () => {
+  const r = a11y('html-validate', '--help');
+  assert.equal(r.status, 0);
+  assert.match(r.stdout, /html-validate/);
+  assert.ok(!r.stdout.includes('Run: npx'));
+});
