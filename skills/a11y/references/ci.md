@@ -17,6 +17,10 @@ When `detect` reports top-level `ciFile`, use it to pick the matching example be
 
 The script, in order: checks that Node is on PATH and recent enough (exit 2 otherwise), checks that every secret the walked flows need is set (the `valueEnv` of the `main` flows and the setup flows they run `after`, plus `stack.app.secretEnv`; all missing names listed, exit 2, never prints values; no walk, no check), installs the project (pnpm and Yarn 2+ through `corepack`, which Node 25 and later no longer bundle: install it or use Node 24), runs the lint command (exit 0 or 1 go on, 2 or more fails), installs the browser, works out the base branch, runs the gate and exits with its code. It does **not** set up Node, cache or upload artifacts: the CI file does. Keep `.a11y/` (the gate's raw output) and the lint report as artifacts, also when the job fails.
 
+## Use a Debian-based image, not Alpine
+
+Run the script in a Debian-based image: `node:24`, `node:24-bookworm-slim`, or the Playwright image `mcr.microsoft.com/playwright`. Do not use `-alpine` (`node:24-alpine`): the walk's Chromium needs glibc and `install-browser --with-deps` uses apt. On Alpine a script with a walk prints that and exits 2; a lint-only script runs anywhere with Node.
+
 ## The base branch
 
 On a pull request the gate also lists the known failures added since the base branch. The script uses the first of these that is set and not empty:
@@ -64,6 +68,29 @@ pipeline {
   }
 }
 ```
+
+Scripted pipeline, the same steps (`node:24` is Debian-based; not `-alpine`):
+
+```groovy
+node {
+  checkout scm
+  try {
+    withCredentials([string(credentialsId: 'a11y-user', variable: 'A11Y_USER'),         // secret text credentials, one per name in the flows' valueEnv
+                     string(credentialsId: 'a11y-password', variable: 'A11Y_PASSWORD')]) {
+      docker.image('node:24').inside('-u root') {
+        sh 'git config --global --add safe.directory "$WORKSPACE"'
+        withCredentials([gitUsernamePassword(credentialsId: 'a11y-git', gitToolName: 'git-tool')]) {
+          sh './a11y-gate.sh'
+        }
+      }
+    }
+  } finally {
+    archiveArtifacts artifacts: '.a11y/**, <lint report>', allowEmptyArchive: true
+  }
+}
+```
+
+The credentials work as in the declarative one: `withCredentials` binds the secrets (and `gitUsernamePassword`, or `sshagent` for an SSH remote, the base-branch fetch) around the `sh`.
 
 Docs: [Pipeline syntax](https://www.jenkins.io/doc/book/pipeline/syntax/) (`docker` agent, `post`), [Jenkinsfile](https://www.jenkins.io/doc/book/pipeline/jenkinsfile/) (`credentials()`, `WORKSPACE`), [Git plugin](https://plugins.jenkins.io/git/) (`gitUsernamePassword`), [SSH Agent](https://www.jenkins.io/doc/pipeline/steps/ssh-agent/), [archiveArtifacts](https://www.jenkins.io/doc/pipeline/steps/core/). `CHANGE_TARGET` is in the Pipeline Syntax variable reference inside your Jenkins (`<your Jenkins>/pipeline-syntax/globals`); check it is set on your pull request builds. The `safe.directory` setting is git's own (see `git help config`).
 
