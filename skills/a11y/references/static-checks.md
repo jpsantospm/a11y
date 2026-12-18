@@ -13,7 +13,7 @@
 | Click handlers on elements a keyboard can't reach | Focus order and focus return after a dialog closes |
 | Positive `tabindex`, `autoFocus`, missing `lang` | Anything a design-system wrapper hides from the rules |
 
-Lint findings have `source: "lint"`, `evidence: "code"` and `flow: "static"`. Error → `required`, warning → `recommended` (`findings.md`).
+Lint findings have `source: "lint"`, `evidence: "code"` and `flow: "static"`. Warning → `recommended`; error → `required` only when the rule's WCAG criteria in `scripts/wcag-by-rule.mjs` include one within the project's target, else `recommended` (`findings.md`).
 
 **Sorting the lint output:**
 
