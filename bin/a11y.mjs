@@ -19,7 +19,7 @@ export const COMMANDS = {
   detect: { script: 'scripts/static/detect-stack.mjs', help: 'Detect the project stack: detect [project-dir]' },
   validate: { script: 'scripts/static/validate.mjs', help: 'Validate a11y.config.json: validate [path]' },
   triage: { script: 'scripts/static/triage.mjs', help: 'Work out the track from the triage answers' },
-  ci: { script: 'scripts/gate/ci/fill.mjs', help: 'Fill the GitHub Actions workflow from the config (--write to save)' },
+  ci: { script: 'scripts/gate/ci/fill.mjs', help: 'Fill the GitHub Actions workflow, or with --script a shell script for any other CI, from the config (--write to save)' },
   start: { script: 'scripts/proc/start.mjs', help: 'Start the app or mock in its own process group' },
   stop: { script: 'scripts/proc/stop.mjs', help: 'Stop what `start` started' },
   'update-check': { script: 'scripts/update-check.mjs', help: 'Say whether a newer kit exists; --commit prints kit.commit, else the lock commit, else the public repo\'s current commit' },
