@@ -1,6 +1,6 @@
 # Gate
 
-The known-failures ratchet. It fails the build on a **new `required`** finding, and on a **stale** entry in `known-failures.json` (listed, but its finding is gone). The list should only shrink; entries added since a base ref are listed in the output (`--base-ref`). `recommended`, `optional` and `needs-human` findings never fail it. Rules and the reasons for them: `references/failure-baseline-gate.md`.
+The known-failures ratchet. It fails the build on a **new `required`** finding, and on a **stale** entry in `known-failures.json` (listed, but its finding is gone; an entry for a `rendered-html` rule now left to axe is only a warning, see § Remove stale entries). The list should only shrink; entries added since a base ref are listed in the output (`--base-ref`). `recommended`, `optional` and `needs-human` findings never fail it. Rules and the reasons for them: `references/failure-baseline-gate.md`.
 
 **The known-failures file is optional.** With no file on disk the gate runs in **report mode**: it shows the findings and compares nothing (see below). The ratchet starts when the file exists.
 
@@ -129,6 +129,8 @@ The dry run prints the summary (count by rule, and by flow) and writes nothing. 
 When a fix lands the gate lists the entry as stale. Delete that entry from the file in the same PR as the fix. Never add an entry to make a red build green without a reason and a ticket.
 
 An entry whose finding is still found (same id) but is no longer `required` is not stale. That happens after a kit update when the finding's rule has no WCAG criterion in your target. The gate prints a warning (`N known failures are no longer required (their findings have no WCAG criterion in your target): they no longer gate; remove them from <file>.`) with each finding's current severity and the exit code is not affected. Remove those entries when convenient: they gate nothing now.
+
+The same goes for an entry for a `rendered-html` rule the walk now leaves to axe (`AXE_COVERED` in `scripts/walk/rendered-html.mjs`: `wcag/h37` → `image-alt`, `valid-autocomplete` → `autocomplete-valid`, …), when its finding is gone after a kit bump: the entry is **retired**, not stale. The gate warns (`N known failures are for rendered-html rules now left to axe (wcag/h37 → image-alt, …): remove them from <file>.`), lists each entry, and the exit code is not affected and no second walk starts. The same problem's axe entry is the one that keeps gating. An entry whose rule has the same name in axe (`area-alt`, `aria-allowed-attr`, `aria-hidden-body`, `meta-refresh`) is axe's own and stays stale when its finding is gone. `--seed` writes only current `required` findings, so it never writes a retired entry.
 
 ## What it does NOT check
 

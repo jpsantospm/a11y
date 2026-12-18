@@ -1,5 +1,6 @@
 // Known-failures ratchet. Only `required` findings gate; the file should only shrink. Pure functions, no I/O.
 import { SEVERITY } from '../findings.mjs';
+import { AXE_COVERED } from '../walk/rendered-html.mjs';
 
 /** @typedef {{ id: string, flow: string, checkpoint: string, rule: string, target: string, severity: string, reason: string, addedOn: string, ticket: string }} KnownFailure */
 
@@ -53,9 +54,11 @@ export function pairUp(items, pool) {
 
 /**
  * @param {import('../findings.mjs').Finding[]} findings @param {KnownFailure[]} knownFailures
- * @returns {{ newFailures: import('../findings.mjs').Finding[], stale: KnownFailure[], downgraded: KnownFailure[], accepted: import('../findings.mjs').Finding[], ignored: import('../findings.mjs').Finding[] }}
+ * @returns {{ newFailures: import('../findings.mjs').Finding[], stale: KnownFailure[], downgraded: KnownFailure[], retired: (KnownFailure & { axe: string })[], accepted: import('../findings.mjs').Finding[], ignored: import('../findings.mjs').Finding[] }}
  * newFailures: required findings not in the file. stale: file entries whose finding is gone.
  * downgraded: file entries whose finding (same id) is still there but no longer `required`: they no longer gate, and are not stale.
+ * retired: file entries, with no finding, for a rule `rendered-html` now leaves to axe (`AXE_COVERED`): not stale, never failing. An entry has no source, so only a rule
+ * whose axe twin has another name counts (`wcag/h37` → `image-alt`); a same-named one (`area-alt`) is axe's own entry, and stays stale when its finding is gone.
  * accepted: findings the file covers. ignored: recommended, optional and needs-human (never fail).
  */
 export function compare(findings, knownFailures) {
@@ -73,8 +76,11 @@ export function compare(findings, knownFailures) {
   const unused = knownFailures.filter((_, j) => !used.has(j));
   const into = pairUp(unused, ignored); // the same pairing as the gate: a volatile target moves between walks
   const downgraded = unused.flatMap((e, k) => (into[k] >= 0 ? [{ ...e, severity: ignored[into[k]].severity }] : [])); // the entry as it reads now: its finding's current severity
-  const stale = unused.filter((_, k) => into[k] < 0);
-  return { newFailures, stale, downgraded, accepted, ignored };
+  const gone = unused.filter((_, k) => into[k] < 0);
+  const retiredTo = (e) => AXE_COVERED[e.rule]?.axe !== e.rule ? AXE_COVERED[e.rule]?.axe : undefined;
+  const retired = gone.flatMap((e) => (retiredTo(e) ? [{ ...e, axe: retiredTo(e) }] : []));
+  const stale = gone.filter((e) => !retiredTo(e));
+  return { newFailures, stale, downgraded, retired, accepted, ignored };
 }
 
 /** known-failures entries for the current required findings (legacy projects, after the first audit). */

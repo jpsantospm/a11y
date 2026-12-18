@@ -225,3 +225,21 @@ test('an entry whose finding is still there but no longer required is downgraded
   assert.deepEqual(r.stale.map((e) => e.id), ['gone']);
   assert.equal(r.ignored.length, 1);
 });
+
+test('an entry for a rendered-html rule now left to axe, with no finding, is retired, not stale', () => {
+  const e = { ...k('a'), rule: 'wcag/h37' };
+  const r = compare([], [e, k('gone')]);
+  assert.deepEqual(r.retired.map((x) => [x.id, x.axe]), [['a', 'image-alt']]);
+  assert.deepEqual(r.stale.map((x) => x.id), ['gone']);
+});
+
+test('an entry with the same rule name as its axe twin (area-alt) stays stale: it is axe\'s own', () => {
+  const r = compare([], [{ ...k('a'), rule: 'area-alt' }]);
+  assert.deepEqual(r.retired, []);
+  assert.deepEqual(r.stale.map((x) => x.id), ['a']);
+});
+
+test('seed drops a retired entry even with --force', () => {
+  const e = { ...k('a'), rule: 'wcag/h37' };
+  assert.deepEqual(seed([f('b')], { reason: 'r', today: '2026-12-18' }, [e]).map((x) => x.id), ['b']);
+});
