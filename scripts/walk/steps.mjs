@@ -10,7 +10,7 @@ const CAN_NAVIGATE = Object.freeze(['click', 'select']);
 const ACTIONS = Object.freeze(['goto', ...LOCATOR_ACTIONS, 'press', 'scan']);
 /** How long the walk waits for the page to settle, and for a `select` option that loads late. */
 const SETTLE_MS = 5000;
-/** How long after a select to look for the navigation its change handler may start (counted from just before the select). */
+/** How long after a select to look for the navigation its change handler may start (counted from when the select returns). */
 const NAVIGATION_START_MS = 500;
 
 /** Pure: the locator of a step, `{ action, spec }`, or undefined for a step without one (goto, press, scan). */
@@ -76,6 +76,27 @@ function namedError(step, e) {
   return new Error(`${describeStep(step).text}: ${String(e.message).replace(/^locator\.\w+: (Error: )?/, '')}`, { cause: e });
 }
 
+/**
+ * Runs `act`, then lets the answer to a main-frame navigation it started arrive. A click needs no such wait, because Playwright's
+ * click already waits for the navigations it starts; `selectOption` does not, so a select that submits on change would return
+ * before its 5xx. The window for a navigation to start opens when `act` resolves (a slow action does not eat it); one that started
+ * during `act` counts. Failing to get an answer is not an error here: the step's own checks decide.
+ */
+async function untilNavigationAnswered(page, act) {
+  let seen, wake;
+  const onRequest = (r) => { if (r.isNavigationRequest() && r.frame() === page.mainFrame()) { seen = r; wake?.(); } };
+  page.on('request', onRequest);
+  try {
+    await act();
+    if (!seen) {
+      let timer;
+      await new Promise((resolve) => { wake = resolve; timer = setTimeout(resolve, NAVIGATION_START_MS); });
+      clearTimeout(timer);
+    }
+    await seen?.response().catch(() => {});
+  } finally { page.off('request', onRequest); }
+}
+
 /** The labels of a native select's options (as Playwright matches them), re-read for up to SETTLE_MS until `wanted` is among them; null when the element is not a select. */
 async function optionLabels(locator, wanted) {
   const read = () => locator.evaluate((el) => (el instanceof HTMLSelectElement ? Array.from(el.options, (o) => o.label) : null));
@@ -130,10 +151,7 @@ export function stepperFor(page, { baseUrl = '', env = process.env, errorText = 
       const labels = await optionLabels(l, step.option).catch((e) => { throw namedError(step, e); });
       if (!labels) throw fail(`${describeLocator(arg)} is not a <select>`);
       if (!labels.includes(step.option)) throw fail(`no option labelled ${JSON.stringify(step.option)} in ${describeLocator(arg)} (options: ${labels.map((x) => JSON.stringify(x)).join(', ')})`);
-      // selectOption returns before a navigation its change handler starts has been answered: watch for one, and let its answer arrive.
-      const navigation = page.waitForEvent('request', { predicate: (r) => r.isNavigationRequest() && r.frame() === page.mainFrame(), timeout: NAVIGATION_START_MS }).catch(() => undefined);
-      await l.selectOption({ label: step.option }).catch((e) => { throw namedError(step, e); });
-      await (await navigation)?.response().catch(() => {});
+      await untilNavigationAnswered(page, () => l.selectOption({ label: step.option }).catch((e) => { throw namedError(step, e); }));
     } else if (action === 'fill') {
       let value = step.value;
       if (step.valueEnv !== undefined) {
