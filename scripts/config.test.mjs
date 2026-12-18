@@ -115,3 +115,12 @@ test('the config is validated without being changed, and loading adds the defaul
   assert.deepEqual(c, before);
   assert.equal(loadConfig(write(c)).docs.rawOutput, '.a11y/');
 });
+
+test('selectFlows: localized runs are selected as any flow, by their id <id>@<locale>', () => {
+  const config = { locales: { pt: { pathPrefix: '/pt' } }, flows: [{ id: 'home', priority: 'main', locales: ['pt'], steps: [] }, { id: 'b', priority: 'backlog', steps: [] }] };
+  assert.deepEqual(selectFlows(config, 'all').map((f) => f.id), ['home', 'home@pt', 'b']);
+  assert.deepEqual(selectFlows(config, 'main').map((f) => f.id), ['home', 'home@pt']);
+  assert.deepEqual(selectFlows(config, ['home']).map((f) => f.id), ['home']);
+  assert.deepEqual(selectFlows(config, ['home@pt']).map((f) => f.id), ['home@pt']);
+  assert.throws(() => selectFlows(config, ['home@nl']), /Flow "home@nl" is not in the config/);
+});

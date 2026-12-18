@@ -2,7 +2,16 @@
 import { waitForUrl } from '../http.mjs';
 
 const LOCATOR_KEYS = ['role', 'label', 'text', 'testId', 'css'];
+/** The step actions that take a locator, and the locator fields that hold an accessible name or text (role's `name`, `label`, `text`). */
+export const LOCATOR_ACTIONS = Object.freeze(['click', 'fill', 'waitFor', 'ariaSnapshot']);
+export const LOCATOR_TEXT_KEYS = Object.freeze(['name', 'label', 'text']);
 const ACTIONS = ['goto', 'click', 'fill', 'press', 'waitFor', 'scan', 'ariaSnapshot'];
+
+/** Pure: the locator of a step, `{ action, spec }`, or undefined for a step without one (goto, press, scan). */
+export function locatorOf(step) {
+  const action = LOCATOR_ACTIONS.find((a) => step[a] !== undefined);
+  return action ? { action, spec: step[action] } : undefined;
+}
 
 /** Pure: a locator spec from the config → { method, args, nth? }. Throws on an unusable spec. */
 export function locatorSpec(spec) {

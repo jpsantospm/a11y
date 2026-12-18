@@ -1,6 +1,7 @@
 // @ts-check
 // The one loader of a11y.config.json: parse, validate (schema + semantic rules), apply the schema's defaults.
 import { readFileSync } from 'node:fs';
+import { localizedFlows } from './flows.mjs';
 import { validateConfig, withDefaults } from './static/validate-config.mjs';
 
 /**
@@ -11,6 +12,7 @@ import { validateConfig, withDefaults } from './static/validate-config.mjs';
  *   kit: { commit: string, source?: string },
  *   stack: { clock?: Clock, lint?: Lint, app?: { env?: Record<string, string>, secretEnv?: string[] } },
  *   flows?: Flow[],
+ *   locales?: Record<string, object>,
  *   docs: { rawOutput: string, snapshots: string },
  *   gate: { knownFailures: string },
  * }} Config  A loaded config (the schema, `schema/a11y.config.schema.json`, with its defaults applied), only the fields the scripts typed so far read.
@@ -39,10 +41,10 @@ export function loadConfig(path) {
   return withDefaults(config); // deliberate second pass: validateConfig works on a copy, so the defaults are applied here
 }
 
-/** Flows to walk: 'all', 'main' (priority main), or an array of ids. `source` names the config in the error.
+/** Flows to walk: 'all', 'main' (priority main), or an array of ids; a localized run is selected by its id `<id>@<locale>`, and `all` and `main` include them. `source` names the config in the error.
  * @param {Config} config @param {'all' | 'main' | string[]} selection @param {string} [source] @returns {Flow[]} */
 export function selectFlows(config, selection, source = 'the config') {
-  const all = config.flows ?? [];
+  const all = localizedFlows(config);
   if (selection === 'all') return all;
   if (selection === 'main') return all.filter((f) => f.priority === 'main');
   return selection.map((id) => all.find((f) => f.id === id) ?? (() => { throw new Error(`Flow "${id}" is not in ${source}`); })());
