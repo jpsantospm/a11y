@@ -52,7 +52,7 @@ const COMMIT_VAR = '$A11Y_COMMIT';
 
 const SCRIPT_BODY = '# a11y:output-starts-here';
 /** The first line of both generated files. */
-const generatedHeader = (template) => `# Generated from the a11y kit's ${template} by fill.mjs.\n# Re-running \`ci --write --force\` overwrites this file: keep changes in a11y.config.json, or edit here and do not regenerate.`;
+const generatedHeader = (template, command = 'ci --write --force') => `# Generated from the a11y kit's ${template} by fill.mjs.\n# Re-running \`${command}\` overwrites this file: keep changes in a11y.config.json, or edit here and do not regenerate.`;
 
 const unique = (xs) => [...new Set(xs)];
 
@@ -151,7 +151,7 @@ export function fillScript(template, config, options = {}) {
     '<NODE_MAJOR>': String(KIT_NODE_MAJOR), '<INSTALL_COMMAND>': INSTALL[pmName], '<ENV_NAMES>': env.join(' '),
   };
   // The template's own comments explain the blocks; the output is the shebang, the generated header and what follows the marker line.
-  const body = `${template.slice(0, template.indexOf('\n'))}\n${generatedHeader('a11y-gate.sh')}\n${template.slice(template.indexOf(SCRIPT_BODY) + SCRIPT_BODY.length + 1)}`;
+  const body = `${template.slice(0, template.indexOf('\n'))}\n${generatedHeader('a11y-gate.sh', 'ci --script --write --force')}\n${template.slice(template.indexOf(SCRIPT_BODY) + SCRIPT_BODY.length + 1)}`;
   const lines = render(parseBlocks(body), used).map((line) => line.replace(/<[A-Z0-9_]+>/g, (p) => map[p] ?? p).replace(/ +$/, ''));
   return finish(lines.join('\n').replace(/\n{3,}/g, '\n\n'));
 }
@@ -187,10 +187,9 @@ function ciValues(config, { commit, project = { nodeVersionFile: null, packageMa
   if (project.packageManager) used.add('project-install');
   if (hasLint) used.add('lint');
   if (hasWalk) used.add('walk');
-  // The start comment follows the project: a mock (a start command or data states) and the app, the app only, or nothing when there is no app to start.
+  // The start comment follows the project: a mock (a start command or data states) and the app, or the app only.
   const mock = config.stack?.mockBackend;
   if (hasWalk && (mock?.start || Object.keys(mock?.states ?? {}).length)) used.add('mock');
-  if (hasWalk && app.start) used.add('app');
   return {
     used, hasLint, hasWalk, project, report, pmName: project.packageManager, env: ciEnvNames(config, hasWalk),
     a11y: kitCommand(COMMIT_VAR, source), lintCommand: expandKit(lint.command, COMMIT_VAR, source),

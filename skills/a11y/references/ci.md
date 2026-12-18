@@ -64,7 +64,10 @@ pipeline {
     }
   }
   post {
-    always { archiveArtifacts artifacts: '.a11y/**, <lint report>', allowEmptyArchive: true }
+    always {
+      sh 'chown -R "$(stat -c %u:%g .)" .'   // still inside the container: hand the files back to the workspace owner
+      archiveArtifacts artifacts: '.a11y/**, <lint report>', allowEmptyArchive: true
+    }
   }
 }
 ```
@@ -79,8 +82,12 @@ node {
                      string(credentialsId: 'a11y-password', variable: 'A11Y_PASSWORD')]) {
       docker.image('node:24').inside('-u root') {
         sh 'git config --global --add safe.directory "$WORKSPACE"'
-        withCredentials([gitUsernamePassword(credentialsId: 'a11y-git', gitToolName: 'git-tool')]) {
-          sh './a11y-gate.sh'
+        try {
+          withCredentials([gitUsernamePassword(credentialsId: 'a11y-git', gitToolName: 'git-tool')]) {
+            sh './a11y-gate.sh'
+          }
+        } finally {
+          sh 'chown -R "$(stat -c %u:%g .)" .'   // still inside the container: hand the files back to the workspace owner
         }
       }
     }
@@ -91,6 +98,8 @@ node {
 ```
 
 The credentials work as in the declarative one: `withCredentials` binds the secrets (and `gitUsernamePassword`, or `sshagent` for an SSH remote, the base-branch fetch) around the `sh`.
+
+The `chown` in both examples hands the files the root container wrote (`node_modules`, `.a11y/`, the lint report) back to the workspace owner: without it the next build's checkout or workspace cleanup fails on them.
 
 Docs: [Pipeline syntax](https://www.jenkins.io/doc/book/pipeline/syntax/) (`docker` agent, `post`), [Jenkinsfile](https://www.jenkins.io/doc/book/pipeline/jenkinsfile/) (`credentials()`, `WORKSPACE`), [Git plugin](https://plugins.jenkins.io/git/) (`gitUsernamePassword`), [SSH Agent](https://www.jenkins.io/doc/pipeline/steps/ssh-agent/), [archiveArtifacts](https://www.jenkins.io/doc/pipeline/steps/core/). `CHANGE_TARGET` is in the Pipeline Syntax variable reference inside your Jenkins (`<your Jenkins>/pipeline-syntax/globals`); check it is set on your pull request builds. The `safe.directory` setting is git's own (see `git help config`).
 

@@ -24,6 +24,14 @@ if [ "$node_major" -lt <NODE_MAJOR> ]; then
   exit 2
 fi
 
+# a11y:block walk
+# The walk's Chromium needs glibc and `install-browser --with-deps` uses apt, so an Alpine image cannot run it.
+if [ -e /etc/alpine-release ]; then
+  echo "a11y-gate: this is an Alpine image. The walk needs a Debian-based image (node:24, node:24-bookworm-slim, or the Playwright image mcr.microsoft.com/playwright), not -alpine: its Chromium needs glibc and install-browser --with-deps uses apt." >&2
+  exit 2
+fi
+# a11y:end
+
 # a11y:block env
 # Secrets: the `valueEnv` of the main flows and the setup flows they run `after`, plus `stack.app.secretEnv`. Their values must come from the CI's secret store; they are never printed.
 missing=""
@@ -58,19 +66,11 @@ if [ "$code" -ge 2 ]; then exit "$code"; fi
 # a11y:end
 
 # a11y:block walk
-# The walk's Chromium needs glibc and `install-browser --with-deps` uses apt, so an Alpine image cannot run it.
-if [ -e /etc/alpine-release ]; then
-  echo "a11y-gate: this is an Alpine image. The walk needs a Debian-based image (node:24, node:24-bookworm-slim, or the Playwright image mcr.microsoft.com/playwright), not -alpine: its Chromium needs glibc and install-browser --with-deps uses apt." >&2
-  exit 2
-fi
-
 # The kit's browser.
 # a11y:block mock
 # The gate itself starts the mock and the app for each data state and stops them; their logs are in `.a11y/`.
 # a11y:else
-# a11y:block app
 # The gate itself starts the app and stops it; its log is in `.a11y/`.
-# a11y:end
 # a11y:end
 <A11Y> install-browser --with-deps
 # a11y:end
