@@ -69,6 +69,29 @@ function ciDirs(dir) {
   return cur === home ? [dir] : chain;
 }
 
+/** The meta frameworks detect reports in `stack.metaFramework`, by the dependency that names them. The base `framework` is unchanged. */
+export const META_FRAMEWORKS = Object.freeze(['next', 'nuxt', 'sveltekit']);
+const META_PACKAGES = Object.freeze({ next: 'next', nuxt: 'nuxt', sveltekit: '@sveltejs/kit' });
+
+// Dev-script commands read for an address hint: how to find the command, its default port, and which port flags it takes.
+const DEV_COMMANDS = [
+  { re: /(?:^|[\s;&|])next\s+dev(?=\s|$)/, port: 3000, flags: /(?:^|\s)(?:-p\s+|--port[\s=])(\d+)(?=\s|$)/ },
+  { re: /(?:^|[\s;&|])nu(?:xt|xi)\s+dev(?=\s|$)/, port: 3000, flags: /(?:^|\s)(?:-p\s+|--port[\s=])(\d+)(?=\s|$)/ },
+  { re: /(?:^|[\s;&|])vite(?:\s+(?:dev|serve))?(?=\s+-|\s*$|\s*[;&|])/, port: 5173, flags: /(?:^|\s)--port[\s=](\d+)(?=\s|$)/ },
+];
+
+/** The port of a known dev command in package.json scripts.dev; undefined for any other script. */
+function devScriptHint(pkg) {
+  const dev = pkg?.scripts?.dev;
+  if (typeof dev !== 'string') return undefined;
+  for (const { re, port, flags } of DEV_COMMANDS) {
+    const m = re.exec(dev);
+    if (!m) continue;
+    const args = dev.slice(m.index + m[0].length).split(/[;&|]/)[0];
+    return { value: `http://localhost:${args.match(flags)?.[1] ?? port}`, from: 'package.json scripts.dev' };
+  }
+}
+
 /** BASE_URL / APP_URL / PORT from .env.example, then .env.sample. Never .env. */
 function baseUrlHint(dir) {
   for (const f of ['.env.example', '.env.sample']) {
@@ -103,6 +126,7 @@ export function detectStack(dir) {
   }
   if (!framework && isPhp) framework = 'other';
   if (!framework) unknown.push('framework');
+  const metaFramework = META_FRAMEWORKS.find((m) => has(META_PACKAGES[m]));
 
   let e2e = { runner: 'none' };
   const pw = first(dir, ['playwright.config.ts', 'playwright.config.js', 'playwright.config.mjs']);
@@ -168,11 +192,11 @@ export function detectStack(dir) {
 
   const scripts = pkg?.scripts ?? {};
   const name = ['dev', 'start', 'serve'].find((s) => s in scripts);
-  const stack = { framework: framework ?? 'other', e2e, lint, ci };
+  const stack = { framework: framework ?? 'other', ...(metaFramework && { metaFramework }), e2e, lint, ci };
   if (name && !php) stack.app = { start: name === 'start' ? 'npm start' : `npm run ${name}` };
   else unknown.push('app.start'); // with PHP the package.json scripts only build assets, so the start is always asked
   unknown.push('app.baseUrl'); // a port in a script is a guess; setup always asks
-  const urlHint = baseUrlHint(dir);
+  const urlHint = baseUrlHint(dir) ?? devScriptHint(pkg);
   return {
     stack, unknown,
     ...(urlHint && { baseUrlHint: urlHint }), recommend, present, hints,

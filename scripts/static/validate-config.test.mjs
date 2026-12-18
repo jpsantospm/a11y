@@ -361,3 +361,12 @@ test('kit.source: optional; accepts the git forms npm can pin, rejects the rest'
     'github:someone/a11y x', 'github:someone/a11y;rm', 'git+https://git.example.com/a11y.git && id', 'git+ssh://git.example.com/team/a11y.git', 'github:someone/a11y$(id)', 'github:someone/a11y`id`', 'github:someone/a11y\n', '', '--upload-pack=x', '-oProxyCommand=x', 'git+ssh://-oProxyCommand=x@git.example.com/a11y.git', 'git+https://git.example.com/../a11y.git'])
     has(validateConfig(withSource(bad)), '/kit/source');
 });
+
+test('stack.metaFramework accepts next, nuxt and sveltekit and rejects anything else', () => {
+  for (const v of ['next', 'nuxt', 'sveltekit']) {
+    const c = exampleConfig(); c.stack.metaFramework = v;
+    assert.deepEqual(validateConfig(c), [], v);
+  }
+  const c = exampleConfig(); c.stack.metaFramework = 'remix';
+  has(validateConfig(c), '/stack/metaFramework');
+});

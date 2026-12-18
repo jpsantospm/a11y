@@ -38,6 +38,7 @@ The computed track and whether EU consumers are involved are derived, never stor
 | Field | How it gets filled |
 |---|---|
 | `stack.framework` | Detected from `package.json` dependencies and files (`detect-stack.mjs`) |
+| `stack.metaFramework` | Optional, detected: `next`, `nuxt` or `sveltekit` from the dependency. `stack.framework` stays `react`, `vue` or `svelte` |
 | `stack.e2e` | Detected: Playwright, Cypress or WebdriverIO and their config files |
 | `stack.lint` | `tool` detected. `config` is the gate-only config setup writes (`eslint.a11y.config.mjs`, `.htmlvalidate.a11y.json`), not the project's own; `detect-stack` reports the project's own as detection output (`lint.mainConfig`), never stored. `command` is required when `tool` is `eslint` or `html-validate`: it is what CI runs to produce the report and must run `config` (`<a11y> validate` warns if it doesn't mention it). A preset counts as `present` only when the config text turns it on, not when the package is merely installed; otherwise it is recommended per stack ([stacks.md](stacks.md)) |
 | `stack.ci` | Detected: `.github/workflows/`, `.gitlab-ci.yml` |
