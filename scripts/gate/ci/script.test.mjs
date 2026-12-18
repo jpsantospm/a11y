@@ -4,7 +4,7 @@ import { readFileSync, writeFileSync, mkdtempSync, existsSync, mkdirSync, chmodS
 import { spawnSync } from 'node:child_process';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { fillScript as fillWith, fillTemplate, parseBlocks, render, KIT_NODE_MAJOR } from './fill.mjs';
+import { fillScript as fillWith, fillTemplate, KIT_NODE_MAJOR } from './fill.mjs';
 import { exampleConfig } from '../../config.test-helper.mjs';
 
 // A git hook exports GIT_* variables that would point the temporary repos these tests create at the outer repo.
