@@ -229,11 +229,13 @@ test('script: env check lists only the main flows and the setup flows they run a
     { id: 'main-flow', priority: 'main', after: 'login', steps: [step('MAIN_PASSWORD')] },
     { id: 'other', priority: 'secondary', steps: [step('OTHER_SECRET')] },
   ] };
-  const text = fillScript(config, { project: npm });
-  assert.match(text, /for name in MAIN_PASSWORD SETUP_USER; do/);
+  const withApp = { ...config, stack: { ...config.stack, app: { ...config.stack.app, env: { PLAIN: 'value' }, secretEnv: ['APP_SECRET'] } } };
+  const text = fillScript(withApp, { project: npm });
+  assert.match(text, /for name in APP_SECRET MAIN_PASSWORD SETUP_USER; do/);
+  assert.doesNotMatch(text, /PLAIN/);
   assert.doesNotMatch(text, /OTHER_SECRET/);
-  const light = { ...config, triage: { track: 'Light' } };
-  assert.doesNotMatch(fillScript(light, { project: npm }), /for name in|OTHER_SECRET|SETUP_USER/);
+  const light = { ...withApp, triage: { track: 'Light' } };
+  assert.doesNotMatch(fillScript(light, { project: npm }), /for name in|OTHER_SECRET|SETUP_USER|APP_SECRET/);
   assert.doesNotMatch(fillScript(lintOnlyConfig, { project: npm }), /for name in/);
 });
 

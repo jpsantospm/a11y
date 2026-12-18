@@ -22,7 +22,7 @@ const template = readFileSync(join(import.meta.dirname, 'github-actions.yml'), '
 // and plain HTML with no lint.
 const reactPw = {
   stack: { framework: 'react', lint: { tool: 'eslint', config: 'eslint.config.js', command: 'npx eslint -f json -o .a11y/eslint-report.json . || [ $? -eq 1 ]' }, app: { start: 'npm run dev', baseUrl: 'http://localhost:5173' }, mockBackend: { start: 'npm run mock' } },
-  flows: [{ id: 'sign-in', steps: [{ goto: '/login' }, { fill: { label: 'Email' }, valueEnv: 'A11Y_USER' }, { fill: { label: 'Password' }, valueEnv: 'A11Y_PASSWORD' }, { scan: 'home' }] }],
+  flows: [{ id: 'sign-in', priority: 'main', steps: [{ goto: '/login' }, { fill: { label: 'Email' }, valueEnv: 'A11Y_USER' }, { fill: { label: 'Password' }, valueEnv: 'A11Y_PASSWORD' }, { scan: 'home' }] }],
 };
 const plainHtml = {
   stack: { framework: 'html', lint: { tool: 'none' }, app: { start: 'npx --yes serve . -l 4173', baseUrl: 'http://localhost:4173' } },
@@ -449,4 +449,27 @@ test('every current-state Node minimum in the docs and skill names the engines m
     assert.ok(found.length > 0, `${f} states no Node minimum: drop it from this list`);
     for (const n of found) assert.equal(n, enginesMajor, `${f} says ${n}, engines.node says ${enginesMajor}`);
   }
+});
+
+// The env block follows the gate: when walking, the main flows, the setup flows they run after, and stack.app.secretEnv; never stack.app.env.
+test('workflow env block: main flows + their setup chain + secretEnv; not other flows, not app.env values', () => {
+  const step = (valueEnv) => ({ fill: { label: 'x' }, valueEnv });
+  const cfg = { ...reactPw, stack: { ...reactPw.stack, app: { ...reactPw.stack.app, env: { PLAIN: 'value' }, secretEnv: ['APP_SECRET'] } }, flows: [
+    { id: 'login', priority: 'secondary', steps: [step('SETUP_USER')] },
+    { id: 'main-flow', priority: 'main', after: 'login', steps: [step('MAIN_PASSWORD')] },
+    { id: 'other', priority: 'secondary', steps: [step('OTHER_SECRET')] },
+  ] };
+  const env = parse(fillTemplate(template, cfg, { project: { nodeVersionFile: null, packageManager: 'npm' } })).jobs.gate.env;
+  assert.deepEqual(env, { A11Y_COMMIT: COMMIT, APP_SECRET: '${{ secrets.APP_SECRET }}', MAIN_PASSWORD: '${{ secrets.MAIN_PASSWORD }}', SETUP_USER: '${{ secrets.SETUP_USER }}' });
+});
+
+test('workflow env block: a lint-only gate (no flows to walk, or Light) lists no secrets, not even secretEnv', () => {
+  const withFlows = { ...reactPw, stack: { ...reactPw.stack, app: { ...reactPw.stack.app, secretEnv: ['APP_SECRET'] } }, triage: { track: 'Light' } };
+  const env = parse(fillTemplate(template, withFlows, { project: { nodeVersionFile: null, packageManager: 'npm' } })).jobs.gate.env;
+  assert.deepEqual(env, { A11Y_COMMIT: COMMIT });
+});
+
+test('workflow env block: secretEnv alone (flows with no fill steps) still lists the app secrets', () => {
+  const cfg = { ...plainHtml, stack: { ...plainHtml.stack, app: { ...plainHtml.stack.app, secretEnv: ['APP_SECRET'] } } };
+  assert.deepEqual(parse(fillTemplate(template, cfg, { project: { nodeVersionFile: null, packageManager: null } })).jobs.gate.env, { A11Y_COMMIT: COMMIT, APP_SECRET: '${{ secrets.APP_SECRET }}' });
 });
