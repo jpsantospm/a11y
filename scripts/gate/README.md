@@ -128,7 +128,7 @@ The dry run prints the summary (count by rule, and by flow) and writes nothing. 
 
 When a fix lands the gate lists the entry as stale. Delete that entry from the file in the same PR as the fix. Never add an entry to make a red build green without a reason and a ticket.
 
-An entry whose finding is still found (same id) but is no longer `required` is not stale. That happens after a kit update when the finding's rule has no WCAG criterion in your target. The gate prints a warning (`N known failures are now recommended (no WCAG criterion in your target): they no longer gate; remove them from <file>.`) and the exit code is not affected. Remove those entries when convenient: they gate nothing now.
+An entry whose finding is still found (same id) but is no longer `required` is not stale. That happens after a kit update when the finding's rule has no WCAG criterion in your target. The gate prints a warning (`N known failures are no longer required (their findings have no WCAG criterion in your target): they no longer gate; remove them from <file>.`) with each finding's current severity and the exit code is not affected. Remove those entries when convenient: they gate nothing now.
 
 ## What it does NOT check
 
