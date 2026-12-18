@@ -135,6 +135,14 @@ function baseUrlHint(dir) {
   }
 }
 
+/** stack.app.baseUrl already set in a11y.config.json (an http(s) URL only). Never throws; unparseable or absent gives undefined. */
+function configBaseUrl(dir) {
+  try {
+    const url = JSON.parse(readFileSync(join(dir, 'a11y.config.json'), 'utf8'))?.stack?.app?.baseUrl;
+    if (typeof url === 'string' && /^https?:\/\/\S+$/.test(url)) return { value: url, from: 'a11y.config.json' };
+  } catch { /* none, unreadable or invalid */ }
+}
+
 /** Text of the gate-only lint config named in a11y.config.json (stack.lint.config), only when it stays inside the project. Never throws. */
 function readGateConfig(dir) {
   try {
@@ -248,8 +256,9 @@ export function detectStack(dir) {
   const stack = { framework: framework ?? 'other', ...(metaFramework && { metaFramework }), e2e, lint, ci };
   if (name && !php) stack.app = { start: name === 'start' ? 'npm start' : `npm run ${name}` };
   else unknown.push('app.start'); // with PHP the package.json scripts only build assets, so the start is always asked
-  unknown.push('app.baseUrl'); // a port in a script is a guess; setup always asks
-  const urlHint = baseUrlHint(dir) ?? (php ? undefined : devScriptHint(pkg)); // with PHP, package.json scripts only build assets
+  const configUrl = configBaseUrl(dir); // the config wins over every guess
+  if (!configUrl) unknown.push('app.baseUrl'); // a port in a script is a guess; without a configured value setup asks
+  const urlHint = configUrl ?? baseUrlHint(dir) ?? (php ? undefined : devScriptHint(pkg)); // with PHP, package.json scripts only build assets
   return {
     stack, unknown,
     ...(ciFile && { ciFile }), // detection output, not config
