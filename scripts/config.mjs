@@ -11,7 +11,7 @@ import { validateConfig, withDefaults } from './static/validate-config.mjs';
  * @typedef {{
  *   kit: { commit: string, source?: string },
  *   target?: import('./findings.mjs').Target,
- *   stack: { clock?: Clock, lint?: Lint, app?: { env?: Record<string, string>, secretEnv?: string[] } },
+ *   stack: { clock?: Clock, lint?: Lint, app?: { env?: Record<string, string>, secretEnv?: string[], publicEnv?: string[] } },
  *   flows?: Flow[],
  *   locales?: Record<string, object>,
  *   docs: { rawOutput: string, snapshots: string },

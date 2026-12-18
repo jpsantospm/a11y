@@ -123,8 +123,14 @@ export function looksLikeSecretName(name) {
   return name.replace(/([a-z0-9])([A-Z])/g, '$1_$2').split(/[_-]/).some((t) => /(KEY|SECRET|TOKEN|PASS|PASSWORD|PWD)$/.test(t.toUpperCase()));
 }
 
-/** Env name prefixes that frameworks build into the browser bundle: such a value is public already, so it never warns as a secret. */
-export const PUBLIC_ENV_PREFIXES = Object.freeze(['NEXT_PUBLIC_', 'VITE_', 'NUXT_PUBLIC_', 'PUBLIC_', 'REACT_APP_', 'EXPO_PUBLIC_', 'GATSBY_']);
+/**
+ * Env name prefixes that frameworks build into the browser bundle: such a value is public already, so it never warns as a secret.
+ * `always` applies to every app; the others only when `stack.metaFramework` is that key (`PUBLIC_` is public in SvelteKit only).
+ */
+export const PUBLIC_ENV_PREFIXES = Object.freeze({
+  always: Object.freeze(['NEXT_PUBLIC_', 'VITE_', 'NUXT_PUBLIC_', 'REACT_APP_', 'EXPO_PUBLIC_', 'GATSBY_']),
+  sveltekit: Object.freeze(['PUBLIC_']),
+});
 
 /** Things worth saying that don't make the config invalid. Call on a config that passed validateConfig. */
 export function configWarnings(config) {
@@ -135,8 +141,9 @@ export function configWarnings(config) {
   }
   const appEnv = config?.stack?.app?.env ?? {};
   const publicEnv = config?.stack?.app?.publicEnv ?? [];
+  const publicPrefixes = [...PUBLIC_ENV_PREFIXES.always, ...(PUBLIC_ENV_PREFIXES[config?.stack?.metaFramework] ?? [])];
   for (const [name, value] of Object.entries(appEnv)) {
-    if (value === '' || !looksLikeSecretName(name) || publicEnv.includes(name) || PUBLIC_ENV_PREFIXES.some((p) => name.startsWith(p))) continue;
+    if (value === '' || !looksLikeSecretName(name) || publicEnv.includes(name) || publicPrefixes.some((p) => name.startsWith(p))) continue;
     warnings.push(`/stack/app/env/${name}: looks like a secret; values here are committed: move it to stack.app.secretEnv and set it from the CI's secrets, or list it in stack.app.publicEnv if the value is public on purpose`);
   }
   publicEnv.forEach((name, i) => {

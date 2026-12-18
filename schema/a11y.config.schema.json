@@ -339,7 +339,7 @@
               "items": {
                 "$ref": "#/$defs/envName"
               },
-              "description": "Optional. Names in stack.app.env whose values are public on purpose (for example a provider's published test key): validate does not warn that they look like secrets. Names with a framework-public prefix (NEXT_PUBLIC_, VITE_, \u2026) never warn. Changes nothing at runtime."
+              "description": "Optional. Names in stack.app.env whose values are public on purpose (for example a provider's published test key): validate does not warn that they look like secrets. Names with a framework-public prefix such as NEXT_PUBLIC_ and VITE_ never warn (the full list is PUBLIC_ENV_PREFIXES in scripts/static/validate-config.mjs). Changes nothing at runtime."
             },
             "errorText": {
               "type": "array",
