@@ -79,12 +79,12 @@ const setScrollBehavior = (page, off) => page.evaluate(([off, key]) => {
   }
 }, [off, SMOOTH_KEY]);
 
-export async function tabWalk(page, max = 70, { onOverlay } = {}) {
+export async function tabWalk(page, max = 70) {
   await setScrollBehavior(page, true);
-  try { return await tabWalkInner(page, max, onOverlay); } finally { await setScrollBehavior(page, false).catch(() => {}); } // a page that navigated or closed must not mask the real error
+  try { return await tabWalkInner(page, max); } finally { await setScrollBehavior(page, false).catch(() => {}); } // a page that navigated or closed must not mask the real error
 }
 
-async function tabWalkInner(page, max, onOverlay) {
+async function tabWalkInner(page, max) {
   await page.evaluate(([sel, ov]) => {
     let i = 0;
     for (const e of document.querySelectorAll(sel)) {
@@ -104,7 +104,7 @@ async function tabWalkInner(page, max, onOverlay) {
     const info = await page.evaluate((ov) => {
       const e = document.activeElement;
       if (!e || e === document.body) return { body: true };
-      const o = e.closest(ov); if (o) return { overlay: ov.split(',').find((sel) => o.matches(sel)) }; // a dev overlay is not the app: not a stop
+      if (e.closest(ov)) return { overlay: true }; // a dev overlay is not the app: not a stop
       const s = getComputedStyle(e);
       const r = e.getBoundingClientRect();
       const cur = [s.outlineStyle, s.outlineWidth, s.outlineColor, s.boxShadow, s.borderColor, s.backgroundColor, s.color, s.textDecorationLine].join('|');
@@ -128,7 +128,7 @@ async function tabWalkInner(page, max, onOverlay) {
         id: e.getAttribute('data-a11y-i'),
       };
     }, DEV_OVERLAY_SELECTOR);
-    if (info.overlay) { onOverlay?.(info.overlay); continue; }
+    if (info.overlay) continue;
     if (info.body) { stops.push({ el: 'body/browser-chrome' }); if (stops.filter((x) => x.el === 'body/browser-chrome').length > 1) break; continue; }
     const key = info.el + info.name + info.href;
     if (seen.has(info.id + key) && n > 3) {
@@ -363,8 +363,8 @@ export function visualOrderJumps(stops, tolerance = 50) {
 
 const where = (s) => `${s.el}${s.name ? ` "${s.name}"` : ''}`;
 
-export async function checkKeyboard(page, ctx, { maxTabs = 70, stops, onOverlay } = {}) {
-  stops = stops ?? await tabWalk(page, maxTabs, { onOverlay });
+export async function checkKeyboard(page, ctx, { maxTabs = 70, stops } = {}) {
+  stops = stops ?? await tabWalk(page, maxTabs);
   const out = [];
   const f = (rule, wcag, severity, target, message, source = SOURCE.KEYBOARD) => out.push(makeFinding(ctx, { source, rule, wcag, severity, target, message }));
   for (const s of stops) {
@@ -532,7 +532,7 @@ export async function runChecks(page, ctx, { dialog = false, opener, maxTabs = 7
       await run('rendered-html', () => checkRenderedHtml(html, c));
     }
     if (want('structure')) await run('structure', () => checkStructure(page, c));
-    if (want('keyboard')) await run('keyboard', () => checkKeyboard(page, c, { maxTabs, onOverlay: (sel) => overlays.add(sel) }));
+    if (want('keyboard')) await run('keyboard', () => checkKeyboard(page, c, { maxTabs }));
     if (want('labels')) await run('labels', () => checkLabels(page, c));
     if (want('contrast')) await run('contrast', () => checkContrastNonText(page, c));
     if (want('reflow')) { if (width === reflowAt) await run('reflow', () => checkReflow(page, c)); else skipped.push('reflow (runs at 320px, or the narrowest width up to 400px)'); }
