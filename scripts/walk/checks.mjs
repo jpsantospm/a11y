@@ -1,6 +1,7 @@
 // Walk checks. Each `check*` returns findings in the shape described in references/findings.md (built by scripts/findings.mjs).
 // The measuring functions (runAxe, structure, tabWalk, nonTextContrast, reflow, zoom200, textSpacing)
 // are ported from the author's earlier walk prototype, cleaned of project specifics.
+import { DEV_OVERLAYS, DEV_OVERLAY_SELECTOR } from './dev-overlays.mjs';
 import AxeBuilder from '@axe-core/playwright';
 import { SEVERITY, SOURCE, DEFAULT_TARGET, severityFor, makeFinding } from '../findings.mjs';
 import { checkRenderedHtml } from './rendered-html.mjs';
@@ -38,22 +39,25 @@ export const ensureVis = (page) => page.evaluate(VIS_SRC);
 export async function runAxe(page) {
   // label-content-name-mismatch (2.5.3) is tagged `experimental`, so axe leaves it off unless it is enabled by name.
   // One options() call: it replaces the whole option object, so withTags() before it would be lost.
-  const r = await new AxeBuilder({ page }).options({ runOnly: { type: 'tag', values: AXE_TAGS }, rules: { 'label-content-name-mismatch': { enabled: true } } }).analyze();
+  const builder = new AxeBuilder({ page }).options({ runOnly: { type: 'tag', values: AXE_TAGS }, rules: { 'label-content-name-mismatch': { enabled: true } } });
+  for (const tag of DEV_OVERLAYS) builder.exclude(tag);
+  const r = await builder.analyze();
   return { violations: r.violations, incomplete: r.incomplete };
 }
 
 export async function structure(page) {
   await ensureVis(page);
-  return page.evaluate(() => {
+  return page.evaluate((ov) => {
     const vis = window.__a11yVis;
+    const all = (sel) => [...document.querySelectorAll(sel)].filter((e) => !e.closest(ov));
     const name = (e) => (e.getAttribute('aria-label') || (e.getAttribute('aria-labelledby') && document.getElementById(e.getAttribute('aria-labelledby'))?.textContent) || e.textContent || '').trim().replace(/\s+/g, ' ').slice(0, 60);
-    const headings = [...document.querySelectorAll('h1,h2,h3,h4,h5,h6,[role=heading]')].map((h) => ({ level: +(h.getAttribute('aria-level') || h.tagName[1] || 0), text: name(h), visible: vis(h) }));
+    const headings = all('h1,h2,h3,h4,h5,h6,[role=heading]').map((h) => ({ level: +(h.getAttribute('aria-level') || h.tagName[1] || 0), text: name(h), visible: vis(h) }));
     const lm = 'header,nav,main,aside,footer,form[aria-label],form[aria-labelledby],section[aria-label],section[aria-labelledby],[role=banner],[role=navigation],[role=main],[role=complementary],[role=contentinfo],[role=region],[role=search]';
-    const landmarks = [...document.querySelectorAll(lm)].map((e) => ({ tag: e.tagName.toLowerCase(), role: e.getAttribute('role'), label: e.getAttribute('aria-label') || '', visible: vis(e) }));
+    const landmarks = all(lm).map((e) => ({ tag: e.tagName.toLowerCase(), role: e.getAttribute('role'), label: e.getAttribute('aria-label') || '', visible: vis(e) }));
     const isMainTarget = (t) => !!t && (t.matches('main,[role=main],h1') || !!t.closest('main,[role=main]') || !!t.querySelector('main,[role=main]'));
-    const skip = [...document.querySelectorAll('a[href^="#"]')].filter((a) => { const id = decodeURIComponent(a.getAttribute('href').slice(1)); return id && isMainTarget(document.getElementById(id)); }).map((a) => a.textContent.trim());
+    const skip = all('a[href^="#"]').filter((a) => { const id = decodeURIComponent(a.getAttribute('href').slice(1)); return id && isMainTarget(document.getElementById(id)); }).map((a) => a.textContent.trim());
     return { title: document.title, lang: document.documentElement.lang, headings, landmarks, skipLinks: skip, h1Count: headings.filter((h) => h.level === 1 && h.visible).length };
-  });
+  }, DEV_OVERLAY_SELECTOR);
 }
 
 const FOCUSABLE = 'a[href],button,input:not([type=hidden]),select,textarea,summary,[tabindex],[role=button],[role=link],[role=radio],[role=switch],[role=tab]';
@@ -81,24 +85,26 @@ export async function tabWalk(page, max = 70) {
 }
 
 async function tabWalkInner(page, max) {
-  await page.evaluate((sel) => {
+  await page.evaluate(([sel, ov]) => {
     let i = 0;
     for (const e of document.querySelectorAll(sel)) {
+      if (e.closest(ov)) continue;
       const s = getComputedStyle(e);
       e.setAttribute('data-a11y-i', String(i++));
       e.__base = [s.outlineStyle, s.outlineWidth, s.outlineColor, s.boxShadow, s.borderColor, s.backgroundColor, s.color, s.textDecorationLine].join('|');
     }
     document.activeElement?.blur?.();
     window.scrollTo(0, 0);
-  }, FOCUSABLE);
+  }, [FOCUSABLE, DEV_OVERLAY_SELECTOR]);
   await page.evaluate(() => { document.body.setAttribute('tabindex', '-1'); document.body.focus(); document.body.removeAttribute('tabindex'); });
   const stops = [];
   const seen = new Set();
   for (let n = 0; n < max; n++) {
     await page.keyboard.press('Tab');
-    const info = await page.evaluate(() => {
+    const info = await page.evaluate((ov) => {
       const e = document.activeElement;
       if (!e || e === document.body) return { body: true };
+      if (e.closest(ov)) return { overlay: true }; // a dev overlay is not the app: not a stop
       const s = getComputedStyle(e);
       const r = e.getBoundingClientRect();
       const cur = [s.outlineStyle, s.outlineWidth, s.outlineColor, s.boxShadow, s.borderColor, s.backgroundColor, s.color, s.textDecorationLine].join('|');
@@ -121,11 +127,12 @@ async function tabWalkInner(page, max) {
         inDialog: !!e.closest('[role=dialog],[role=alertdialog],dialog[open],[aria-modal=true]'),
         id: e.getAttribute('data-a11y-i'),
       };
-    });
+    }, DEV_OVERLAY_SELECTOR);
+    if (info.overlay) continue;
     if (info.body) { stops.push({ el: 'body/browser-chrome' }); if (stops.filter((x) => x.el === 'body/browser-chrome').length > 1) break; continue; }
     const key = info.el + info.name + info.href;
     if (seen.has(info.id + key) && n > 3) {
-      const reachable = await page.evaluate((sel) => [...document.querySelectorAll(sel)].filter((e) => e.tabIndex >= 0 && !e.disabled && e.getClientRects().length > 0 && getComputedStyle(e).visibility !== 'hidden').length, FOCUSABLE);
+      const reachable = await page.evaluate(([sel, ov]) => [...document.querySelectorAll(sel)].filter((e) => !e.closest(ov) && e.tabIndex >= 0 && !e.disabled && e.getClientRects().length > 0 && getComputedStyle(e).visibility !== 'hidden').length, [FOCUSABLE, DEV_OVERLAY_SELECTOR]);
       stops.push({ ...info, loop: true, reachable });
       break;
     }
@@ -136,7 +143,7 @@ async function tabWalkInner(page, max) {
 }
 
 export async function nonTextContrast(page) {
-  return page.evaluate(() => {
+  return page.evaluate((ov) => {
     const cv = document.createElement('canvas'); cv.width = cv.height = 1; const cx = cv.getContext('2d', { willReadFrequently: true });
     const parse = (c) => { if (!c || c === 'transparent') return null; cx.clearRect(0, 0, 1, 1); cx.fillStyle = '#000'; cx.fillStyle = c; cx.fillRect(0, 0, 1, 1); const d = cx.getImageData(0, 0, 1, 1).data; return { r: d[0], g: d[1], b: d[2], a: d[3] / 255 }; };
     const lum = ({ r, g, b }) => { const f = (v) => { v /= 255; return v <= 0.03928 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4; }; return 0.2126 * f(r) + 0.7152 * f(g) + 0.0722 * f(b); };
@@ -152,6 +159,7 @@ export async function nonTextContrast(page) {
     const res = [];
     const sel = 'input:not([type=hidden]):not([type=submit]),textarea,select,[role=switch],[role=radio],[role=checkbox],[role=combobox],[role=slider]';
     for (const e of document.querySelectorAll(sel)) {
+      if (e.closest(ov)) continue;
       const r = e.getBoundingClientRect();
       let target = e;
       if (r.width < 2 || getComputedStyle(e).opacity === '0') { target = e.closest('label')?.querySelector('div,span') || e.parentElement; }
@@ -169,23 +177,24 @@ export async function nonTextContrast(page) {
       res.push({ ...base, ratio: +best.toFixed(2), fail: best < 3 });
     }
     return res;
-  });
+  }, DEV_OVERLAY_SELECTOR);
 }
 
 export async function reflow(page, vp) {
   await page.setViewportSize({ width: 320, height: 640 });
   await page.waitForTimeout(300);
-  const r = await page.evaluate(() => {
+  const r = await page.evaluate((ov) => {
     const de = document.documentElement;
     const over = [];
     if (de.scrollWidth > de.clientWidth + 1) {
       for (const e of document.querySelectorAll('body *')) {
+        if (e.closest(ov)) continue;
         const b = e.getBoundingClientRect();
         if (b.width > 0 && b.right > de.clientWidth + 1 && getComputedStyle(e).position !== 'fixed') { over.push(e.tagName.toLowerCase() + (e.className && typeof e.className === 'string' ? '.' + e.className.split(' ')[0] : '') + ` r=${Math.round(b.right)}`); if (over.length >= 5) break; }
       }
     }
     return { scrollW: de.scrollWidth, clientW: de.clientWidth, hscroll: de.scrollWidth > de.clientWidth + 1, over };
-  });
+  }, DEV_OVERLAY_SELECTOR);
   await page.setViewportSize(vp);
   return r;
 }
@@ -193,11 +202,12 @@ export async function reflow(page, vp) {
 // Shared by the 200% zoom and the text-spacing checks. Text hidden on purpose for screen readers (Bootstrap's
 // `.visually-hidden`, Tailwind's `sr-only`: clip rect(0,0,0,0) or clip-path inset(50%), or a box of 1x1px or less with
 // overflow hidden) is clipped by design and skipped.
-const CLIP = () => {
+const CLIP = (ov) => {
   const out = [];
   const hiddenOnPurpose = (s, b) => /^rect\(0(px)?,? 0(px)?,? 0(px)?,? 0(px)?\)$/.test(s.clip) || s.clipPath === 'inset(50%)'
     || (b.width <= 1 && b.height <= 1 && (s.overflowX !== 'visible' || s.overflowY !== 'visible'));
   for (const e of document.querySelectorAll('body *')) {
+    if (e.closest(ov)) continue;
     const s = getComputedStyle(e);
     if (![...e.childNodes].some((n) => n.nodeType === 3 && n.textContent.trim())) continue;
     const b = e.getBoundingClientRect();
@@ -213,16 +223,16 @@ export async function zoom200(page, vp) {
   await page.setViewportSize({ width: Math.round(vp.width / 2), height: Math.round(vp.height / 2) });
   await page.waitForTimeout(300);
   const r = await page.evaluate(() => ({ hscroll: document.documentElement.scrollWidth > document.documentElement.clientWidth + 1, scrollW: document.documentElement.scrollWidth, clientW: document.documentElement.clientWidth }));
-  const clipped = await page.evaluate(CLIP);
+  const clipped = await page.evaluate(CLIP, DEV_OVERLAY_SELECTOR);
   await page.setViewportSize(vp);
   return { ...r, clipped: clipped.slice(0, 8) };
 }
 
 export async function textSpacing(page) {
-  const before = await page.evaluate(CLIP);
+  const before = await page.evaluate(CLIP, DEV_OVERLAY_SELECTOR);
   const h = await page.addStyleTag({ content: '*{line-height:1.5!important;letter-spacing:.12em!important;word-spacing:.16em!important} p{margin-bottom:2em!important}' });
   await page.waitForTimeout(300);
-  const after = await page.evaluate(CLIP);
+  const after = await page.evaluate(CLIP, DEV_OVERLAY_SELECTOR);
   await h.evaluate((n) => n.remove());
   return { newlyClipped: after.filter((x) => !before.includes(x)).slice(0, 8) };
 }
@@ -375,9 +385,10 @@ export async function checkKeyboard(page, ctx, { maxTabs = 70, stops } = {}) {
 }
 
 async function checkCssOrder(page, ctx) {
-  const hits = await page.evaluate(() => {
+  const hits = await page.evaluate((ov) => {
     const res = [];
     for (const e of document.querySelectorAll('body *')) {
+      if (e.closest(ov)) continue;
       const s = getComputedStyle(e);
       const reversed = /reverse/.test(s.flexDirection) && s.display.includes('flex');
       const ordered = e.parentElement && /flex|grid/.test(getComputedStyle(e.parentElement).display) && s.order !== '0';
@@ -385,17 +396,17 @@ async function checkCssOrder(page, ctx) {
       if (res.length >= 5) break;
     }
     return res;
-  });
+  }, DEV_OVERLAY_SELECTOR);
   return hits.map((t) => makeFinding(ctx, { source: SOURCE.ORDER, rule: 'css-reorders-focusables', wcag: ['1.3.2', '2.4.3'], severity: SEVERITY.NEEDS_HUMAN, target: t, message: 'CSS changes the visual order of focusable content: check reading and tab order still match' }));
 }
 
 export async function checkLabels(page, ctx) {
   await ensureVis(page);
-  const hits = await page.evaluate(() => {
+  const hits = await page.evaluate((ov) => {
     const vis = window.__a11yVis;
     const out = [];
     for (const e of document.querySelectorAll('input:not([type=hidden]):not([type=submit]):not([type=button]):not([type=reset]):not([type=image]),select,textarea')) {
-      if (!vis(e)) continue;
+      if (!vis(e) || e.closest(ov)) continue;
       const lb = (e.getAttribute('aria-labelledby') || '').split(/\s+/).filter(Boolean);
       const lbText = lb.map((id) => document.getElementById(id)?.textContent || '').join(' ').trim();
       const labels = [...(e.labels || [])].map((l) => l.textContent).join(' ').trim();
@@ -404,9 +415,9 @@ export async function checkLabels(page, ctx) {
       const brokenLabelledby = lb.some((i) => !document.getElementById(i));
       if (!named) out.push({ id, kind: e.getAttribute('placeholder') ? 'placeholder-only' : 'none', brokenLabelledby });
     }
-    const orphans = [...document.querySelectorAll('label[for]')].filter((l) => !document.getElementById(l.getAttribute('for'))).map((l) => 'label[for=' + l.getAttribute('for') + ']');
+    const orphans = [...document.querySelectorAll('label[for]')].filter((l) => !l.closest(ov) && !document.getElementById(l.getAttribute('for'))).map((l) => 'label[for=' + l.getAttribute('for') + ']');
     return { out, orphans };
-  });
+  }, DEV_OVERLAY_SELECTOR);
   const f = [];
   for (const h of hits.out) {
     if (h.kind === 'placeholder-only') f.push(makeFinding(ctx, { source: SOURCE.LABEL, rule: 'placeholder-only-label', wcag: [], severity: severityFor([], ctx.target), target: h.id, message: 'Field is named only by its placeholder, which disappears when typing' }));
@@ -456,11 +467,11 @@ const DIALOG_SEL = '[role=dialog],[role=alertdialog],dialog[open],[aria-modal=tr
 export async function checkDialog(page, ctx, { opener } = {}) {
   await ensureVis(page);
   const f = (rule, wcag, severity, message, target = 'dialog') => makeFinding(ctx, { source: SOURCE.DIALOG, rule, wcag, severity, target, message });
-  const state = () => page.evaluate((sel) => {
+  const state = () => page.evaluate(([sel, ov]) => {
     const vis = window.__a11yVis;
-    const d = [...document.querySelectorAll(sel)].find(vis);
+    const d = [...document.querySelectorAll(sel)].find((e) => vis(e) && !e.closest(ov));
     return { open: !!d, focusInside: !!d && d.contains(document.activeElement) };
-  }, DIALOG_SEL);
+  }, [DIALOG_SEL, DEV_OVERLAY_SELECTOR]);
   const before = await state();
   if (!before.open) return [f('dialog-not-found', ['4.1.2'], SEVERITY.NEEDS_HUMAN, 'Step says a dialog is open but no visible dialog element (role=dialog, dialog[open], aria-modal) was found')];
   const out = [];

@@ -266,7 +266,28 @@ test('a scan that cannot settle because a finite animation keeps restarting warn
     await stepper.run({ scan: 'restarting' });
   });
   const warnings = logged.filter((l) => /warning: finite animations/.test(l));
-  assert.deepEqual(warnings, ['  warning: finite animations still running after 5 s at restarting; the scan may measure mid-animation']);
+  assert.deepEqual(warnings, ['  warning: finite animations still running after 5 s at restarting: div#d (script, 400 ms); the scan may measure mid-animation']);
+});
+
+test('the settle warning names up to 3 running animations (CSS animation, transition, script) and counts the rest', async (t) => {
+  if (skip) return t.skip(skip);
+  PAGES['/many'] = html('m', `<style>@keyframes spin2{from{opacity:.9}to{opacity:1}} .a{animation:spin2 400ms 100000}.t{transition:opacity 300ms}</style><h1>M</h1><p class="a">a</p><div class="t" id="t">t</div><span id="s">s</span><i id="s2">s</i>
+    <script>
+      const loop = (el) => { const go = () => el.animate([{opacity:0.9},{opacity:1}], { duration: 400, id: 'pulse' }).finished.then(go, go); go(); };
+      const tr = document.getElementById('t'); const flip = () => { tr.style.opacity = tr.style.opacity === '0.5' ? '0.6' : '0.5'; setTimeout(flip, 250); }; flip();
+      loop(document.getElementById('s')); loop(document.getElementById('s2'));
+    </script>`);
+  const logged = [];
+  await withStepper({ log: (l) => logged.push(l) }, async (stepper) => {
+    await stepper.run({ goto: '/many' });
+    await stepper.run({ scan: 'many' });
+  });
+  const [w] = logged.filter((l) => /warning: finite animations/.test(l));
+  // Which three come first is the browser's order (transitions before animations); the format and the count are what matters.
+  const named = w.match(/at many: (.*), \+1 more; the scan/)?.[1].split(/, (?=[a-z.#0-9]+ \()/);
+  assert.equal(named?.length, 3, w);
+  assert.ok(named.every((n) => /^[a-z0-9]+[.#][\w-]+ \((spin2|transition opacity|pulse), \d+ ms( × \d+)?\)$/.test(n)), w);
+  assert.ok(named.some((n) => n.startsWith('div#t (transition opacity,')) && named.some((n) => n.startsWith('p.a (spin2, 400 ms × 100000)')), w);
 });
 
 test('a scan waits for the page to stop changing: a title removed and re-added by a re-render is back', async (t) => {
