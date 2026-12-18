@@ -69,26 +69,56 @@ function ciDirs(dir) {
   return cur === home ? [dir] : chain;
 }
 
-/** The meta frameworks detect reports in `stack.metaFramework`, by the dependency that names them. The base `framework` is unchanged. */
-export const META_FRAMEWORKS = Object.freeze(['next', 'nuxt', 'sveltekit']);
+/** Meta frameworks detect reports in `stack.metaFramework`, by the dependency that names each. The base `framework` is unchanged. */
 const META_PACKAGES = Object.freeze({ next: 'next', nuxt: 'nuxt', sveltekit: '@sveltejs/kit' });
+export const META_FRAMEWORKS = Object.freeze(Object.keys(META_PACKAGES));
 
-// Dev-script commands read for an address hint: how to find the command, its default port, and which port flags it takes.
-const DEV_COMMANDS = [
-  { re: /(?:^|[\s;&|])next\s+dev(?=\s|$)/, port: 3000, flags: /(?:^|\s)(?:-p\s+|--port[\s=])(\d+)(?=\s|$)/ },
-  { re: /(?:^|[\s;&|])nu(?:xt|xi)\s+dev(?=\s|$)/, port: 3000, flags: /(?:^|\s)(?:-p\s+|--port[\s=])(\d+)(?=\s|$)/ },
-  { re: /(?:^|[\s;&|])vite(?:\s+(?:dev|serve))?(?=\s+-|\s*$|\s*[;&|])/, port: 5173, flags: /(?:^|\s)--port[\s=](\d+)(?=\s|$)/ },
-];
+// Dev-script commands read for an address hint. `starts` says whether the token after the command name makes it a dev
+// server (a bare `next` is `next dev`); `env` lists the port variables the tool reads, first wins; a port flag beats them.
+const NEXT_NUXT_FLAGS = Object.freeze(['-p', '--port']);
+const DEV_COMMANDS = Object.freeze([
+  Object.freeze({ names: ['next'], starts: (t) => t === undefined || t === 'dev' || t.startsWith('-'), port: 3000, flags: NEXT_NUXT_FLAGS, env: ['PORT'] }),
+  Object.freeze({ names: ['nuxt', 'nuxi'], starts: (t) => t === 'dev', port: 3000, flags: NEXT_NUXT_FLAGS, env: ['NUXT_PORT', 'NITRO_PORT', 'PORT'] }),
+  Object.freeze({ names: ['vite'], starts: (t) => t === undefined || t === 'dev' || t === 'serve' || t.startsWith('-'), port: 5173, flags: ['--port'], env: [] }),
+]);
 
-/** The port of a known dev command in package.json scripts.dev; undefined for any other script. */
+const unquote = (t) => t.replace(/^(["'])(.*)\1$/, '$2');
+const PORT = /^\d+$/;
+
+/** Last port flag in the args: a number, null when it is set but unreadable (`$X`, no value), undefined when absent. */
+function flagPort(args, flags) {
+  let found;
+  args.forEach((raw, i) => {
+    const t = unquote(raw);
+    const eq = flags.find((f) => f.startsWith('--') && t.startsWith(`${f}=`));
+    const value = eq ? unquote(t.slice(eq.length + 1)) : flags.includes(t) ? (args[i + 1] === undefined ? '' : unquote(args[i + 1])) : undefined;
+    if (value !== undefined) found = PORT.test(value) ? value : null;
+  });
+  return found;
+}
+
+/** The port of a known dev command in package.json scripts.dev; undefined for any other script, and when the port is set in a way that can't be read. */
 function devScriptHint(pkg) {
   const dev = pkg?.scripts?.dev;
   if (typeof dev !== 'string') return undefined;
-  for (const { re, port, flags } of DEV_COMMANDS) {
-    const m = re.exec(dev);
-    if (!m) continue;
-    const args = dev.slice(m.index + m[0].length).split(/[;&|]/)[0];
-    return { value: `http://localhost:${args.match(flags)?.[1] ?? port}`, from: 'package.json scripts.dev' };
+  const env = {}; // NAME=value seen so far, also across `&&` (Windows `set PORT=4000&&next dev`)
+  for (const segment of dev.split(/&&|\|\||[;|&]/)) {
+    const tokens = segment.trim().split(/\s+/).filter(Boolean);
+    for (let i = 0; i < tokens.length; i++) {
+      const assign = unquote(tokens[i]).match(/^([A-Za-z_]\w*)=(.*)$/s);
+      if (assign) { env[assign[1]] = unquote(assign[2]); continue; }
+      const cmd = DEV_COMMANDS.find((c) => c.names.includes(tokens[i]) && c.starts(tokens[i + 1]));
+      if (!cmd) continue;
+      const flag = flagPort(tokens.slice(i + 1), cmd.flags);
+      if (flag === null) return undefined;
+      let port = flag;
+      if (port === undefined) {
+        const name = cmd.env.find((n) => n in env);
+        if (name && !PORT.test(env[name])) return undefined;
+        port = name ? env[name] : String(cmd.port);
+      }
+      return { value: `http://localhost:${port}`, from: 'package.json scripts.dev' };
+    }
   }
 }
 
@@ -196,7 +226,7 @@ export function detectStack(dir) {
   if (name && !php) stack.app = { start: name === 'start' ? 'npm start' : `npm run ${name}` };
   else unknown.push('app.start'); // with PHP the package.json scripts only build assets, so the start is always asked
   unknown.push('app.baseUrl'); // a port in a script is a guess; setup always asks
-  const urlHint = baseUrlHint(dir) ?? devScriptHint(pkg);
+  const urlHint = baseUrlHint(dir) ?? (php ? undefined : devScriptHint(pkg)); // with PHP, package.json scripts only build assets
   return {
     stack, unknown,
     ...(urlHint && { baseUrlHint: urlHint }), recommend, present, hints,

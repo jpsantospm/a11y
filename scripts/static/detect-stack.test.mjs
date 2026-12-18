@@ -1,7 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { fileURLToPath } from 'node:url';
-import { mkdtempSync, mkdirSync, writeFileSync, cpSync } from 'node:fs';
+import { mkdtempSync, mkdirSync, writeFileSync, cpSync, readFileSync } from 'node:fs';
 import { tmpdir, homedir } from 'node:os';
 import { join } from 'node:path';
 import { detectStack, META_FRAMEWORKS } from './detect-stack.mjs';
@@ -414,4 +414,51 @@ test('baseUrlHint: other dev scripts and other subcommands give no hint, and app
   }
   assert.equal(withPkg({ scripts: { start: 'next dev' } }).baseUrlHint, undefined);
   assert.ok(withPkg({ scripts: { dev: 'next dev' } }).unknown.includes('app.baseUrl'));
+});
+
+test('baseUrlHint from scripts.dev: a port set before the command, and quoted values', () => {
+  const cases = [
+    ['PORT=4000 next dev', 4000],
+    ['cross-env PORT=4000 next dev', 4000],
+    ['set PORT=4000&&next dev', 4000],
+    ['set PORT=4000 && next dev', 4000],
+    ['PORT="4000" next dev', 4000],
+    ['NUXT_PORT=4001 nuxt dev', 4001],
+    ['NITRO_PORT=4002 nuxi dev', 4002],
+    ['PORT=4003 nuxt dev', 4003],
+    ['NUXT_PORT=4001 PORT=4003 nuxt dev', 4001],
+    ['PORT=4000 next dev -p 4100', 4100], // a flag wins over the variable (both tools' docs)
+    ['PORT=4000 nuxt dev --port 4100', 4100],
+    ['next dev -p "4000"', 4000],
+    ["next dev --port='4000'", 4000],
+    ['nuxt dev --port="4000"', 4000],
+    ['PORT=4000 vite', 5173], // Vite does not read PORT
+  ];
+  for (const [dev, port] of cases) assert.deepEqual(devHint(dev), local(port), dev);
+});
+
+test('baseUrlHint from scripts.dev: a port set in a way that cannot be read gives no hint, not the default', () => {
+  for (const dev of ['PORT=$PORT next dev', 'next dev -p $X', 'next dev --port=$X', 'nuxt dev -p ${PORT}', 'next dev -p', 'vite --port $X', 'NUXT_PORT=$P nuxt dev', 'set PORT=%PORT%&&next dev']) {
+    assert.equal(devHint(dev), undefined, dev);
+  }
+});
+
+test('baseUrlHint from scripts.dev: a bare next is next dev; build, start and lint are not', () => {
+  assert.deepEqual(devHint('next'), local(3000));
+  assert.deepEqual(devHint('next -p 4000'), local(4000));
+  assert.deepEqual(devHint('next --port=4001'), local(4001));
+  for (const dev of ['next build', 'next start', 'next lint', 'next start -p 4000']) assert.equal(devHint(dev), undefined, dev);
+});
+
+test('baseUrlHint: no dev-script hint for PHP, whose package.json scripts only build assets', () => {
+  const d = withPkg({ scripts: { dev: 'vite' } }, { 'composer.json': '{"require":{"laravel/framework":"^11"}}' });
+  assert.equal(d.baseUrlHint, undefined);
+  assert.equal(d.php.framework, 'laravel');
+  const e = withPkg({ scripts: { dev: 'vite' } }, { 'composer.json': '{"require":{}}', '.env.example': 'APP_URL=http://localhost:8000\n' });
+  assert.deepEqual(e.baseUrlHint, { value: 'http://localhost:8000', from: '.env.example' });
+});
+
+test('the schema enum for stack.metaFramework is the detect set', () => {
+  const schema = JSON.parse(readFileSync(new URL('../../schema/a11y.config.schema.json', import.meta.url), 'utf8'));
+  assert.deepEqual(schema.properties.stack.properties.metaFramework.enum, [...META_FRAMEWORKS]);
 });
