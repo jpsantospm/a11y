@@ -14,7 +14,8 @@ import { validateConfig, withDefaults } from './static/validate-config.mjs';
  *   stack: { clock?: Clock, lint?: Lint, app?: { env?: Record<string, string>, secretEnv?: string[], publicEnv?: string[] } },
  *   flows?: Flow[],
  *   locales?: Record<string, object>,
- *   docs: { rawOutput: string, snapshots: string },
+ *   docs: { rawOutput: string, snapshots: string, findingsFiles: boolean },
+ *   tracker?: { kind: 'github' | 'gitlab' | 'jira' | 'huly' | 'bitbucket' | 'other', project: string },
  *   gate: { knownFailures: string },
  * }} Config  A loaded config (the schema, `schema/a11y.config.schema.json`, with its defaults applied), only the fields the scripts typed so far read.
  */

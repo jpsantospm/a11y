@@ -503,6 +503,28 @@
           "type": "string",
           "default": "docs/accessibility/snapshots",
           "description": "Where ARIA snapshot files are stored, one folder per flow. Committed."
+        },
+        "findingsFiles": {
+          "type": "boolean",
+          "default": false,
+          "description": "true: audit, walk and release keep writing <docs.dir>/audit-<date>.md, plan.md and manual-pass-<release>.md. false (default): findings become tracker cards instead and those files are not written. A project that already has such files counts as opted in (the agent's rule, not checked here)."
+        }
+      }
+    },
+    "tracker": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["kind", "project"],
+      "description": "Where the agent creates cards for findings, with the harness's own tools (the kit has no tracker code). Asked the first time cards are offered; never holds credentials.",
+      "properties": {
+        "kind": {
+          "enum": ["github", "gitlab", "jira", "huly", "bitbucket", "other"],
+          "description": "The tracker. A closed list so the skill can pick the right tool and card wording; any tracker not listed is `other`."
+        },
+        "project": {
+          "type": "string",
+          "minLength": 1,
+          "description": "Where the cards go: owner/repo, a project key, a workspace/project name."
         }
       }
     },
