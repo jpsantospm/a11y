@@ -387,3 +387,15 @@ test('a select that navigates: a 5xx answer is an error as for click; a good one
     assert.equal(scan.requested, undefined);
   });
 });
+
+test('a scan event lists the finite animations still running at the 5 s bound; an endless one is not listed', async (t) => {
+  if (skip) return t.skip(skip);
+  PAGES['/endless'] = html('e', '<style>i{display:block;animation:r 1s linear infinite}@keyframes r{to{opacity:.5}}</style><h1>E</h1><i>x</i>');
+  PAGES['/restart2'] = html('r', '<h1>R</h1><div id="d">x</div><script>const go = () => document.getElementById("d").animate([{opacity:0.9},{opacity:1}], 400).finished.then(go, go); go();</script>');
+  await withStepper({}, async (stepper) => {
+    await stepper.run({ goto: '/endless' });
+    assert.deepEqual((await stepper.run({ scan: 'endless' })).running, []);
+    await stepper.run({ goto: '/restart2' });
+    assert.deepEqual((await stepper.run({ scan: 'r' })).running, [{ target: 'div#d', name: 'script', duration: 400, iterations: 1 }]);
+  });
+});

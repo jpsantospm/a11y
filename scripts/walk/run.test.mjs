@@ -25,6 +25,9 @@ const PAGES = {
   '/mid': '<html lang="en"><head><title>m</title></head><body><main><h1>Mid</h1><script>if(document.cookie.includes("s=1"))document.cookie="t=1; path=/"</script></main></body></html>',
   '/top': '<html lang="en"><head><title>t</title></head><body><main><h1>Top</h1><script>if(!document.cookie.includes("t=1"))document.body.insertAdjacentHTML("beforeend","<img src=x.png>")</script></main></body></html>',
   '/form': '<html lang="en"><head><title>f</title></head><body><main><h1>Form</h1><label><input type="checkbox" id="terms"> I agree</label><label><input type="checkbox" id="news" checked> Newsletter</label><label for="c">Country</label><select id="c"><option>Spain</option><option>Portugal</option></select><p id="out"></p><button onclick="out.textContent=[terms.checked,news.checked,c.value].join()">Send</button></main></body></html>',
+  '/hero': '<html lang="en"><head><title>h</title><style>.b{display:none}.b.show{display:block}.b.show::before{content:"";display:block;animation:slide 2s forwards}@keyframes slide{from{opacity:0}to{opacity:1}}</style></head><body><main><h1>Hero</h1><div id="hero"><span class="b show">One</span><span class="b">Two</span><span class="b">Three</span></div><script>let i=0;const bs=document.querySelectorAll(".b");setInterval(()=>{bs[i].classList.remove("show");i=(i+1)%bs.length;bs[i].classList.add("show")},2000)</script></main></body></html>',
+  '/fade': '<html lang="en"><head><title>f</title><style>p{animation:f 800ms both}@keyframes f{from{opacity:0}to{opacity:1}}</style></head><body><main><h1>Fade</h1><p>In</p></main></body></html>',
+  '/spinner': '<html lang="en"><head><title>s</title><style>i{display:block;width:10px;height:10px;animation:r 1s linear infinite}@keyframes r{to{transform:rotate(1turn)}}</style></head><body><main><h1>Spin</h1><i></i></main></body></html>',
   '/app': '<html lang="en"><head><title>a</title></head><body><main><h1>App</h1><script>if(!document.cookie.includes("s=1"))document.body.insertAdjacentHTML("beforeend","<img src=x.png>")</script></main></body></html>',
 };
 before(async () => {
@@ -403,4 +406,26 @@ test('a localized run uses the localized setup flow when it lists the locale, el
   // login@pt only works translated and prefixed; plain-login only works in the pt cookie context
   const results = await walkFlows(config, selectFlows(config, ['a@pt', 'b@pt']), { widths: [1280], only: ['axe'] });
   assert.deepEqual(results.map((r) => [r.flow, r.errors]), [['a@pt', []], ['b@pt', []]]);
+});
+
+test('motion: a finite animation that keeps restarting past 5 s is one needs-human 2.2.2 finding per element at a scan; a fade-in, a spinner and a waitFor give none', async (t) => {
+  if (skip) return t.skip(skip);
+  const flows = [
+    { id: 'hero', widths: [1280], steps: [{ goto: '/hero' }, { scan: 'hero' }] },
+    { id: 'fade', widths: [1280], steps: [{ goto: '/fade' }, { scan: 'fade' }] },
+    { id: 'spin', widths: [1280], steps: [{ goto: '/spinner' }, { scan: 'spin' }] },
+    { id: 'wait', widths: [1280], steps: [{ goto: '/hero' }, { waitFor: { role: 'heading', name: 'Hero' } }] },
+  ];
+  const lines = [];
+  const results = await walkWithDefaults({ flows, stack: { app: { baseUrl: base } } }, flows, { log: (l) => lines.push(l) });
+  const by = Object.fromEntries(results.map((r) => [r.flow, r]));
+  const moving = (f) => f.findings.filter((x) => x.rule === 'still-moving');
+  assert.equal(moving(by.hero).length, 1);
+  const [m] = moving(by.hero);
+  assert.deepEqual([m.source, m.severity, m.wcag, m.checkpoint, m.width], ['motion', 'needs-human', ['2.2.2'], 'hero', 1280]);
+  assert.match(m.target, /^span\.b$/);
+  assert.match(m.message, /^Still moving after 5 s \(slide, 2000 ms\): if it starts by itself and runs past 5 s beside other content, it needs a pause, stop or hide control \(2\.2\.2\)$/);
+  assert.deepEqual([moving(by.fade), moving(by.spin), moving(by.wait)], [[], [], []]);
+  assert.ok(lines.some((l) => /warning: finite animations still running after 5 s at hero:/.test(l)));
+  assert.ok(lines.some((l) => /warning: finite animations still running after 5 s at waitFor/.test(l)), 'the waitFor checkpoint keeps its warning');
 });

@@ -9,6 +9,7 @@ export const LOCATOR_TEXT_KEYS = Object.freeze(['name', 'label', 'text']);
 const CAN_NAVIGATE = Object.freeze(['click', 'select']);
 const ACTIONS = Object.freeze(['goto', ...LOCATOR_ACTIONS, 'press', 'scan']);
 /** How long the walk waits for the page to settle, and for a `select` option that loads late. */
+const GAP_MS = 100;
 const SETTLE_MS = 5000;
 /** How long the DOM must stay unchanged before a scan, and the most the walk waits for that (a page that never stops changing is scanned at the bound, with no warning). */
 const QUIET_MS = 300;
@@ -114,8 +115,8 @@ async function optionLabels(locator, wanted) {
  * The stepper owns a step's whole life in one browser page (create one per flow × width): the action, the navigation
  * (with its retry), the expected-status and error-page checks, the settle, and the browser side of an `ariaSnapshot`.
  * Its state (the last navigation answer, the URL asked for, the last click) is private. `run(step)` returns what the
- * walk needs from the step: `{ kind: 'scan', checkpoint, dialog, url, title, requested, opener }` (`requested` is the
- * URL the last `goto` asked for, `opener` the last clicked locator), `{ kind: 'snapshot', name, target, actual, url }`
+ * walk needs from the step: `{ kind: 'scan', checkpoint, dialog, url, title, requested, opener, running }` (`requested` is the
+ * URL the last `goto` asked for, `opener` the last clicked locator, `running` the finite animations still running at the settle's 5 s bound), `{ kind: 'snapshot', name, target, actual, url }`
  * or `{ kind: 'none' }`. A step that fails throws.
  */
 export function stepperFor(page, { baseUrl = '', env = process.env, errorText = [], log = () => {}, waitForServer = waitForApp } = {}) {
@@ -187,7 +188,7 @@ export function stepperFor(page, { baseUrl = '', env = process.env, errorText = 
       if (!isScan) return { kind: 'none' };
       const asked = requested;
       requested = undefined;
-      return { kind: 'scan', checkpoint: step.scan, dialog: !!step.dialog, url: page.url(), title: await page.title(), requested: asked, opener: lastClick };
+      return { kind: 'scan', checkpoint: step.scan, dialog: !!step.dialog, url: page.url(), title: await page.title(), requested: asked, opener: lastClick, running };
     },
   };
 }
@@ -196,11 +197,15 @@ export function stepperFor(page, { baseUrl = '', env = process.env, errorText = 
 async function settle(page) {
   await page.waitForLoadState('load');
   await page.waitForLoadState('networkidle', { timeout: SETTLE_MS }).catch(() => {});
-  const running = await page.evaluate(async (limit) => {
+  const running = await page.evaluate(async ({ limit, gap }) => {
     // Re-read until nothing finite is left: a finished fade can start the next one. Endless animations (spinners) are left running.
     const finite = () => document.getAnimations().filter((a) => a.playState === 'running' && Number.isFinite(a.effect?.getComputedTiming().endTime));
     const deadline = performance.now() + limit;
-    for (let a = finite(); a.length && performance.now() < deadline; a = finite()) await Promise.race([Promise.allSettled(a.map((x) => x.finished)), new Promise((r) => setTimeout(r, 250))]);
+    // Empty is only believed after a short beat: a timer that starts the next animation (a carousel) fires just after the last one's `finished`, so for a moment nothing runs.
+    for (let a = finite(); performance.now() < deadline; a = finite()) {
+      if (a.length) await Promise.race([Promise.allSettled(a.map((x) => x.finished)), new Promise((r) => setTimeout(r, 250))]);
+      else { await new Promise((r) => setTimeout(r, gap)); if (!finite().length) break; }
+    }
     return finite().map((a) => {
       const e = a.effect?.target;
       const t = a.effect?.getTiming();
@@ -212,7 +217,7 @@ async function settle(page) {
         iterations: t?.iterations ?? 1,
       };
     });
-  }, SETTLE_MS).catch(() => []);
+  }, { limit: SETTLE_MS, gap: GAP_MS }).catch(() => []);
   // A re-render after a server action can leave the page briefly without its <title> or text: wait until nothing in the document, <head> included, has changed for QUIET_MS.
   await page.evaluate(({ quiet, max }) => new Promise((resolve) => {
     let timer;

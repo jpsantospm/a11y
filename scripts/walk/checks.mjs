@@ -505,12 +505,24 @@ export function planChecks(widths) {
 }
 
 /**
+ * 2.2.2: finite animations still running when `settle` gave up at its 5 s bound (a carousel or ticker that restarts one every
+ * few seconds) are moving content that starts by itself and lasts past 5 s. One needs-human finding per element, named by its
+ * first animation (a pseudo-element animation targets its host element). Endless animations never reach here (spinners are not flagged).
+ * @param {{ target: string, name: string, duration: number }[]} running
+ */
+export function checkMotion(running, ctx) {
+  const first = new Map();
+  for (const r of running) if (!first.has(r.target)) first.set(r.target, r);
+  return [...first.values()].map((r) => makeFinding(ctx, { source: SOURCE.MOTION, rule: 'still-moving', wcag: ['2.2.2'], severity: SEVERITY.NEEDS_HUMAN, target: r.target, message: `Still moving after 5 s (${r.name}, ${r.duration} ms): if it starts by itself and runs past 5 s beside other content, it needs a pause, stop or hide control (2.2.2)` }));
+}
+
+/**
  * Run the checks that apply at this width, in this order: dialog first (it presses Esc and re-opens, so it must run
  * before anything else looks at the page), then the rest. `only` (array of CHECK_NAMES) limits what runs. `plan` (from
  * planChecks over the widths of the flow) says where reflow and zoom/spacing run; without it the plan is made from
- * this one width. Focus and scroll are restored afterwards. Returns { findings, ran, skipped, html, warnings } (warnings: one line when a dev overlay is open at this checkpoint).
+ * this one width. `moving` is what the settle left animating at a scan (see `checkMotion`). Focus and scroll are restored afterwards. Returns { findings, ran, skipped, html, warnings } (warnings: one line when a dev overlay is open at this checkpoint).
  */
-export async function runChecks(page, ctx, { dialog = false, opener, maxTabs = 70, plan, only } = {}) {
+export async function runChecks(page, ctx, { dialog = false, opener, maxTabs = 70, plan, only, moving = [] } = {}) {
   const width = ctx.width ?? page.viewportSize()?.width;
   const { reflowAt, zoomAt } = plan ?? planChecks([width]);
   const want = (name) => !only || only.includes(name);
@@ -540,6 +552,7 @@ export async function runChecks(page, ctx, { dialog = false, opener, maxTabs = 7
       if (width === zoomAt) { if (want('zoom')) await run('zoom', () => checkZoom(page, c)); if (want('spacing')) await run('spacing', () => checkSpacing(page, c)); }
       else skipped.push('zoom 200% and text spacing (run at the widest width, from 1280px)');
     }
+    if (want('motion')) await run('motion', async () => checkMotion(moving, c));
     (await overlaysWithOpenDialog(page)).forEach((sel) => overlays.add(sel));
   } finally { await restoreFocus(page, before); }
   const warning = overlayWarning(c.checkpoint, [...overlays]);

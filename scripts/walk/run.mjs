@@ -61,7 +61,7 @@ export async function walkFlow(page, flow, { baseUrl = '', width, target, eviden
       scanned.push({ step: index, checkpoint: ev.checkpoint, url: ev.url, title: ev.title, ...(ev.requested && ev.requested !== ev.url ? { from: ev.requested } : {}) });
       const requestedUrl = ev.requested == null ? undefined : stripOrigin(ev.requested);
       const ctx = { flow: flow.id, checkpoint: ev.checkpoint, width: w, evidence, target, ...(requestedUrl ? { requestedUrl } : {}) };
-      const r = await runChecks(page, ctx, { dialog: ev.dialog, opener: ev.opener, plan, only });
+      const r = await runChecks(page, ctx, { dialog: ev.dialog, opener: ev.opener, plan, only, moving: ev.running });
       findings.push(...r.findings);
       r.warnings.forEach((m) => log(`  ${m}`));
       checkpoints.push(ev.checkpoint);
