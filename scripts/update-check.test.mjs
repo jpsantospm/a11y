@@ -21,7 +21,7 @@ const A = 'a'.repeat(40), B = 'b'.repeat(40);
 const dir = () => mkdtempSync(join(tmpdir(), 'a11y-uc-'));
 const lock = (entry, key = 'a11y') => JSON.stringify({ version: 2, skills: { [key]: { sourceType: 'github', computedHash: 'x', ...entry } } });
 const lv = ({ projectDir, ...rest }) => localVersion({ entry: kitLock(projectDir)?.entry, ...rest });
-const base = (over = {}) => ({ projectDir: dir(), skillDir: dir(), env: {}, tmp: dir(), now: 1_000_000, gitHead: () => null, lsRemote: async () => B, ...over });
+const base = (over = {}) => ({ projectDir: dir(), skillDir: dir(), env: {}, tmp: dir(), now: 1_000_000, gitHead: () => null, lsRemote: async () => B, compare: async () => 'behind', ...over });
 
 test('local version: lock commit wins, then git checkout, then unknown', () => {
   const projectDir = dir();
@@ -485,4 +485,67 @@ test('no GitHub slug: the pin-only line says "Pinned", the skill line says "Inst
   const out = await updateCheck(base({ projectDir, lsRemote: async () => B }));
   assert.match(out, new RegExp(`Pinned ${A}, latest ${B}\\.$`));
   assert.match(out, /npx -y git\+https:\/\/git\.example\.com\/team\/a11y\.git#b{40} a11y ci/);
+});
+
+// The installed skill (A, in the lock) against the pin (B, in the config): the compare API says whether the pin is ahead of the skill.
+const pinned = ({ global = false } = {}) => {
+  const projectDir = dir();
+  writeFileSync(join(projectDir, 'a11y.config.json'), JSON.stringify({ kit: { commit: B } }));
+  writeFileSync(join(projectDir, 'skills-lock.json'), lock({ source: MIRROR, commit: A }));
+  mkdirSync(join(projectDir, '.a11y'));
+  return projectDir;
+};
+
+test('skill older than the pin: a STOP line, mentioning the update command and the OK', async () => {
+  const seen = [];
+  const out = await updateCheck(base({ projectDir: pinned(), compare: async (...a) => { seen.push(a); return 'ahead'; } }));
+  assert.match(out, /^STOP: the installed skill \(aaaaaaa\) is older than the pin \(bbbbbbb\): run `npx skills update a11y`\. Continue only once the person OKs/);
+  assert.match(out, /no person in the loop: stop and report/);
+  assert.equal(out.split('\n').length, 1);
+  assert.deepEqual(seen, [[MIRROR, A, B]]);
+});
+
+test('skill older than the pin, global install: the -g form', async () => {
+  const projectDir = dir();
+  writeFileSync(join(projectDir, 'a11y.config.json'), JSON.stringify({ kit: { commit: B } }));
+  const g = dir();
+  mkdirSync(join(g, '.agents'));
+  writeFileSync(join(g, '.agents', '.skill-lock.json'), lock({ source: MIRROR, commit: A }));
+  const out = await updateCheck(base({ projectDir, home: g, compare: async () => 'ahead' }));
+  assert.match(out, /^STOP: .*run `npx skills update -g a11y`/);
+});
+
+test('skill equal to or newer than the pin, or no lock: no STOP', async () => {
+  for (const status of ['identical', 'behind']) {
+    assert.doesNotMatch(await updateCheck(base({ projectDir: pinned(), compare: async () => status })), /^STOP:/);
+  }
+  const g = dir();
+  writeFileSync(join(g, 'a11y.config.json'), JSON.stringify({ kit: { commit: B } }));
+  let called = false;
+  assert.doesNotMatch(await updateCheck(base({ projectDir: g, compare: async () => { called = true; return 'ahead'; } })), /^STOP:/);
+  assert.equal(called, false);
+});
+
+test("compare unreachable or shas unknown: a STOP line that says it can't tell", async () => {
+  for (const compare of [async () => { throw new Error('offline'); }, async () => null, async () => 'diverged']) {
+    const out = await updateCheck(base({ projectDir: pinned(), compare }));
+    assert.match(out, /^STOP: can't tell whether the installed skill \(aaaaaaa\) is older than the pin \(bbbbbbb\)/);
+  }
+});
+
+test('the compare result is cached for the day (not a failed one); --force asks again', async () => {
+  const projectDir = pinned();
+  let calls = 0;
+  const o = (over = {}) => base({ projectDir, compare: async () => { calls++; return 'ahead'; }, ...over });
+  await updateCheck(o());
+  await updateCheck(o({ now: 1_000_000 + 3600_000 }));
+  assert.equal(calls, 1);
+  await updateCheck(o({ now: 1_000_000 + 25 * 3600_000 }));
+  assert.equal(calls, 2);
+  await updateCheck(o({ force: true }));
+  assert.equal(calls, 3);
+  const p2 = pinned(); let fails = 0;
+  const f = () => base({ projectDir: p2, compare: async () => { fails++; return null; } });
+  await updateCheck(f()); await updateCheck(f());
+  assert.equal(fails, 2);
 });

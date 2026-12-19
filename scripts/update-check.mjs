@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-// Says whether a newer kit exists. Run at the start of any `a11y` call; never updates anything, always exits 0.
+// Says whether a newer kit exists. Run at the start of any `a11y` call; never updates anything. Exits 0, or 3 when the line starts with `STOP:` (the installed skill is older than the pin, or it can't be told).
 // Not for the gate or CI scripts. Usage: a11y update-check [--force] [--project <dir>] | --commit (prints kit.commit, else the lock commit, else the public repo's current commit)
 import { writeFileSync, existsSync, realpathSync } from 'node:fs';
 import { execFile, execFileSync } from 'node:child_process';
@@ -15,6 +15,16 @@ const SKILL = 'a11y';
 const DAY = 24 * 3600 * 1000;
 const FAILED = "Couldn't check for kit updates (offline or no access).";
 const run = promisify(execFile);
+
+/** Fixed start of the line that tells a mode to stop before its first step; `main` exits with `STOP_EXIT` for it. */
+export const STOP = 'STOP:';
+export const STOP_EXIT = 3;
+
+/** GitHub's compare status of `base...head` in `slug` (`ahead`: head is ahead of base), or null when it can't be had. */
+async function githubCompare(slug, base, head) {
+  const res = await fetch(`https://api.github.com/repos/${slug}/compare/${base}...${head}`, { headers: { accept: 'application/vnd.github+json' }, signal: AbortSignal.timeout(3000) });
+  return res.ok ? (await res.json()).status ?? null : null;
+}
 
 /** An entry of the `skills` CLI's lock for this kit. `commit` is always a full sha or null (see `kitLock`).
  * @typedef {{ source?: string, sourceType?: string, sourceUrl?: string, skillName?: string, ref?: string, commit?: string | null }} LockEntry */
@@ -119,8 +129,26 @@ function message(local, pin, remote, slug, place, kitSource) {
   return `The kit's latest commit is ${remote.slice(0, 7)}. ${advice.join(' ')}${compare}`;
 }
 
+/** The STOP line when the installed skill (`local`) is older than the pin, or can't be told (compare unreachable, unknown shas, no GitHub path, diverged); null when it is the pin, newer, or there is nothing to compare. The compare result is cached in `file` with the day's other result; a failed compare is not cached. */
+async function skillBehindPin({ local, pin, slug, place, file, now, force, compare }) {
+  if (!local || !pin || local === pin) return null;
+  const update = place === LOCK_PLACE.global ? 'npx skills update -g a11y' : 'npx skills update a11y';
+  const goOn = 'Continue only once the person OKs running with the old skill (no person in the loop: stop and report).';
+  const l = local.slice(0, 7), p = pin.slice(0, 7);
+  let status = null;
+  const cached = readJson(file)?.order;
+  if (!force && cached && cached.local === local && cached.pin === pin && cached.slug === slug && now - cached.checkedAt < DAY) status = cached.status;
+  else {
+    try { status = slug ? await compare(slug, local, pin) : null; } catch { status = null; }
+    if (status) { try { writeFileSync(file, JSON.stringify({ ...(readJson(file) ?? {}), order: { checkedAt: now, local, pin, slug, status } }) + '\n'); } catch { /* cache is optional */ } }
+  }
+  if (status === 'identical' || status === 'behind') return null;
+  if (status === 'ahead') return `${STOP} the installed skill (${l}) is older than the pin (${p}): run \`${update}\`. ${goOn}`;
+  return `${STOP} can't tell whether the installed skill (${l}) is older than the pin (${p}) (${slug ? 'compare unavailable or commits unknown' : 'no GitHub path to compare'}): run \`${update}\` to be safe. ${goOn}`;
+}
+
 /** Returns the one line to print, or null for no output (CI). Never throws. */
-export async function updateCheck({ projectDir = process.cwd(), skillDir = resolve(import.meta.dirname, '..'), env = process.env, home = homedir(), now = Date.now(), force = false, tmp = tmpdir(), gitHead = gitHeadOf, lsRemote = lsRemoteHead } = {}) {
+export async function updateCheck({ projectDir = process.cwd(), skillDir = resolve(import.meta.dirname, '..'), env = process.env, home = homedir(), now = Date.now(), force = false, tmp = tmpdir(), gitHead = gitHeadOf, lsRemote = lsRemoteHead, compare = githubCompare } = {}) {
   try {
     if (env.CI) return null;
     // The project lock is searched walking up from the working folder only (never from the kit's own folder: under npx that is a cache, and a lock found there would be unrelated); then the global lock.
@@ -135,11 +163,13 @@ export async function updateCheck({ projectDir = process.cwd(), skillDir = resol
     if (!local && !pin.commit && isLocalSource(found?.entry)) return say("The skill was installed from a local folder, so there is no remote to compare it with; no update check.");
     if (!local && !pin.commit) return say(`Can't tell which kit version is installed (${found ? "no commit in the kit's lock entry" : "no lock entry in the project's skills-lock.json or the global skills lock"}). Reinstall the skill with \`npx skills add ${KIT_SLUG}\` to get update checks.`);
     const file = cachePath(projectDir, tmp);
+    const stop = await skillBehindPin({ local, pin: pin.commit, slug, place, file, now, force, compare });
+    if (stop) return say(stop);
     let cached = readJson(file);
     if (cached?.url !== url) cached = null; // the source changed
     if (!force && cached && cached.local === local && (cached.pin ?? null) === pin.commit && now - cached.checkedAt < DAY && cached.remote) return say(message(local, pin.commit, cached.remote, slug, place, kitSource));
     if (!force && cached?.failed && cached.local === local && (cached.pin ?? null) === pin.commit && now - cached.checkedAt < DAY) return null; // already said so today
-    const save = (entry) => { try { writeFileSync(file, JSON.stringify(entry) + '\n'); } catch { /* cache is optional */ } };
+    const save = (entry) => { try { writeFileSync(file, JSON.stringify({ ...(readJson(file)?.order ? { order: readJson(file).order } : {}), ...entry }) + '\n'); } catch { /* cache is optional */ } };
     let remote;
     try { remote = await lsRemote(url, ref); } catch { remote = null; }
     if (!FULL_SHA.test(remote ?? '')) { save({ checkedAt: now, local, url, ...(pin.commit ? { pin: pin.commit } : {}), remote: null, failed: true }); return say(FAILED); }
@@ -160,7 +190,7 @@ export async function main(argv = process.argv.slice(2)) {
   const i = argv.indexOf('--project');
   const line = await updateCheck({ force: argv.includes('--force'), ...(i >= 0 ? { projectDir: resolve(argv[i + 1]) } : {}) });
   if (line) console.log(line);
-  return 0;
+  return line?.startsWith(STOP) ? STOP_EXIT : 0;
 }
 
 runIfMain(import.meta.url, main, { prefix: 'a11y update-check: ' });
