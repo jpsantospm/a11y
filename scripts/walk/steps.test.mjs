@@ -412,13 +412,23 @@ test('a transition that restarts every ~1.5 s (past the 1 s restart threshold) i
   assert.deepEqual(logged.filter((l) => /warning: /.test(l)), ['  warning: animations still running or restarting at the 5 s settle bound at c: div#s (transition opacity, 300 ms, restarts); the scan may measure mid-animation']);
 });
 
-test('a transition interrupted by a new one, and a staggered reveal of siblings 100 ms apart, are not restarts', async (t) => {
+// A 1 s fade on load keeps the watch running to the 5 s bound (settle only starts tracking after networkidle), so the later timers fire while it watches.
+const fade = '<style>@keyframes f{from{opacity:.5}to{opacity:1}} h1{animation:f 1s}</style>';
+
+test('a transition interrupted by a new one is not a restart', async (t) => {
   if (skip) return t.skip(skip);
-  PAGES['/interrupt'] = html('i', '<style>#s{transition:opacity 600ms}</style><h1>I</h1><div id="s">x</div><script>const s = document.getElementById("s"); setTimeout(() => { s.style.opacity = "0.5"; }, 300); setTimeout(() => { s.style.opacity = "0.9"; }, 600);</script>');
-  PAGES['/stagger'] = html('g', '<style>@keyframes f{from{opacity:.5}to{opacity:1}} li.in{animation:f 300ms}</style><h1>G</h1><ul id="u"></ul><script>const u = document.getElementById("u"); for (let i = 0; i < 5; i++) setTimeout(() => { const li = document.createElement("li"); li.className = "in"; li.textContent = "x"; u.append(li); }, 300 + i * 100);</script>');
+  PAGES['/interrupt'] = html('i', fade + '<style>#s{transition:opacity 600ms}</style><h1>I</h1><div id="s">x</div><script>const s = document.getElementById("s"); setTimeout(() => { s.style.opacity = "0.5"; }, 1500); setTimeout(() => { s.style.opacity = "0.9"; }, 1800);</script>');
   await withStepper({}, async (stepper) => {
     await stepper.run({ goto: '/interrupt' });
     assert.deepEqual((await stepper.run({ scan: 'i' })).running, []);
+  });
+});
+
+test('a staggered reveal of siblings 400 ms apart (each after the previous ended) is not a restart', async (t) => {
+  if (skip) return t.skip(skip);
+  // Each li plays 300 ms and the next starts 400 ms after it (after it ended), all on the same path: under the old logic that is a restart.
+  PAGES['/stagger'] = html('g', fade + '<style>li.in{animation:f 300ms}</style><h1>G</h1><ul id="u"></ul><script>const u = document.getElementById("u"); for (let i = 0; i < 5; i++) setTimeout(() => { const li = document.createElement("li"); li.className = "in"; li.textContent = "x"; u.append(li); }, 600 + i * 400);</script>');
+  await withStepper({}, async (stepper) => {
     await stepper.run({ goto: '/stagger' });
     assert.deepEqual((await stepper.run({ scan: 'g' })).running, []);
   });
