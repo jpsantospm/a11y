@@ -3,7 +3,7 @@
 // are ported from the author's earlier walk prototype, cleaned of project specifics.
 import { DEV_OVERLAY_SELECTORS, DEV_OVERLAY_SELECTOR, contentWithoutOverlays, overlaysWithOpenDialog, overlayWarning } from './dev-overlays.mjs';
 import AxeBuilder from '@axe-core/playwright';
-import { SEVERITY, SOURCE, DEFAULT_TARGET, severityFor, makeFinding } from '../findings.mjs';
+import { SEVERITY, SOURCE, DEFAULT_TARGET, UNSTABLE_ID, severityFor, makeFinding } from '../findings.mjs';
 import { checkRenderedHtml } from './rendered-html.mjs';
 import { GATE_CHECKS, CHECK_NAMES } from './check-names.mjs';
 
@@ -241,7 +241,6 @@ export async function textSpacing(page) {
 
 // css-*, sc-*, CSS-module _x1y2z, letter+digit hashes of 5+ characters, short mixed-case hashes (emotion, styled-components)
 const HASHED_CLASS = [/^(?:css|sc|jsx|svelte|emotion|styled|chakra)-[\w-]+$/i, /^_[\w-]{5,}$/, /^(?=[a-z0-9]*\d)(?=[a-z0-9]*[a-z])[a-z0-9]{5,}$/i, /^(?=(?:.*[A-Z]){2})(?=.*[a-z])[A-Za-z]{5,8}$/];
-const UNSTABLE_ID = /^(?::r|radix-|headlessui-|react-|ember|\d)|[0-9a-f]{8,}|\d{3,}/i;
 
 /** A selector without the parts that churn between builds: :nth-child(), hashed class names. */
 export function stableSelector(selector) {
@@ -507,13 +506,13 @@ export function planChecks(widths) {
 /**
  * 2.2.2: finite animations still running when `settle` gave up at its 5 s bound (a carousel or ticker that restarts one every
  * few seconds) are moving content that starts by itself and lasts past 5 s. One needs-human finding per element, named by its
- * first animation (a pseudo-element animation targets its host element). Endless animations never reach here (spinners are not flagged).
- * @param {{ target: string, name: string, duration: number }[]} running
+ * first animation; the target is the element's own selector path (`path`, see `settle`), so siblings are separate findings (a pseudo-element animation targets its host element). Endless animations never reach here (spinners are not flagged).
+ * @param {{ target: string, path: string, name: string, duration: number }[]} running
  */
 export function checkMotion(running, ctx) {
   const first = new Map();
-  for (const r of running) if (!first.has(r.target)) first.set(r.target, r);
-  return [...first.values()].map((r) => makeFinding(ctx, { source: SOURCE.MOTION, rule: 'still-moving', wcag: ['2.2.2'], severity: SEVERITY.NEEDS_HUMAN, target: r.target, message: `Still moving after 5 s (${r.name}, ${r.duration} ms): if it starts by itself and runs past 5 s beside other content, it needs a pause, stop or hide control (2.2.2)` }));
+  for (const r of running) if (!first.has(r.path)) first.set(r.path, r);
+  return [...first.values()].map((r) => makeFinding(ctx, { source: SOURCE.MOTION, rule: 'still-moving', wcag: ['2.2.2'], severity: SEVERITY.NEEDS_HUMAN, target: r.path, message: `Still moving after 5 s (${r.name}, ${r.duration} ms): if it starts by itself and runs past 5 s beside other content, it needs a pause, stop or hide control (2.2.2)` }));
 }
 
 /**
