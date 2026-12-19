@@ -66,7 +66,7 @@ If a market has no file in `references/law/`:
 1. Say so plainly: "the kit has no verified legal file for X".
 2. Use **WCAG 2.2 AA** as the baseline for the product.
 3. List the legal side as **questions for a lawyer or the service provider** (who supervises, what must be published, what are the fines), not as answers.
-4. Don't copy another country's rules by analogy. Facts found so far for the US and Brazil are in [primary-sources.md](primary-sources.md), clearly marked as not a full country file.
+4. Don't copy another country's rules by analogy. Facts found so far for the US are in [primary-sources.md](primary-sources.md), clearly marked as not a full country file. Brazil has its own file, [br.md](br.md).
 
 ## Worldwide
 
