@@ -401,6 +401,40 @@ test('reading the HTML without overlays does not run custom-element constructors
   });
 });
 
+test('reading the HTML without overlays keeps a <noscript> in <head> where it is, so it equals page.content()', async (t) => {
+  if (skip) return t.skip(skip);
+  const doc = (overlay) => `<!doctype html><html lang="en"><head><noscript><img src=x></noscript><title>t</title><meta charset="utf-8"></head><body><main><h1>x</h1></main>${overlay}</body></html>`;
+  await withPage(doc(''), async (p) => {
+    const got = await contentWithoutOverlays(p);
+    assert.equal(got, await p.content());
+    assert.match(got, /<head><noscript><img src="?x"?><\/noscript><title>t<\/title>/);
+  });
+  const overlay = '<nextjs-portal><p>dev</p></nextjs-portal>';
+  await withPage(doc(overlay), async (p) => assert.equal(await contentWithoutOverlays(p), (await p.content()).replace(overlay, '')));
+});
+
+test('reading the HTML without overlays cuts every top-level overlay, identical ones too, and not the one nested in another', async (t) => {
+  if (skip) return t.skip(skip);
+  const ov = '<nextjs-portal><p>dev</p></nextjs-portal>';
+  const body = `<body><main>m</main>${ov}<p>between</p>${ov}<div id="nuxt-devtools-container"><vite-error-overlay>e</vite-error-overlay></div></body>`;
+  await withPage(body, async (p) => {
+    const got = await contentWithoutOverlays(p);
+    assert.doesNotMatch(got, /nextjs-portal|vite-error-overlay|nuxt-devtools/);
+    assert.match(got, /<main>m<\/main><p>between<\/p><\/body>/);
+  });
+});
+
+test('reading the HTML without overlays writes the doctype like page.content()', async (t) => {
+  if (skip) return t.skip(skip);
+  for (const doctype of ['<!DOCTYPE html SYSTEM "about:legacy-compat">', '<!DOCTYPE html PUBLIC "-//W3C//DTD HTML 4.01//EN" "http://www.w3.org/TR/html4/strict.dtd">', '']) {
+    await withPage(`${doctype}<html><head><title>t</title></head><body>b</body></html>`, async (p) => {
+      const got = await contentWithoutOverlays(p);
+      assert.equal(got, await p.content(), doctype);
+      if (doctype.includes('SYSTEM')) assert.match(got, /^<!DOCTYPE html SYSTEM "about:legacy-compat">/);
+    });
+  }
+});
+
 test('a devframes-dock-embedded with a shadow root is skipped by rendered-html, the own checks and the tab walk', async (t) => {
   if (skip) return t.skip(skip);
   const html = '<!doctype html><html lang="en"><head><title>t</title></head><body><main><h1>x</h1></main><button>A</button><devframes-dock-embedded><h4>dock</h4></devframes-dock-embedded><script>document.querySelector("devframes-dock-embedded").attachShadow({ mode: "open" }).innerHTML = "<button>dock</button>";</script></body></html>';
