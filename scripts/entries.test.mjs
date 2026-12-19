@@ -18,6 +18,7 @@ writeFileSync(join(pinned, 'a11y.config.json'), JSON.stringify({ kit: { commit: 
 const RUNS = {
   walk: { args: ['--bogus'], code: 1 },
   gate: { args: ['--bogus'], code: 2 },
+  cards: { args: ['--dir', '/nonexistent/run'], code: 2 },
   detect: { args: [abs('scripts/static/__fixtures__')], code: 0 },
   validate: { args: ['/nonexistent/a11y.config.json'], code: 1 },
   triage: { args: [], code: 1 },
