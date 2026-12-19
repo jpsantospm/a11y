@@ -15,18 +15,29 @@ export const DEV_OVERLAY_SELECTORS = Object.freeze(['nextjs-portal', 'vite-error
 export const DEV_OVERLAY_SELECTOR = DEV_OVERLAY_SELECTORS.join(',');
 
 /**
- * The page's HTML (doctype included, like page.content()) with every dev overlay removed, so html-validate never reads one.
- * The markup is re-parsed into an inert document, so the live page's custom-element constructors never run.
+ * The page's HTML (doctype included, like page.content()) with every dev overlay cut out, so html-validate never reads one.
+ * It starts from the live `documentElement.outerHTML`, so everything else is byte for byte what page.content() returns (a re-parse
+ * with DOMParser, which has scripting off, would move a `<noscript>` in <head> into <body> and change the page). Each top-level
+ * overlay (one not inside another) is cut out by its own `outerHTML`, found in document order after the previous cut: the serialisation
+ * lists elements in document order, so identical overlays are cut one by one, by position. Nothing is cloned or re-parsed: no
+ * custom-element constructor runs.
  * @param {import('playwright').Page} page
  * @returns {Promise<string>}
  */
 export function contentWithoutOverlays(page) {
   return page.evaluate((/** @type {string} */ sel) => {
     const g = /** @type {any} */ (globalThis); // runs in the page, where the DOM exists; the repo's tsc has no DOM lib
-    const d = g.document.doctype;
-    const inert = new g.DOMParser().parseFromString(g.document.documentElement.outerHTML, 'text/html'); // scripting is off there: nothing upgrades
-    inert.querySelectorAll(sel).forEach((/** @type {any} */ e) => e.remove());
-    return (d ? `<!DOCTYPE ${d.name}${d.publicId ? ` PUBLIC "${d.publicId}"` : ''}${d.systemId ? ` "${d.systemId}"` : ''}>` : '') + inert.documentElement.outerHTML;
+    const doctype = g.document.doctype ? new g.XMLSerializer().serializeToString(g.document.doctype) : '';
+    const html = g.document.documentElement.outerHTML;
+    let out = '', pos = 0;
+    for (const o of /** @type {any[]} */ ([...g.document.querySelectorAll(sel)]).filter((e) => !e.parentElement?.closest(sel))) {
+      const mine = o.outerHTML;
+      const at = html.indexOf(mine, pos);
+      if (at < 0) continue;
+      out += html.slice(pos, at);
+      pos = at + mine.length;
+    }
+    return doctype + out + html.slice(pos);
   }, DEV_OVERLAY_SELECTOR);
 }
 
