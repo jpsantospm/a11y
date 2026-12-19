@@ -1,5 +1,5 @@
 <!--
-Filled by: `audit` (first version), updated by `walk` and `check`.
+Filled by: `audit`, only when `docs.findingsFiles` is true; updated by `walk`. Walk progress itself lives in `flows[].walkedOn`.
 Config fields: flows (id, priority, walkedOn), widths, docs.dir, gate.knownFailures (optional).
 Track: Full and Middle = all sections. Light = skip "Backlog with dates" and keep the fix order short.
 -->

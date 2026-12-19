@@ -19,6 +19,8 @@ We assessed only the flows we have walked so far: {{walked flow names in plain w
 
 ## Known gaps [optional]
 
+<!-- Kept in this file from the latest walk results, the flows not walked and the open manual findings; never link the audit. -->
+
 Grouped by what you are trying to do. Each has what we plan to do.
 
 | What you are trying to do | What does not work yet | Workaround | Planned fix |
