@@ -4,7 +4,7 @@ A few short questions at setup pick how much of the kit applies. The strongest t
 
 ## Setup questions (the one batch)
 
-`setup` asks six questions, seven when the flows need a login, in one batch, in the project's `audit` language, in plain words. This section owns them; `modes/setup.md` links here. Skip any the person already answered.
+`setup` asks seven questions, eight when the flows need a login, in one batch, in the project's `audit` language, in plain words. This section owns them; `modes/setup.md` links here. Skip any the person already answered.
 
 1. **Who uses it?** (pick all that apply) a) the general public or consumers · b) business customers (other companies) · c) our own staff only.
 2. **Who runs it?** a) a private company · b) a public body (government, a municipality, a state school or hospital, or a body they fund or control).
@@ -13,6 +13,8 @@ A few short questions at setup pick how much of the kit applies. The strongest t
 5. **What address does the app run on, and how do you start it?** (the start command is detected when there is a `dev` or `start` script).
 6. **"These are the main flows. Right?"** One confirmation of the drafted list (three to five things people most need to do, from routes and E2E test titles, or from the router file when there are no E2E tests: see `modes/setup.md` step 5).
 7. **Only when the main flows are behind sign-in:** "Do the main flows need a login? Which environment variable names hold the test user's login? (names only, never values)". Setup drafts `valueEnv` from the names.
+
+8. **Not triage:** "Keep audit and plan files in the repo?" → `docs.findingsFiles` (`modes/setup.md` step 3); not asked when such a file already exists.
 
 For each question the agent may show its detected or guessed answer next to it, marked as a guess, for the person to confirm or correct.
 

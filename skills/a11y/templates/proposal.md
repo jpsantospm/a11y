@@ -1,5 +1,5 @@
 <!--
-Filled by: `audit` (after the audit and plan exist), reviewed by the a11y decider before it goes anywhere.
+Filled by: `audit` on request (from its findings and plan), reviewed by the a11y decider before it goes anywhere.
 Config fields: project.name, project.languages.proposal, triage.track, markets, target, people.*.
 Track: Full = all sections, including risk. Middle = risk is the contracts-and-tenders line. Light = TL;DR, plan, decisions;
   risk is the staff-accommodation line.

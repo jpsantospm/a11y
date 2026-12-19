@@ -1,7 +1,7 @@
 <!--
-Filled by: `walk` drafts it after the first walked chunk (Full; Middle only if a contract or tender asks, recorded by `audit`), into docs/accessibility/statement.md; `release` updates "Last reviewed" and the lines that changed. Page lives in the product, text in the project's own locale files; publishing it is a normal product change.
-Config fields: project.name, project.languages.statement, target, markets, flows, docs.statement, people.accountOwner.
-Track: Full = write it. Middle = only if a contract or tender asks. Light = never.
+Filled by: `walk` drafts it after the first walked chunk (Full; Middle only if `docs.statementRequired` is true, asked by `audit`), into docs/accessibility/statement.md; `release` updates "Last reviewed" and the lines that changed. Page lives in the product, text in the project's own locale files; publishing it is a normal product change.
+Config fields: docs.statementRequired, project.name, project.languages.statement, target, markets, flows, docs.statement, people.accountOwner.
+Track: Full = write it. Middle = only if `docs.statementRequired`. Light = never.
 Language: the agent translates this template into project.languages.statement.
 Only four sections are [core]: conformance status, contact/feedback, enforcement procedure, how we keep it conformant. The rest is [optional], so the team can cut it. [core] is what the kit recommends you always keep; where a law asks for a section, the line next to it cites the article. This is a template, not legal advice; check with a lawyer for your case. [core] marks the kit's reading of Directive (EU) 2019/882 Art. 13 and Annex V (the enforcement section is the kit's recommendation for private services), not a legal finding.
 No conformance claim before the fixes: start as partially conformant.
