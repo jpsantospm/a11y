@@ -265,8 +265,8 @@ test('a scan that cannot settle because a finite animation keeps restarting warn
     await stepper.run({ goto: '/restart' });
     await stepper.run({ scan: 'restarting' });
   });
-  const warnings = logged.filter((l) => /warning: finite animations/.test(l));
-  assert.deepEqual(warnings, ['  warning: finite animations still running after 5 s at restarting: div#d (script, 400 ms); the scan may measure mid-animation']);
+  const warnings = logged.filter((l) => /warning: .*animations still running or restarting/.test(l));
+  assert.deepEqual(warnings, ['  warning: animations still running or restarting at the 5 s settle bound at restarting: div#d (script, 400 ms); the scan may measure mid-animation']);
 });
 
 test('the settle warning names up to 3 running animations (CSS animation, transition, script) and counts the rest', async (t) => {
@@ -282,7 +282,7 @@ test('the settle warning names up to 3 running animations (CSS animation, transi
     await stepper.run({ goto: '/many' });
     await stepper.run({ scan: 'many' });
   });
-  const [w] = logged.filter((l) => /warning: finite animations/.test(l));
+  const [w] = logged.filter((l) => /warning: .*animations still running or restarting/.test(l));
   // Which three come first is the browser's order (transitions before animations); the format and the count are what matters.
   const named = w.match(/at many: (.*), \+1 more; the scan/)?.[1].split(/, (?=[a-z.#0-9]+ \()/);
   assert.equal(named?.length, 3, w);
@@ -400,14 +400,27 @@ test('a scan event lists the finite animations still running at the 5 s bound; a
   });
 });
 
-test('a transition that restarts every ~1 s (a gap longer than GAP_MS between) is reported at the scan, though nothing runs at the bound', async (t) => {
+test('a transition that restarts every ~1.5 s (past the 1 s restart threshold) is reported at the scan, marked as restarting, though nothing runs at the bound', async (t) => {
   if (skip) return t.skip(skip);
-  PAGES['/carousel'] = html('c', '<style>#s{transition:opacity 300ms}</style><h1>C</h1><div id="s">x</div><script>const s = document.getElementById("s"); let on = false; setTimeout(function flip() { on = !on; s.style.opacity = on ? "0.5" : "0.9"; setTimeout(flip, 1000); }, 500);</script>');
+  PAGES['/carousel'] = html('c', '<style>#s{transition:opacity 300ms}</style><h1>C</h1><div id="s">x</div><script>const s = document.getElementById("s"); let on = false; setTimeout(function flip() { on = !on; s.style.opacity = on ? "0.5" : "0.9"; setTimeout(flip, 1500); }, 500);</script>');
   const logged = [];
   await withStepper({ log: (l) => logged.push(l) }, async (stepper) => {
     await stepper.run({ goto: '/carousel' });
     const { running } = await stepper.run({ scan: 'c' });
-    assert.deepEqual(running.map((r) => [r.path, r.name]), [['#s', 'transition opacity']]);
+    assert.deepEqual(running.map((r) => [r.path, r.name, r.restarted]), [['#s', 'transition opacity', true]]);
+  });
+  assert.deepEqual(logged.filter((l) => /warning: /.test(l)), ['  warning: animations still running or restarting at the 5 s settle bound at c: div#s (transition opacity, 300 ms, restarts); the scan may measure mid-animation']);
+});
+
+test('a transition interrupted by a new one, and a staggered reveal of siblings 100 ms apart, are not restarts', async (t) => {
+  if (skip) return t.skip(skip);
+  PAGES['/interrupt'] = html('i', '<style>#s{transition:opacity 600ms}</style><h1>I</h1><div id="s">x</div><script>const s = document.getElementById("s"); setTimeout(() => { s.style.opacity = "0.5"; }, 300); setTimeout(() => { s.style.opacity = "0.9"; }, 600);</script>');
+  PAGES['/stagger'] = html('g', '<style>@keyframes f{from{opacity:.5}to{opacity:1}} li.in{animation:f 300ms}</style><h1>G</h1><ul id="u"></ul><script>const u = document.getElementById("u"); for (let i = 0; i < 5; i++) setTimeout(() => { const li = document.createElement("li"); li.className = "in"; li.textContent = "x"; u.append(li); }, 300 + i * 100);</script>');
+  await withStepper({}, async (stepper) => {
+    await stepper.run({ goto: '/interrupt' });
+    assert.deepEqual((await stepper.run({ scan: 'i' })).running, []);
+    await stepper.run({ goto: '/stagger' });
+    assert.deepEqual((await stepper.run({ scan: 'g' })).running, []);
   });
 });
 
