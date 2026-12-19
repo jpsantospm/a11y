@@ -46,7 +46,7 @@ export const RULE_REASONS = Object.freeze({
   'aria-roledescription': 'is the custom role description right',
   'aria-text': 'does role=text hold focusable content',
   'aria-valid-attr-value': 'is the ARIA value valid, e.g. the id exists',
-  'audio-caption': 'does the audio have a captions track',
+  'audio-caption': 'does the audio have a transcript or captions',
   'autocomplete-valid': 'is the autocomplete value right for the field',
   'avoid-inline-spacing': 'can a user stylesheet still change text spacing',
   'button-name': BTN, 'input-button-name': BTN, 'link-name': BTN, 'summary-name': BTN, 'select-name': 'does the select have an accessible name',
@@ -61,7 +61,7 @@ export const RULE_REASONS = Object.freeze({
   'frame-tested': 'the frame was not scanned: check it',
   'frame-title': 'does the frame have a descriptive title',
   'heading-order': 'are heading levels in a sensible order',
-  'hidden-content': 'is the content meant to be hidden',
+  'hidden-content': 'hidden content was not checked: check it when shown',
   'identical-links-same-purpose': 'do same-named links share a purpose',
   'image-alt': TEXT_ALT, 'input-image-alt': TEXT_ALT, 'object-alt': TEXT_ALT, 'role-img-alt': TEXT_ALT, 'svg-img-alt': TEXT_ALT,
   'label-content-name-mismatch': 'does the name include the visible text',
@@ -78,7 +78,7 @@ export const RULE_REASONS = Object.freeze({
   'td-headers-attr': HEADERS, 'th-has-data-cells': HEADERS,
   'video-caption': 'does the video have captions',
   // The kit's own checks.
-  'still-moving': 'does it start by itself and need a pause control',
+  'still-moving': 'does it have a pause, stop or hide control',
   'dom-visual-order': MOVED, 'css-reorders-focusables': MOVED,
   'non-text-contrast-unknown': 'no border found: check control contrast by hand',
   'non-text-contrast': 'is the control edge contrast at least 3:1',
@@ -103,6 +103,11 @@ const firstClass = (/** @type {string} */ step) => step.replace(/^((?:[\w-]+)?(?
  * @param {number} [max]
  */
 export function shortTarget(target, max = MAX_EXAMPLE) {
+  return shortTargets([target], max)[0];
+}
+
+/** @param {string} target @param {number} max */
+function shortOne(target, max) {
   const named = /^([\s\S]*?)( "[^"]*")$/.exec(target);
   const sel = named ? named[1] : target;
   const name = named ? named[2] : '';
@@ -113,6 +118,36 @@ export function shortTarget(target, max = MAX_EXAMPLE) {
     for (const trim of [false, true]) if (render(k, trim).length <= max) return render(k, trim) + name;
   }
   return render(1, true) + name;
+}
+
+/** @param {string} target @param {number} k steps kept @param {boolean} trim */
+function shortWith(target, k, trim) {
+  const named = /^([\s\S]*?)( "[^"]*")$/.exec(target);
+  const sel = named ? named[1] : target;
+  const steps = sel.split(' > ');
+  if (k >= steps.length) return target;
+  return '… > ' + steps.slice(-k).map((x) => (trim ? firstClass(x) : x)).join(' > ') + (named ? named[2] : '');
+}
+
+/**
+ * Shorten one row's examples together: any that would show the same text take more steps and/or skip the class trim until they differ (the full selector if nothing else does).
+ * @param {string[]} targets
+ * @param {number} [max]
+ */
+export function shortTargets(targets, max = MAX_EXAMPLE) {
+  const out = targets.map((t) => shortOne(t, max));
+  const clash = targets.map((_, i) => i).filter((i) => out.some((o, j) => j !== i && o === out[i]));
+  if (!clash.length) return out;
+  const longest = Math.max(...clash.map((i) => targets[i].split(' > ').length));
+  for (let k = 1; k <= longest; k++) {
+    for (const trim of [true, false]) {
+      const cand = clash.map((i) => shortWith(targets[i], k, trim));
+      const rest = out.filter((_, j) => !clash.includes(j));
+      if (new Set([...cand, ...rest]).size === cand.length + rest.length) { clash.forEach((i, n) => { out[i] = cand[n]; }); return out; }
+    }
+  }
+  clash.forEach((i) => { out[i] = targets[i]; });
+  return out;
 }
 
 /** @typedef {{ rule: string, reason: string | null, label: string, findings: number, elements: number, examples: string[] }} NeedsHumanGroup */
@@ -163,7 +198,7 @@ export function needsHumanSection(findings) {
     '## Needs a person', '',
     'A tool could not decide these. One row per rule and reason, long selectors shortened; every finding is in `findings.json`.', '',
     '| Rule | Reason | Findings | Elements | Examples |', '|---|---|---|---|---|',
-    ...groups.map((g) => `| ${cell(g.rule)} | ${cell(g.label)} | ${g.findings} | ${g.elements} | ${g.examples.map((e) => code(shortTarget(e))).join(', ')} |`),
+    ...groups.map((g) => `| ${cell(g.rule)} | ${cell(g.label)} | ${g.findings} | ${g.elements} | ${shortTargets(g.examples).map(code).join(', ')} |`),
     '',
   ];
 }
