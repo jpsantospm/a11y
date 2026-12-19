@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { mkdtempSync, writeFileSync, readFileSync, existsSync } from 'node:fs';
+import { mkdtempSync, writeFileSync, readFileSync, existsSync, mkdirSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { spawn } from 'node:child_process';
@@ -356,4 +356,81 @@ test('a start that fails stops what was already started', async (t) => {
   const { groups } = await walkPerState(config, [flow('one')], async () => [], { logDir: join(dir, 'logs'), timeoutMs: 5000 });
   assert.match(groups[0].error, /app did not come up/);
   for (const u of urls) assert.equal(await up(u), false, `${u} still answers`);
+});
+
+const listen = async (t, handler) => {
+  const { createServer: http } = await import('node:http');
+  const s = http(handler);
+  await new Promise((r) => s.listen(0, '127.0.0.1', r));
+  t.after(() => s.close());
+  return `http://127.0.0.1:${s.address().port}`;
+};
+
+test('waitForUrl names a redirect loop and the first hop', async (t) => {
+  const self = await listen(t, (q, r) => { r.statusCode = 307; r.setHeader('location', '/en/404'); r.end(); });
+  await assert.rejects(waitForUrl(`${self}/`, { timeoutMs: 800, intervalMs: 100 }), (e) => {
+    assert.match(e.message, /^redirect loop at http:\/\/127\.0\.0\.1:\d+\/ \(307 → \/en\/404\) after 1 s$/);
+    assert.equal(e.kind, 'redirect-loop');
+    return true;
+  });
+});
+
+test('waitForUrl names a loop that redirects to itself', async (t) => {
+  const base = await listen(t, (q, r) => { r.statusCode = 302; r.setHeader('location', q.url); r.end(); });
+  await assert.rejects(waitForUrl(`${base}/x`, { timeoutMs: 800, intervalMs: 100 }), /redirect loop at .*\/x \(302 → \/x\)/);
+});
+
+test('waitForUrl still treats a redirect that ends in a 200 as up', async (t) => {
+  const base = await listen(t, (q, r) => { if (q.url === '/') { r.statusCode = 307; r.setHeader('location', '/home'); r.end(); } else r.end('ok'); });
+  await waitForUrl(`${base}/`, { timeoutMs: 800 });
+});
+
+test('waitForUrl reports an HTTP error status with its kind, and a refused connection readably', async (t) => {
+  const base = await listen(t, (q, r) => { r.statusCode = 500; r.end(); });
+  await assert.rejects(waitForUrl(`${base}/`, { timeoutMs: 400, intervalMs: 100 }), (e) => e.kind === 'status' && /answered 500/.test(e.message));
+  const port = await freePort();
+  await assert.rejects(waitForUrl(`http://127.0.0.1:${port}/`, { timeoutMs: 400, intervalMs: 100 }), (e) => e.kind === 'no-answer' && /ECONNREFUSED/.test(e.message));
+});
+
+test('a redirect loop: the gate error names the loop and points at routing, not at stack.app.start', async (t) => {
+  const { dir, config } = await setup(t);
+  config.stack.app.start = `node -e "require('http').createServer((q,r)=>{r.statusCode=307;r.setHeader('location','/en/404');r.end()}).listen(${new URL(config.stack.app.baseUrl).port})"`;
+  const { groups } = await walkPerState(config, [flow('one')], async () => [], { logDir: join(dir, 'logs'), timeoutMs: 1500, stopMs: 1000 });
+  assert.match(groups[0].error, /data state "base": the app did not come up: redirect loop at http:\/\/127\.0\.0\.1:\d+\/ \(307 → \/en\/404\) after 2 s; log: /);
+  assert.match(groups[0].error, /routing and middleware.*retry/s);
+  assert.doesNotMatch(groups[0].error, /stack\.app\.start/);
+});
+
+test('an app that answers an error status: the hint points at routing too', async (t) => {
+  const { dir, config } = await setup(t);
+  config.stack.app.start = `node -e "require('http').createServer((q,r)=>{r.statusCode=500;r.end()}).listen(${new URL(config.stack.app.baseUrl).port})"`;
+  const { groups } = await walkPerState(config, [flow('one')], async () => [], { logDir: join(dir, 'logs'), timeoutMs: 1200, stopMs: 1000 });
+  assert.match(groups[0].error, /answered 500 at .*routing and middleware/s);
+});
+
+test('each run starts its logs empty; within a run the setup log keeps every command', async (t) => {
+  const { dir, config } = await setup(t);
+  const logDir = join(dir, 'logs');
+  config.stack.app.setup = ['echo setup-one-$RUN', 'echo setup-two-$RUN'];
+  config.stack.app.start = config.stack.app.start.replace(/^/, 'echo app-$RUN; ');
+  const run = async (n) => { process.env.RUN = n; try { await walkOk(config, [flow('one'), flow('two', 'a')], async () => [], { logDir, timeoutMs: 15000 }); } finally { delete process.env.RUN; } };
+  await run('first');
+  const first = readFileSync(join(logDir, 'app-setup.log'), 'utf8');
+  assert.match(first, /setup-one-first[\s\S]*setup-two-first/);
+  mkdirSync(join(logDir, 'confirm'), { recursive: true });
+  writeFileSync(join(logDir, 'confirm', 'stale.log'), 'old');
+  await run('second');
+  const setupLog = readFileSync(join(logDir, 'app-setup.log'), 'utf8');
+  assert.match(setupLog, /setup-one-second[\s\S]*setup-two-second/);
+  assert.doesNotMatch(setupLog, /first/);
+  assert.doesNotMatch(readFileSync(join(logDir, 'base-app.log'), 'utf8'), /first/);
+  assert.match(readFileSync(join(logDir, 'base-app.log'), 'utf8'), /app-second/);
+  assert.equal(existsSync(join(logDir, 'confirm', 'stale.log')), false);
+});
+
+test('a server that never answers: the plain no-answer message is kept and points at stack.app.start', async (t) => {
+  const { dir, config } = await setup(t);
+  config.stack.app.start = 'sleep 30';
+  const { groups } = await walkPerState(config, [flow('one')], async () => [], { logDir: join(dir, 'logs'), timeoutMs: 800, stopMs: 1000 });
+  assert.match(groups[0].error, /ECONNREFUSED at .* after 1 s; log: .*Open the log and check stack\.app\.start in the config/);
 });

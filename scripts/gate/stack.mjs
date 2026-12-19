@@ -1,6 +1,6 @@
 // The gate's managed stack: group the flows by data state, and for each group start that state's mock and the app,
 // wait until both answer, run the walk, and always stop them again. Logs go under the gate's output folder.
-import { openSync, closeSync, mkdirSync } from 'node:fs';
+import { openSync, closeSync, mkdirSync, rmSync } from 'node:fs';
 import { join } from 'node:path';
 import { spawn } from 'node:child_process';
 import { clockEnv } from '../clock.mjs';
@@ -100,6 +100,11 @@ const runCommand = (command, { env, fd, timeoutMs, running }) => new Promise((re
   child.once('close', (code, signal) => { clearTimeout(timer); resolve({ code, signal, timedOut }); });
 });
 
+/** What to check next, by what went wrong: an app that answers but never gets anywhere is a routing problem, not a start command one. */
+const hintFor = (kind, what) => (kind === 'redirect-loop' || kind === 'status'
+  ? `Open the log and check the ${what}'s routing and middleware for that URL; if it worked on a previous run, retry, since a dev server can serve before its middleware has compiled`
+  : `Open the log and check ${what === STACK_STEP.mock ? 'stack.mockBackend' : 'stack.app.start'} in the config`);
+
 /**
  * Starts the mock (when there is a start command) and the app for `state`, waits for `mockBackend.ready` and the app's
  * baseUrl, runs fn(), and stops both whatever happens (also on SIGINT, SIGTERM and SIGHUP, a closed terminal). Failures name the state and the log.
@@ -148,7 +153,7 @@ async function runStack(config, state, label, fn, { logDir, timeoutMs = STACK_TI
           if (isStopping()) throw new Error('stopped by a signal');
           if (url) await waitForUrl(url, { timeoutMs, abortIf: () => (gone(id) ? `the process exited before ${url} answered` : null) });
           done(STACK_STATUS.ok);
-        } catch (e) { done(STACK_STATUS.fail); throw new Error(`the ${what} did not come up: ${e.message}; log: ${log}. Open the log and check ${what === STACK_STEP.mock ? 'stack.mockBackend' : 'stack.app.start'} in the config`); }
+        } catch (e) { done(STACK_STATUS.fail); throw new Error(`the ${what} did not come up: ${e.message}; log: ${log}. ${hintFor(e.kind, what)}`); }
       };
       const clock = config.stack.clock;
       if (mockStart) await up(STACK_STEP.mock, mockStart, clockEnv(clock), ready);
@@ -174,6 +179,7 @@ async function runStack(config, state, label, fn, { logDir, timeoutMs = STACK_TI
  */
 export async function walkPerState(config, flows, walk, { logDir, setup = true, ...opts }) {
   const plan = groupByState(flows);
+  rmSync(logDir, { recursive: true, force: true }); // each run starts its logs empty (logDir is the kit's own folder; runs append to the files within it)
   if (plan.length) requireBaseUrl(config);
   for (const g of plan) stackFor(config, g.state); // an unknown state stops the run before anything starts
   if (plan.length && setup) await runSetup(config, { logDir, onEvent: opts.onEvent });
