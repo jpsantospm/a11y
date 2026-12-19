@@ -42,7 +42,9 @@ Group by severity, one row per root cause, listing every place it appears. `Wher
 
 | Severity | Evidence | Where | Problem | Fix | Why |
 |---|---|---|---|---|---|
-| needs-human | {{evidence}} | {{where}} | {{what could not be decided}} | {{who checks and how}} | {{why a tool cannot tell}} |
+| needs-human | {{evidence}} | {{where: example targets}} | {{rule and reason, finding and element counts, from the walk summary's "Needs a person" table}} | {{who checks and how}} | {{why a tool cannot tell}} |
+
+One row per rule and reason (a row of that table), never one per finding; `findings.json` holds the full list.
 
 ## 3. Static checks
 
