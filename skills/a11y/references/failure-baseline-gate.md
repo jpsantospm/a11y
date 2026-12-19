@@ -39,7 +39,7 @@ An a11y lint rule set for the stack in its own config, run only by the gate: [st
 
 ## Manual passes
 
-Before a release: [manual/README.md](manual/README.md). Failures found there go to the audit and plan, not to this file.
+Before a release: [manual/README.md](manual/README.md). Failures found there go to the reply and tracker cards (the audit and plan when `docs.findingsFiles`), not to this file.
 
 ## Definition of done for UI changes
 
