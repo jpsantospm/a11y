@@ -1,5 +1,5 @@
 <!--
-Filled by: `setup` (first version), refreshed by `audit`, `gate`, `release`.
+Filled by: `setup` (first version), refreshed by `audit`, `walk`, `gate`, `release`.
 Defaults: every placeholder with a `, or "…"` part keeps that text when the value is not known yet; it names the mode that fills it.
 Config fields: kit.source, kit.commit, project.name, project.languages.default, triage.track, markets, target, flows, widths,
   stack.ci, people.*, docs.statement, docs.dir, docs.snapshots, gate.*.
@@ -26,11 +26,11 @@ This file tells contributors and coding agents what accessibility means in this 
 
 | | |
 |---|---|
-| Last audit | {{audit file link and date, or "none yet; written by audit"}} |
-| Open findings | {{required n · recommended n · optional n · needs-human n, or "none yet; written by audit"}} (manual findings from the audit and plan count as open) |
+| Last walk | {{date and counts by severity from the latest walk, or "none yet; written by walk"}}{{; link the audit file only when the project keeps one (`docs.findingsFiles`)}} |
+| Open findings | {{required n · recommended n · optional n · needs-human n, from the latest walk results, or "none yet; written by walk"}} (open manual findings count too) |
 | Flows walked | {{n of n: walked flow ids, or "none yet; written by walk"}} |
 | Flows not walked | {{flow ids, or "none"}} |
-| Last manual assistive-technology pass | {{date, or "never"}} (one line per pass is logged here by `release`) |
+| Last manual assistive-technology pass | {{date, or "never"}} (one line per pass is logged here by `release`, with the open required manual findings) |
 
 Automated checks find only part of the problem (see `references/findings.md`). "No findings" never means "accessible".
 
@@ -69,11 +69,11 @@ Not planned yet; set by `release`. When `release` has chosen the readers (one de
 |---|---|---|---|
 | {{platform}} | {{browser}} | {{reader}} | {{people.atTesters name, or "not set yet; to be asked by release"}} |
 
-Pass details: `{{docs.dir}}/manual-pass-<release>.md` (one file per release, a section per platform; written by `release`).
+Pass details: `{{docs.dir}}/manual-pass-<release>.md` when the project keeps findings files (`docs.findingsFiles`; one file per release, a section per platform; written by `release`); otherwise the log line in § 2 only.
 
 ## 7. Known gaps
 
-{{With a known-failures file: the accepted list is the file named in `gate.knownFailures`, only what the gate finds. Each entry has a reason, a date and a ticket. The list should only shrink; additions are listed in CI. Without one: "No accepted list."}} Open and manual findings are tracked in the audit and `{{docs.dir}}/plan.md`.
+{{With a known-failures file: the accepted list is the file named in `gate.knownFailures`, only what the gate finds. Each entry has a reason, a date and a ticket. The list should only shrink; additions are listed in CI. Without one: "No accepted list."}} Open findings are in the tracker cards (or, with `docs.findingsFiles`, the audit and `{{docs.dir}}/plan.md`).
 
 ## 8. How to report a barrier
 

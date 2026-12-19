@@ -9,7 +9,7 @@ Commands, flags and exit codes: [`scripts/gate/README.md`](https://github.com/jp
 ## Rules
 
 - Each entry: id, flow, checkpoint, rule, target, severity, reason, date added, ticket.
-- The file holds only what the gate itself finds (axe, dialog, rendered HTML, lint). **Manual findings never go in it**: the gate could not reproduce them, so they would be stale at once. They live in the audit and `plan.md`, with evidence `manual`, and are closed there.
+- The file holds only what the gate itself finds (axe, dialog, rendered HTML, lint). **Manual findings never go in it**: the gate could not reproduce them, so they would be stale at once. They are tracker cards (or audit and `plan.md` entries), with evidence `manual`, and are closed there.
 - Seed the file from the first audit (the gate shows a summary first; `--seed --dry-run` with `--flows main`, the selection CI runs); a project with no findings has no need of the file.
 - Each fix PR deletes its own entries.
 - Only a new `required` finding or a stale entry fails the gate. `recommended`, `optional` and `needs-human` never do (a "recommended" that blocks a merge is "required" under another name).

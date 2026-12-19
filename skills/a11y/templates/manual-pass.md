@@ -1,4 +1,4 @@
-<!-- Filled by the `release` mode of the a11y skill: one file per release, with one section per platform (`## <platform>` below, repeated). Fill the placeholders in the project's language (`project.languages.audit`). Commands per tool: references/manual/. -->
+<!-- Filled by the `release` mode of the a11y skill when `docs.findingsFiles` is true (otherwise it is the checklist given in the reply): one file per release, with one section per platform (`## <platform>` below, repeated). Fill the placeholders in the project's language (`project.languages.audit`). Commands per tool: references/manual/. -->
 
 # Manual pass: {{release}}
 
@@ -68,12 +68,12 @@ What the reader said, word for word, for each element that matters. Add rows as 
 ## Result
 
 - [ ] Pass: no required findings open
-- [ ] Pass with open findings: each is in the audit and `plan.md` (evidence `manual`) with a ticket. They are not added to `known-failures.json`, which holds only what the gate finds
+- [ ] Pass with open findings: each is in the audit and `plan.md` or a tracker card (evidence `manual`). They are not added to `known-failures.json`, which holds only what the gate finds
 - [ ] Fail
 
 ## Release log entry
 
-One line per pass, added to `ACCESSIBILITY.md` (§ 2, last manual pass); the findings go to the audit in `{{docs.dir}}`:
+One line per pass, added to `ACCESSIBILITY.md` (§ 2, last manual pass); the findings go to cards (or the audit in `{{docs.dir}}`). The line is always kept:
 
 ```
 {{date}} | {{release}} | {{platform}} | {{reader}} {{version}} + {{browser}} | {{tester}} | {{pass|pass-with-open-findings|fail}} | {{n_required}} required, {{n_recommended}} recommended | flows: {{flow_ids}}

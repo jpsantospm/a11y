@@ -1,5 +1,5 @@
 <!--
-Filled by: `audit` (saved as docs/accessibility/audit-YYYY-MM-DD.md), findings added by `walk`.
+Filled by: `audit`, only when `docs.findingsFiles` is true (saved as docs/accessibility/audit-YYYY-MM-DD.md), findings added by `walk`. Otherwise the same TL;DR and findings go in the reply.
 Config fields: project.name, project.languages.audit, triage.track, markets, target, flows, widths, docs.dir.
 Track: Full = legal/compliance checklist in § 4. Middle = replace § 4 with the one contracts-and-tenders line.
   Light = no § 4; keep the staff-accommodation line in the TL;DR.

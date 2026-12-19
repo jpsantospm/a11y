@@ -27,7 +27,7 @@ One skill, `a11y`. Run it with no argument and it reports where the project stan
 | Mode | What it does |
 |---|---|
 | `setup` | Run once: six or seven questions to pick the right track, detect the stack, write `a11y.config.json`, recommend and set up the stack's lint |
-| `audit` | Full audit: static checks, a plan for walking the main flows, a short summary up top; writes three files: audit, plan, `ACCESSIBILITY.md` |
+| `audit` | Full audit: static checks, a plan for walking the main flows, a short summary up top; writes `ACCESSIBILITY.md`; findings go in the reply and to tracker cards (audit and plan files only with `docs.findingsFiles`) |
 | `walk <chunk>` | Walks one or more user flows in a real browser (Playwright + axe and more); after the first chunk drafts the accessibility statement (Full track) |
 | `gate` | Reports the findings; optionally proposes the baseline of known failures, the CI job and the definition of done |
 | `check` | A component, page, card or PR, with or without setup: lint on changed files, the gate on the flows it touches, the definition of done, and a verdict (OK to merge / fix first) |
@@ -47,7 +47,7 @@ npx -y github:jpsantospm/a11y#<commit> a11y <command>
 
 pinned to a commit (a project can run its own fork instead of the public mirror: `kit.source` in `a11y.config.json`, `github:owner/repo`, `git+ssh://…` or `git+https://…`; the skill calls this `<a11y>`; `a11y update-check --commit` prints `kit.commit`, else the lock commit (the project's `skills-lock.json`, else the global lock), else the public repo's current commit). Commands: `walk`, `gate`, `detect`, `validate`, `triage`, `ci`, `start`, `stop`, `update-check`, `example`, `html-validate` (passthrough), `install-browser`. Run `a11y --help`. Node 24 or later. The walk needs Playwright's Chromium: `a11y install-browser` (`--with-deps` in CI). The package ships only what the CLI needs at run time (`bin/`, `scripts/` without tests, `schema/`).
 
-**What a project commits:** `a11y.config.json`, the known-failures file and the ARIA snapshots (both optional: without them the gate reports its findings; the person opts in), `eslint.a11y.config.mjs` (or `.htmlvalidate.a11y.json`) if any, the CI workflow (`.github/workflows/a11y.yml`, pinned to a commit), `ACCESSIBILITY.md` (with the "how to run" line, also pinned). `kit.commit` in `a11y.config.json` is the only pin. To bump it: edit `kit.commit`, then re-run `<a11y> ci --write --force` (the workflow and `ACCESSIBILITY.md` follow). Update the skill itself with `npx skills update a11y`.
+**What a project commits:** `a11y.config.json`, the known-failures file and the ARIA snapshots (both optional: without them the gate reports its findings; the person opts in), `eslint.a11y.config.mjs` (or `.htmlvalidate.a11y.json`) if any, the CI workflow (`.github/workflows/a11y.yml`, pinned to a commit), `ACCESSIBILITY.md` (with the "how to run" line, also pinned); audit, plan and manual-pass files only if the project sets `docs.findingsFiles` (default: no, findings become tracker cards). `kit.commit` in `a11y.config.json` is the only pin. To bump it: edit `kit.commit`, then re-run `<a11y> ci --write --force` (the workflow and `ACCESSIBILITY.md` follow). Update the skill itself with `npx skills update a11y`.
 
 **Every stack, PHP included:** a PHP project root gets no npm files; Node is needed only to run the CLI (no local Node: the Playwright Docker image; CI uses the project's `.nvmrc` or `.node-version`, else Node 24, and `a11y ci` warns when that is below 24).
 
@@ -65,7 +65,7 @@ pinned to a commit (a project can run its own fork instead of the public mirror:
 | `skills/a11y/references/stacks.md` | Recommended a11y linter and editor extension per stack (React, Vue, Angular, Svelte, plain HTML, PHP) |
 | `skills/a11y/references/law/` | The EU core, plus one file per country (guidance, not legal advice) |
 | `skills/a11y/references/manual/` | Setting up screen readers and voice control on each platform (four final guides, five drafts) |
-| `skills/a11y/templates/` | Files the skill fills in for a project (`ACCESSIBILITY.md`, audit, plan, statement, proposal) |
+| `skills/a11y/templates/` | Files the skill fills in for a project (`ACCESSIBILITY.md`, audit, plan, card, statement, proposal) |
 | `scripts/static/` | Stack detection, triage, config validation |
 | `scripts/walk/` | The browser walk |
 | `scripts/proc/` | Start and stop the app and mock in their own process group |
