@@ -426,6 +426,6 @@ test('motion: a finite animation that keeps restarting past 5 s is one needs-hum
   assert.equal(m.target, '#hero > span');
   assert.match(m.message, /^Still moving after 5 s \(slide, 2000 ms\): if it starts by itself and runs past 5 s beside other content, it needs a pause, stop or hide control \(2\.2\.2\)$/);
   assert.deepEqual([moving(by.fade), moving(by.spin), moving(by.wait)], [[], [], []]);
-  assert.ok(lines.some((l) => /warning: finite animations still running after 5 s at hero:/.test(l)));
-  assert.ok(lines.some((l) => /warning: finite animations still running after 5 s at waitFor/.test(l)), 'the waitFor checkpoint keeps its warning');
+  assert.ok(lines.some((l) => /warning: animations still running or restarting at the 5 s settle bound at hero:/.test(l)));
+  assert.ok(lines.some((l) => /warning: animations still running or restarting at the 5 s settle bound at waitFor/.test(l)), 'the waitFor checkpoint keeps its warning');
 });

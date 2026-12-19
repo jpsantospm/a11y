@@ -13,6 +13,8 @@ const ACTIONS = Object.freeze(['goto', ...LOCATOR_ACTIONS, 'press', 'scan']);
 /** How long the walk waits for the page to settle, and for a `select` option that loads late. */
 const GAP_MS = 100;
 const SETTLE_MS = 5000;
+/** A finished animation starting again counts as a restart only when it starts at least this long after the previous start of the same path + name: a staggered reveal (tens to hundreds of ms apart) is not a carousel. */
+const RESTART_MIN_MS = 1000;
 /** How long the DOM must stay unchanged before a scan, and the most the walk waits for that (a page that never stops changing is scanned at the bound, with no warning). */
 const QUIET_MS = 300;
 const QUIET_MAX_MS = 2000;
@@ -118,7 +120,7 @@ async function optionLabels(locator, wanted) {
  * (with its retry), the expected-status and error-page checks, the settle, and the browser side of an `ariaSnapshot`.
  * Its state (the last navigation answer, the URL asked for, the last click) is private. `run(step)` returns what the
  * walk needs from the step: `{ kind: 'scan', checkpoint, dialog, url, title, requested, opener, running }` (`requested` is the
- * URL the last `goto` asked for, `opener` the last clicked locator, `running` the finite animations still running at the settle's 5 s bound), `{ kind: 'snapshot', name, target, actual, url }`
+ * URL the last `goto` asked for, `opener` the last clicked locator, `running` the finite animations still running or restarting at the settle's 5 s bound, a restarted one flagged `restarted: true`), `{ kind: 'snapshot', name, target, actual, url }`
  * or `{ kind: 'none' }`. A step that fails throws.
  */
 export function stepperFor(page, { baseUrl = '', env = process.env, errorText = [], log = () => {}, waitForServer = waitForApp } = {}) {
@@ -179,7 +181,7 @@ export function stepperFor(page, { baseUrl = '', env = process.env, errorText = 
       const isScan = action === 'scan';
       const checkpoint = isScan || action === 'waitFor';
       const running = checkpoint ? await settle(page) : [];
-      if (running.length) log(`  warning: finite animations still running after ${SETTLE_MS / 1000} s at ${step.scan ?? text}: ${describeRunning(running)}; the scan may measure mid-animation`);
+      if (running.length) log(`  warning: animations still running or restarting at the ${SETTLE_MS / 1000} s settle bound at ${step.scan ?? text}: ${describeRunning(running)}; the scan may measure mid-animation`);
       checkResponse(response, expectStatus);
       if (checkpoint && expectStatus === undefined) {
         const seen = await errorTextVisible(page, errorText);
@@ -195,11 +197,11 @@ export function stepperFor(page, { baseUrl = '', env = process.env, errorText = 
   };
 }
 
-/** Wait until the page has settled: loaded, network idle (best effort, 5 s), then every finite animation and transition finished (fade-ins, same 5 s bound), then the DOM unchanged for 300 ms (bounded at 2 s, silently: a ticker or carousel never stops), then one animation frame. Once an animation has finished, the wait keeps watching up to the same bound (a page with no finite animation still returns at once): the same element path + animation name starting again counts as still moving. Returns what runs at the bound plus what restarted, deduped by path + name, as `{ target, path, name, duration, iterations }` (empty: settled; `target` the short form for the warning, `path` the element's own selector; animations inside a dev overlay are left out). */
+/** Wait until the page has settled: loaded, network idle (best effort, 5 s), then every finite animation and transition finished (fade-ins, same 5 s bound), then the DOM unchanged for 300 ms (bounded at 2 s, silently: a ticker or carousel never stops), then one animation frame. Once an animation has finished, the wait keeps watching up to the same bound (a page with no finite animation still returns at once): the same element path + animation name starting again, at least `RESTART_MIN_MS` (1 s) after its previous start, counts as still moving; only an animation that played to its end (`finished`, not cancelled or interrupted) counts as finished. Returns what runs at the bound plus what restarted, deduped by path + name, as `{ target, path, name, duration, iterations }` (empty: settled; `target` the short form for the warning, `path` the element's own selector; animations inside a dev overlay are left out). */
 async function settle(page) {
   await page.waitForLoadState('load');
   await page.waitForLoadState('networkidle', { timeout: SETTLE_MS }).catch(() => {});
-  const running = await page.evaluate(async ({ limit, gap, overlay, unstableId }) => {
+  const running = await page.evaluate(async ({ limit, gap, overlay, restartMin, unstableId }) => {
     // Re-read until nothing finite is left: a finished fade can start the next one. Endless animations (spinners) are left running.
     // Dev overlays are not the app (decisions, 2026-12-18): their animations neither hold the wait nor get listed. `closest` stops at a shadow root, so climb out through its host.
     const inOverlay = (el) => { for (let n = el; n; n = n.getRootNode().host) if (n.closest(overlay)) return true; return false; };
@@ -244,14 +246,18 @@ async function settle(page) {
     const tracked = new Map(); // animation -> its description, read while it ran (its target may be gone later)
     const finished = new Set();
     const restarted = new Map();
+    const lastStart = new Map(); // key -> when it was last first seen running
     const sample = () => {
-      for (const [a, d] of tracked) if (a.playState !== 'running' && !finished.has(keyOf(d))) finished.add(keyOf(d));
+      // Only a run that played to its end counts as finished: an interrupted or cancelled one ends `idle`.
+      for (const [a, d] of tracked) if (a.playState === 'finished' && !finished.has(keyOf(d))) finished.add(keyOf(d));
       const now = finite();
       for (const a of now) {
         if (tracked.has(a)) continue;
         const d = describe(a);
         tracked.set(a, d);
-        if (finished.has(keyOf(d)) && !restarted.has(keyOf(d))) restarted.set(keyOf(d), d);
+        const at = performance.now();
+        if (finished.has(keyOf(d)) && !restarted.has(keyOf(d)) && at - (lastStart.get(keyOf(d)) ?? -Infinity) >= restartMin) restarted.set(keyOf(d), { ...d, restarted: true });
+        lastStart.set(keyOf(d), at);
       }
       return now;
     };
@@ -261,10 +267,10 @@ async function settle(page) {
       else { await new Promise((r) => setTimeout(r, gap)); if (!sample().length && !finished.size) break; }
     }
     const out = new Map();
-    for (const a of sample()) { const d = describe(a); if (!out.has(keyOf(d))) out.set(keyOf(d), d); }
+    for (const a of sample()) { const d = describe(a); if (!out.has(keyOf(d))) out.set(keyOf(d), restarted.get(keyOf(d)) ?? d); }
     for (const [k, d] of restarted) if (!out.has(k)) out.set(k, d);
     return [...out.values()];
-  }, { limit: SETTLE_MS, gap: GAP_MS, overlay: DEV_OVERLAY_SELECTOR, unstableId: { source: UNSTABLE_ID.source, flags: UNSTABLE_ID.flags } }).catch(() => []);
+  }, { limit: SETTLE_MS, gap: GAP_MS, overlay: DEV_OVERLAY_SELECTOR, restartMin: RESTART_MIN_MS, unstableId: { source: UNSTABLE_ID.source, flags: UNSTABLE_ID.flags } }).catch(() => []);
   // A re-render after a server action can leave the page briefly without its <title> or text: wait until nothing in the document, <head> included, has changed for QUIET_MS.
   await page.evaluate(({ quiet, max }) => new Promise((resolve) => {
     let timer;
@@ -280,7 +286,7 @@ async function settle(page) {
 
 /** `p.lead (fadeIn, 800 ms × 12), div.card (transition opacity, 300 ms), +2 more`: up to 3 animations, the iteration count only when it is not 1. */
 function describeRunning(running) {
-  const one = (r) => `${r.target} (${r.name}, ${r.duration} ms${r.iterations === 1 ? '' : ` × ${r.iterations}`})`;
+  const one = (r) => `${r.target} (${r.name}, ${r.duration} ms${r.iterations === 1 ? '' : ` × ${r.iterations}`}${r.restarted ? ', restarts' : ''})`;
   const more = running.length - 3;
   return [...running.slice(0, 3).map(one), ...(more > 0 ? [`+${more} more`] : [])].join(', ');
 }
