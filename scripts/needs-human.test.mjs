@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { createRequire } from 'node:module';
 import { dirname, join } from 'node:path';
-import { groupNeedsHuman, needsHumanSection, REASON_LABELS } from './needs-human.mjs';
+import { groupNeedsHuman, needsHumanSection, shortTarget, REASON_LABELS, RULE_REASONS } from './needs-human.mjs';
 
 const f = (rule, target, reason, severity = 'needs-human') => ({ id: `${rule}${target}${reason}${Math.random()}`, rule, target, severity, ...(reason ? { measured: { reason } } : {}) });
 
@@ -15,7 +15,7 @@ test('groups by rule and reason: counts, distinct elements, three examples', () 
 test('sorted by count descending; a rule without reason groups per rule; other severities are ignored', () => {
   const g = groupNeedsHuman([f('x', '.1'), f('color-contrast', '.1', 'bgImage'), f('color-contrast', '.2', 'bgImage'), f('color-contrast', '.3', 'emptyValue'), f('x', '.2'), f('x', '.3'), f('y', '.1', undefined, 'required')]);
   assert.deepEqual(g.map((x) => [x.rule, x.reason, x.findings]), [['x', null, 3], ['color-contrast', 'bgImage', 2], ['color-contrast', 'emptyValue', 1]]);
-  assert.equal(g[0].label, null);
+  assert.equal(g[0].label, 'the tool could not decide');
 });
 
 test('an unknown reason key is its own label', () => {
@@ -52,4 +52,39 @@ test('section: a plain target stays a plain code span; backticks and newlines do
   assert.ok(rowOf('a[title="x`y"]').endsWith('| ``a[title="x`y"]`` |'));
   assert.ok(rowOf('`a`').endsWith('| `` `a` `` |'));
   assert.ok(rowOf('a\nb').endsWith('| `a b` |'));
+});
+
+test('a rule without a sub-reason gets its own reason; an unknown rule the generic one; a sub-reason wins', () => {
+  const g = groupNeedsHuman([f('still-moving', '.a'), f('brand-new-axe-rule', '.a'), f('color-contrast', '.a', 'bgImage')]);
+  const by = Object.fromEntries(g.map((x) => [x.rule, x.label]));
+  assert.equal(by['still-moving'], 'does it start by itself and need a pause control');
+  assert.equal(by['brand-new-axe-rule'], 'the tool could not decide');
+  assert.equal(by['color-contrast'], 'text on a background image');
+});
+
+test('every rule the installed axe-core can leave incomplete has a short reason', () => {
+  const axe = createRequire(import.meta.url)('axe-core');
+  const dir = dirname(createRequire(import.meta.url).resolve('axe-core/package.json'));
+  const { checks } = JSON.parse(readFileSync(join(dir, 'locales', '_template.json'), 'utf8'));
+  const incomplete = new Set(Object.keys(checks).filter((k) => checks[k].incomplete));
+  for (const r of axe.getRules()) {
+    const rule = axe._audit.rules.find((x) => x.id === r.ruleId);
+    if ([...rule.any, ...rule.all, ...rule.none].some((c) => incomplete.has(c.id ?? c))) assert.ok(RULE_REASONS[r.ruleId], `no reason for ${r.ruleId}`);
+  }
+  for (const [rule, text] of Object.entries(RULE_REASONS)) assert.ok(text.split(' ').length <= 10, `${rule}: too long`);
+});
+
+test('shortTarget: short selectors and quoted names stay; long ones keep their last steps, trimming class chains', () => {
+  assert.equal(shortTarget('input[text]#nameInput "Your Name"'), 'input[text]#nameInput "Your Name"');
+  const long = '.index-success-stories-item.motion:nth-child(1) > .motion > .px-sm-5.success-story-card.position-relative > .success-story-card-wrapper.flex-column.align-items-start > .h5';
+  assert.equal(shortTarget(long), '… > .px-sm-5 > .success-story-card-wrapper > .h5');
+  assert.equal(shortTarget('#main > section > div > div > ul > li > a.very-long-class-name-here.other-class-name-here.third-class-name'), '… > ul > li > a.very-long-class-name-here');
+  assert.equal(shortTarget(`${'.x'.repeat(40)} "Go"`).endsWith(' "Go"'), true);
+});
+
+test('section: long example selectors are shortened in the table only', () => {
+  const long = '.a > .b > .c-long-class-name-number-one.c2 > .d-long-class-name-number-two.d2 > .e-long-class-name-here.e2';
+  const md = needsHumanSection([f('x', long)]).join('\n');
+  assert.ok(md.includes('`… > .d-long-class-name-number-two > .e-long-class-name-here`'));
+  assert.ok(!md.includes('.d2'));
 });

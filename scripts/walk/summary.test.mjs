@@ -62,6 +62,6 @@ test('summary lists needs-human findings as one row per rule and reason, and not
   const md = summarize([nh('.a', 'bgGradient'), nh('.b', 'bgGradient'), f({ rule: 'aria-x', severity: 'needs-human', target: '#z' })], opts);
   const section = md.split('## Needs a person')[1].split('## What was NOT')[0];
   assert.match(section, /\| color-contrast \| text on a gradient \| 2 \| 2 \| `\.a`, `\.b` \|/);
-  assert.match(section, /\| aria-x \|  \| 1 \| 1 \| `#z` \|/);
+  assert.match(section, /\| aria-x \| the tool could not decide \| 1 \| 1 \| `#z` \|/);
   assert.ok(!summarize([f({})], opts).includes('Needs a person'));
 });
