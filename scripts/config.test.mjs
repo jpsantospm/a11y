@@ -124,3 +124,12 @@ test('selectFlows: localized runs are selected as any flow, by their id <id>@<lo
   assert.deepEqual(selectFlows(config, ['home@pt']).map((f) => f.id), ['home@pt']);
   assert.throws(() => selectFlows(config, ['home@nl']), /Flow "home@nl" is not in the config/);
 });
+
+test('docs.findingsFiles defaults to false after load; tracker stays absent', () => {
+  const c = exampleConfig(); delete c.docs; delete c.tracker;
+  const got = loadConfig(write(c));
+  assert.equal(got.docs.findingsFiles, false);
+  assert.equal(got.tracker, undefined);
+  const d = exampleConfig(); d.docs = { findingsFiles: true };
+  assert.equal(loadConfig(write(d)).docs.findingsFiles, true);
+});

@@ -481,3 +481,23 @@ test('locales: pathPrefix is path segments only; two tags that differ only in ca
   const c = exampleConfig(); c.locales = { 'pt-br': { pathPrefix: '/a' }, 'pt-BR': { pathPrefix: '/b' } };
   assert.match(validateConfig(c).join('\n'), /\/locales: "pt-br" and "pt-BR" differ only in case/);
 });
+
+test('docs.findingsFiles and tracker: valid with both, valid without', () => {
+  const c = exampleConfig(); c.docs = { ...c.docs, findingsFiles: true }; c.tracker = { kind: 'github', project: 'owner/repo' };
+  assert.deepEqual(validateConfig(c), []);
+  const d = exampleConfig(); delete d.tracker; delete d.docs?.findingsFiles;
+  assert.deepEqual(validateConfig(d), []);
+});
+
+test('docs.findingsFiles and tracker: wrong types and shapes are rejected with the field named', () => {
+  const a = exampleConfig(); a.docs = { ...a.docs, findingsFiles: 'yes' };
+  has(validateConfig(a), '/docs/findingsFiles');
+  const b = exampleConfig(); b.tracker = { kind: 'trello', project: 'x' };
+  has(validateConfig(b), '/tracker/kind');
+  const c = exampleConfig(); c.tracker = { kind: 'jira', project: '' };
+  has(validateConfig(c), '/tracker/project');
+  const d = exampleConfig(); d.tracker = { kind: 'jira' };
+  has(validateConfig(d), '/tracker');
+  const e = exampleConfig(); e.tracker = { kind: 'other', project: 'x', token: 'y' };
+  has(validateConfig(e), 'token');
+});
