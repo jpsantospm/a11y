@@ -54,7 +54,7 @@ function metaUses(file, rel) {
   const unresolved = [];
   const sites = [...text.matchAll(/import\.meta\.(?:dirname|url|filename)\b/g)].map((m) => m.index);
   for (const m of text.matchAll(/\b(?:const|let|var)\s+(\w+)\s*=\s*import\.meta\.(?:dirname|filename)\b/g)) {
-    for (const u of text.matchAll(new RegExp(String.raw`[(,]\s*${m[1]}\s*[,)]`, 'g'))) sites.push(u.index + u[0].indexOf(m[1]));
+    for (const u of text.matchAll(new RegExp(String.raw`(?:[(,+=\[?:]|\$\{)\s*${m[1]}\b|\b${m[1]}\s*\+`, 'g'))) sites.push(u.index + u[0].indexOf(m[1])); // an argument, `${alias}`, or either side of `+`, not only `(alias,`; prose containing the word is not a use
   }
   for (const i of sites) {
     const declaration = /^\s*(?:const|let|var)\s+\w+\s*=\s*import\.meta\.(?:dirname|filename)\s*;?\s*$/.test(lineText(i)); // the alias itself: its uses are checked

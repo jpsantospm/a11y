@@ -83,13 +83,17 @@ test('shortTarget: short selectors and quoted names stay; long ones keep their l
 });
 
 test('shortTargets: examples that would collapse to the same text stay distinct', () => {
-  const base = '#main-content-wrapper > section.long-section-name > div.container-wide > ul.item-list-long-name > li';
-  const a = `${base}:nth-child(1) > a.link-class-name`;
-  const b = `${base}:nth-child(2) > a.link-class-name`;
+  // differ only above the last 3 steps: per-target shortening gives the same text
+  const tail = 'ul.item-list-long-name > li.item-long-name > a.link-class-name';
+  const a = `#main-wrapper > section.first-section-name > ${tail}`;
+  const b = `#main-wrapper > section.second-section-name > ${tail}`;
+  assert.equal(shortTarget(a), shortTarget(b));
   const [x, y] = shortTargets([a, b]);
   assert.notEqual(x, y);
-  const c = '#main-content-wrapper > section.long-section-name > div.container-wide > ul > li > a.btn.btn-primary-long-name-x';
+  // differ only after the first class, in steps whose class chain the trim cuts
+  const c = '#main-wrapper > section.long-section-name > div.container-wide.btn-primary-long-name-x > ul.item-list-long-name.u1 > li.item-long-name.i1 > a.link-class-name.l1';
   const d = c.replace('btn-primary-long-name-x', 'btn-secondary-long-name-x');
+  assert.equal(shortTarget(c), shortTarget(d));
   const [p, q] = shortTargets([c, d]);
   assert.notEqual(p, q);
 });
