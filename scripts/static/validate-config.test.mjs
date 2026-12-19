@@ -501,3 +501,11 @@ test('docs.findingsFiles and tracker: wrong types and shapes are rejected with t
   const e = exampleConfig(); e.tracker = { kind: 'other', project: 'x', token: 'y' };
   has(validateConfig(e), 'token');
 });
+
+test('docs.statementRequired: a boolean, or absent; anything else is rejected with the field named', () => {
+  const a = exampleConfig(); a.docs = { ...a.docs, statementRequired: true };
+  assert.deepEqual(validateConfig(a), []);
+  const b = exampleConfig(); b.docs = { ...b.docs, statementRequired: 'yes' };
+  has(validateConfig(b), '/docs/statementRequired');
+  assert.equal(validateConfig(exampleConfig()).length, 0);
+});

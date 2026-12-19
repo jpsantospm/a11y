@@ -508,6 +508,10 @@
           "type": "boolean",
           "default": false,
           "description": "true: audit, walk and release keep writing <docs.dir>/audit-<date>.md, plan.md and manual-pass-<release>.md. false (default): findings become tracker cards instead and those files are not written. A project that already has such files counts as opted in (the agent's rule, not checked here)."
+        },
+        "statementRequired": {
+          "type": "boolean",
+          "description": "Middle track: the answer to \"Does any contract or tender ask for an accessibility statement?\", asked by audit and read by walk, which drafts the statement only when true. No default: unset means not asked yet (the agent asks), and on Full the statement is drafted whatever this says."
         }
       }
     },
