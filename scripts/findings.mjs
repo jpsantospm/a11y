@@ -10,7 +10,7 @@ export const SEVERITIES = Object.freeze(Object.values(SEVERITY)); // report orde
 
 export const SOURCE = Object.freeze({
   AXE: 'axe', STRUCTURE: 'structure', KEYBOARD: 'keyboard', DIALOG: 'dialog', CONTRAST: 'contrast', REFLOW: 'reflow',
-  ZOOM: 'zoom', SPACING: 'spacing', ORDER: 'order', LABEL: 'label', LINT: 'lint', RENDERED_HTML: 'rendered-html', MANUAL: 'manual',
+  ZOOM: 'zoom', SPACING: 'spacing', MOTION: 'motion', ORDER: 'order', LABEL: 'label', LINT: 'lint', RENDERED_HTML: 'rendered-html', MANUAL: 'manual',
 });
 
 export const DEFAULT_TARGET = Object.freeze({ wcag: '2.2', level: 'AA' });

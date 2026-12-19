@@ -5,4 +5,4 @@
 export const GATE_CHECKS = ['dialog', 'axe', 'rendered-html']; // a plain array: walkFlows types `only` as string[]
 
 /** Every check `runChecks` knows, in run order. */
-export const CHECK_NAMES = Object.freeze(['dialog', 'axe', 'rendered-html', 'structure', 'keyboard', 'labels', 'contrast', 'reflow', 'zoom', 'spacing']);
+export const CHECK_NAMES = Object.freeze(['dialog', 'axe', 'rendered-html', 'structure', 'keyboard', 'labels', 'contrast', 'reflow', 'zoom', 'spacing', 'motion']);

@@ -31,6 +31,7 @@ Run by [`scripts/walk`](https://github.com/jpsantospm/a11y/blob/main/scripts/wal
 | Reflow | no horizontal scroll at 320 | 1.4.10 |
 | Zoom 200% | clipping or overlap | 1.4.4 |
 | Text spacing | the 1.4.12 styles applied, clipping looked for | 1.4.12 |
+| Motion | a finite animation still running when the 5 s settle gives up (a carousel restarting one; needs-human; spinners are not flagged) | 2.2.2 |
 
 Manual, not run by the walk: whether a page title is meaningful (2.4.2; axe only checks it exists), whether status messages reach a screen reader (4.1.3), and anything reached only by following links outside the listed flows.
 

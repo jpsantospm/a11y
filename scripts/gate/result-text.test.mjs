@@ -192,7 +192,7 @@ test('an unknown kind throws', () => {
   assert.throws(() => resultText({ kind: 'nope' }, ctx()), /unknown verdict kind nope/);
 });
 
-const CHECKS_LINE = 'Checks run: axe, dialog, rendered-html, lint. Not run in the gate: contrast, keyboard, labels, reflow, spacing, structure, zoom (run `a11y walk`).';
+const CHECKS_LINE = 'Checks run: axe, dialog, rendered-html, lint. Not run in the gate: contrast, keyboard, labels, motion, reflow, spacing, structure, zoom (run `a11y walk`).';
 
 test('every mode says which checks ran and which only the walk runs', () => {
   const seed = { kind: VERDICT_KINDS.SEED, code: 0, findings: [], seedEntries: [entry('a')], unstable: [], snapshotFails: [] };
