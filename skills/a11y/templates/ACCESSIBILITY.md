@@ -26,7 +26,7 @@ This file tells contributors and coding agents what accessibility means in this 
 
 | | |
 |---|---|
-| Last walk | {{date and counts by severity from the latest walk, or "none yet; written by walk"}}{{; link the audit file only when the project keeps one (`docs.findingsFiles`)}} |
+| Last walk | {{date and counts by severity from the latest walk, or "none yet; written by walk" (a CLI-only walk shows here once walk mode records it)}}{{; link the audit file only when the project keeps one (`docs.findingsFiles`)}} |
 | Open findings | {{required n · recommended n · optional n · needs-human n, from the latest walk results, or "none yet; written by walk"}} (open manual findings count too) |
 | Flows walked | {{n of n: walked flow ids, or "none yet; written by walk"}} |
 | Flows not walked | {{flow ids, or "none"}} |
