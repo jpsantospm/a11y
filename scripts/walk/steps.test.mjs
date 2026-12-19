@@ -400,6 +400,37 @@ test('a scan event lists the finite animations still running at the 5 s bound; a
   });
 });
 
+test('a transition that restarts every ~1 s (a gap longer than GAP_MS between) is reported at the scan, though nothing runs at the bound', async (t) => {
+  if (skip) return t.skip(skip);
+  PAGES['/carousel'] = html('c', '<style>#s{transition:opacity 300ms}</style><h1>C</h1><div id="s">x</div><script>const s = document.getElementById("s"); let on = false; setTimeout(function flip() { on = !on; s.style.opacity = on ? "0.5" : "0.9"; setTimeout(flip, 1000); }, 500);</script>');
+  const logged = [];
+  await withStepper({ log: (l) => logged.push(l) }, async (stepper) => {
+    await stepper.run({ goto: '/carousel' });
+    const { running } = await stepper.run({ scan: 'c' });
+    assert.deepEqual(running.map((r) => [r.path, r.name]), [['#s', 'transition opacity']]);
+  });
+});
+
+test('a one-off fade that never restarts is not reported', async (t) => {
+  if (skip) return t.skip(skip);
+  PAGES['/oneoff'] = html('o', '<style>@keyframes f{from{opacity:.5}to{opacity:1}} p{animation:f 300ms}</style><h1>O</h1><p>x</p>');
+  await withStepper({}, async (stepper) => {
+    await stepper.run({ goto: '/oneoff' });
+    assert.deepEqual((await stepper.run({ scan: 'o' })).running, []);
+  });
+});
+
+test('a page with no finite animation settles at once (no 5 s watch)', async (t) => {
+  if (skip) return t.skip(skip);
+  PAGES['/still'] = html('s', '<h1>S</h1><p>x</p>');
+  await withStepper({}, async (stepper) => {
+    await stepper.run({ goto: '/still' });
+    const started = Date.now();
+    assert.deepEqual((await stepper.run({ scan: 's' })).running, []);
+    assert.ok(Date.now() - started < 1000, `took ${Date.now() - started} ms`);
+  });
+});
+
 test('settle ignores finite animations inside a dev overlay (shadow root too): they neither hold the wait nor are listed', async (t) => {
   if (skip) return t.skip(skip);
   PAGES['/overlay'] = html('o', '<h1>O</h1><vite-error-overlay><i id=lit>dev</i></vite-error-overlay><div id="nuxt-devtools-container"><b id=nx>dev</b></div><nextjs-portal></nextjs-portal><script>for (const id of ["lit", "nx"]) { const el = document.getElementById(id); const run = () => el.animate([{opacity:0.9},{opacity:1}], 400).finished.then(run, run); run(); } const root = document.querySelector("nextjs-portal").attachShadow({ mode: "open" }); root.innerHTML = "<div id=ind>dev</div>"; const go = () => root.getElementById("ind").animate([{opacity:0.9},{opacity:1}], 400).finished.then(go, go); go();</script>');
@@ -413,17 +444,17 @@ test('settle ignores finite animations inside a dev overlay (shadow root too): t
   assert.deepEqual(logged.filter((l) => /warning/.test(l)), []);
 });
 
-test('each element still animating is listed with its selector path (the last step without :nth-of-type, so identical siblings share it); the warning keeps the short form', async (t) => {
+test('each animating element is listed with its selector path (the last step without :nth-of-type, so identical siblings share it and are one entry); the warning keeps the short form', async (t) => {
   if (skip) return t.skip(skip);
   PAGES['/siblings'] = html('s', '<h1>S</h1><div id="hero"><span class="b">1</span><span class="b">2</span><span class="b">3</span></div><script>document.querySelectorAll(".b").forEach((el) => { const go = () => el.animate([{opacity:0.9},{opacity:1}], 400).finished.then(go, go); go(); });</script>');
   const logged = [];
   await withStepper({ log: (l) => logged.push(l) }, async (stepper) => {
     await stepper.run({ goto: '/siblings' });
     const { running } = await stepper.run({ scan: 's' });
-    assert.deepEqual(running.map((r) => r.path), ['#hero > span', '#hero > span', '#hero > span']);
+    assert.deepEqual(running.map((r) => r.path), ['#hero > span']); // deduped by path + name
     assert.ok(running.every((r) => r.target === 'span.b'));
   });
-  assert.match(logged.find((l) => /warning/.test(l)), /: span\.b \(script, 400 ms\), span\.b \(script, 400 ms\), span\.b \(script, 400 ms\); the scan/);
+  assert.match(logged.find((l) => /warning/.test(l)), /: span\.b \(script, 400 ms\); the scan/);
 });
 
 for (const active of [1, 2, 3]) {
