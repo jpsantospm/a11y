@@ -23,9 +23,99 @@ export const REASON_LABELS = Object.freeze({
   colorParse: 'a colour axe could not parse',
 });
 
-const EXAMPLES = 3;
+const NAME = 'does it have an accessible name';
+const TEXT_ALT = 'does it have a fitting text alternative';
+const BTN = 'does it have discernible text';
+const LISTS = 'is the list structure valid';
+const HEADERS = 'do headers match their data cells';
+const MOVED = 'does tab order match the visual order';
+const GENERIC_REASON = 'the tool could not decide';
 
-/** @typedef {{ rule: string, reason: string | null, label: string | null, findings: number, elements: number, examples: string[] }} NeedsHumanGroup */
+/** What a person must judge, per rule: every axe rule that can report `incomplete` in the installed axe-core (a test checks it) and the kit's own needs-human rules. A rule missing here shows `GENERIC_REASON`. A sub-reason (`REASON_LABELS`) wins over it. */
+/** @type {Readonly<Record<string, string>>} */
+export const RULE_REASONS = Object.freeze({
+  'area-alt': 'does the area have a text alternative',
+  'aria-allowed-attr': 'is this ARIA attribute valid here',
+  'aria-allowed-role': 'is this role right for the element',
+  'aria-braille-equivalent': 'is there a non-braille text equivalent',
+  'aria-command-name': NAME, 'aria-dialog-name': NAME, 'aria-input-field-name': NAME, 'aria-meter-name': NAME, 'aria-progressbar-name': NAME,
+  'aria-tab-name': NAME, 'aria-toggle-field-name': NAME, 'aria-tooltip-name': NAME, 'aria-treeitem-name': NAME,
+  'aria-hidden-focus': 'can focus reach content hidden from screen readers',
+  'aria-prohibited-attr': 'is this ARIA attribute allowed here',
+  'aria-required-children': 'does it contain the required child roles',
+  'aria-roledescription': 'is the custom role description right',
+  'aria-text': 'does role=text hold focusable content',
+  'aria-valid-attr-value': 'is the ARIA value valid, e.g. the id exists',
+  'audio-caption': 'does the audio have a captions track',
+  'autocomplete-valid': 'is the autocomplete value right for the field',
+  'avoid-inline-spacing': 'can a user stylesheet still change text spacing',
+  'button-name': BTN, 'input-button-name': BTN, 'link-name': BTN, 'summary-name': BTN, 'select-name': 'does the select have an accessible name',
+  'color-contrast': 'is the text contrast enough',
+  'color-contrast-enhanced': 'is the text contrast enough for AAA',
+  'css-orientation-lock': 'does the page lock screen orientation',
+  'definition-list': LISTS, list: LISTS, listitem: LISTS,
+  'empty-heading': 'is the heading really empty',
+  'empty-table-header': 'is the table header really empty',
+  'form-field-multiple-labels': 'do several labels confuse assistive tech',
+  'frame-focusable-content': 'can the keyboard reach the frame content',
+  'frame-tested': 'the frame was not scanned: check it',
+  'frame-title': 'does the frame have a descriptive title',
+  'heading-order': 'are heading levels in a sensible order',
+  'hidden-content': 'is the content meant to be hidden',
+  'identical-links-same-purpose': 'do same-named links share a purpose',
+  'image-alt': TEXT_ALT, 'input-image-alt': TEXT_ALT, 'object-alt': TEXT_ALT, 'role-img-alt': TEXT_ALT, 'svg-img-alt': TEXT_ALT,
+  'label-content-name-mismatch': 'does the name include the visible text',
+  label: 'does the field have a usable label',
+  'link-in-text-block': 'is the link distinguishable beyond colour',
+  'nested-interactive': 'do nested controls work with screen readers',
+  'no-autoplay-audio': 'does audio play over 3 s without a control',
+  'p-as-heading': 'is this styled paragraph really a heading',
+  'scrollable-region-focusable': 'can the keyboard scroll this region',
+  'server-side-image-map': 'is the server-side image map also usable by keyboard',
+  'skip-link': 'does the skip link target exist and take focus',
+  'table-duplicate-name': 'do the table summary and caption repeat',
+  'target-size': 'is the target big or spaced enough (24 px)',
+  'td-headers-attr': HEADERS, 'th-has-data-cells': HEADERS,
+  'video-caption': 'does the video have captions',
+  // The kit's own checks.
+  'still-moving': 'does it start by itself and need a pause control',
+  'dom-visual-order': MOVED, 'css-reorders-focusables': MOVED,
+  'non-text-contrast-unknown': 'no border found: check control contrast by hand',
+  'non-text-contrast': 'is the control edge contrast at least 3:1',
+  'no-focus-indicator': 'is a visible focus indicator shown',
+  'focus-offscreen': 'does focus scroll into view, uncovered',
+  'clipped-text-zoom200': 'is any text lost at 200% zoom',
+  'text-spacing-clipped': 'is any text lost with WCAG text spacing',
+  'dialog-not-found': 'is a dialog really open',
+  'dialog-focus-return-unknown': 'does focus return to the opener on close',
+});
+
+const EXAMPLES = 3;
+/** Longest example selector shown in the table before it is shortened. */
+export const MAX_EXAMPLE = 60;
+
+/** A step with a chain of classes keeps its first class: `.a.b.c:nth-child(1)` → `.a:nth-child(1)`. */
+const firstClass = (/** @type {string} */ step) => step.replace(/^((?:[\w-]+)?(?:#[\w-]+)?\.(?:[^.\s>:[#\\]|\\.)+)(?:\.(?:[^.\s>:[#\\]|\\.)+)+/, '$1');
+
+/**
+ * A selector for the table only: past `max` characters it keeps the last `>` steps behind `… > `, trimming class chains to their first class when that helps. The element name in quotes stays. Full targets stay in findings.json.
+ * @param {string} target
+ * @param {number} [max]
+ */
+export function shortTarget(target, max = MAX_EXAMPLE) {
+  const named = /^([\s\S]*?)( "[^"]*")$/.exec(target);
+  const sel = named ? named[1] : target;
+  const name = named ? named[2] : '';
+  if (sel.length <= max) return target;
+  const steps = sel.split(' > ');
+  const render = (/** @type {number} */ k, /** @type {boolean} */ trim) => (k < steps.length ? '… > ' : '') + steps.slice(-k).map((x) => (trim ? firstClass(x) : x)).join(' > ');
+  for (let k = Math.min(3, steps.length); k >= 1; k--) {
+    for (const trim of [false, true]) if (render(k, trim).length <= max) return render(k, trim) + name;
+  }
+  return render(1, true) + name;
+}
+
+/** @typedef {{ rule: string, reason: string | null, label: string, findings: number, elements: number, examples: string[] }} NeedsHumanGroup */
 
 /**
  * Group needs-human findings by rule, and by `measured.reason` where a finding has one. Largest group first (ties: rule, reason).
@@ -46,7 +136,7 @@ export function groupNeedsHuman(findings) {
     groups.set(key, g);
   }
   return [...groups.values()]
-    .map((g) => ({ rule: g.rule, reason: g.reason, label: g.reason === null ? null : (REASON_LABELS[g.reason] ?? g.reason), findings: g.findings, elements: g.targets.size, examples: [...g.targets].slice(0, EXAMPLES) }))
+    .map((g) => ({ rule: g.rule, reason: g.reason, label: g.reason === null ? (RULE_REASONS[g.rule] ?? GENERIC_REASON) : (REASON_LABELS[g.reason] ?? g.reason), findings: g.findings, elements: g.targets.size, examples: [...g.targets].slice(0, EXAMPLES) }))
     .sort((a, b) => b.findings - a.findings || a.rule.localeCompare(b.rule) || String(a.reason).localeCompare(String(b.reason)));
 }
 
@@ -71,9 +161,9 @@ export function needsHumanSection(findings) {
   if (!groups.length) return [];
   return [
     '## Needs a person', '',
-    'A tool could not decide these. One row per rule and reason; every finding is in `findings.json`.', '',
+    'A tool could not decide these. One row per rule and reason, long selectors shortened; every finding is in `findings.json`.', '',
     '| Rule | Reason | Findings | Elements | Examples |', '|---|---|---|---|---|',
-    ...groups.map((g) => `| ${cell(g.rule)} | ${g.label === null ? '' : cell(g.label)} | ${g.findings} | ${g.elements} | ${g.examples.map(code).join(', ')} |`),
+    ...groups.map((g) => `| ${cell(g.rule)} | ${cell(g.label)} | ${g.findings} | ${g.elements} | ${g.examples.map((e) => code(shortTarget(e))).join(', ')} |`),
     '',
   ];
 }
