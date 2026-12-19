@@ -13,6 +13,9 @@ export const SOURCE = Object.freeze({
   ZOOM: 'zoom', SPACING: 'spacing', MOTION: 'motion', ORDER: 'order', LABEL: 'label', LINT: 'lint', RENDERED_HTML: 'rendered-html', MANUAL: 'manual',
 });
 
+/** Ids that change between renders or builds (React `:r1:`, Radix, generated hashes, long digit runs): not worth anchoring a selector on. */
+export const UNSTABLE_ID = /^(?::r|radix-|headlessui-|react-|ember|\d)|[0-9a-f]{8,}|\d{3,}/i;
+
 export const DEFAULT_TARGET = Object.freeze({ wcag: '2.2', level: 'AA' });
 
 /** @type {Partial<Record<string, number>>} */

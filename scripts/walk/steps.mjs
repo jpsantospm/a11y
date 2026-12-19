@@ -1,5 +1,7 @@
 // Turns config steps (see schema/a11y.config.schema.json) into Playwright actions.
 import { waitForUrl } from '../http.mjs';
+import { UNSTABLE_ID } from '../findings.mjs';
+import { DEV_OVERLAY_SELECTOR } from './dev-overlays.mjs';
 
 const LOCATOR_KEYS = ['role', 'label', 'text', 'testId', 'css'];
 /** The step actions that take a locator, and the locator fields that hold an accessible name or text (role's `name`, `label`, `text`). */
@@ -193,13 +195,26 @@ export function stepperFor(page, { baseUrl = '', env = process.env, errorText = 
   };
 }
 
-/** Wait until the page has settled: loaded, network idle (best effort, 5 s), then every finite animation and transition finished (fade-ins, same 5 s bound), then the DOM unchanged for 300 ms (bounded at 2 s, silently: a ticker or carousel never stops), then one animation frame. Returns the finite animations still running at the bound, as `{ target, name, duration, iterations }` (empty: settled). */
+/** Wait until the page has settled: loaded, network idle (best effort, 5 s), then every finite animation and transition finished (fade-ins, same 5 s bound), then the DOM unchanged for 300 ms (bounded at 2 s, silently: a ticker or carousel never stops), then one animation frame. Returns the finite animations still running at the bound, as `{ target, path, name, duration, iterations }` (empty: settled; `target` the short form for the warning, `path` the element's own selector; animations inside a dev overlay are left out). */
 async function settle(page) {
   await page.waitForLoadState('load');
   await page.waitForLoadState('networkidle', { timeout: SETTLE_MS }).catch(() => {});
-  const running = await page.evaluate(async ({ limit, gap }) => {
+  const running = await page.evaluate(async ({ limit, gap, overlay, unstableId }) => {
     // Re-read until nothing finite is left: a finished fade can start the next one. Endless animations (spinners) are left running.
-    const finite = () => document.getAnimations().filter((a) => a.playState === 'running' && Number.isFinite(a.effect?.getComputedTiming().endTime));
+    // Dev overlays are not the app (decisions, 2026-12-18): their animations neither hold the wait nor get listed. `closest` stops at a shadow root, so climb out through its host.
+    const inOverlay = (el) => { for (let n = el; n; n = n.getRootNode().host) if (n.closest(overlay)) return true; return false; };
+    const finite = () => document.getAnimations().filter((a) => a.playState === 'running' && Number.isFinite(a.effect?.getComputedTiming().endTime) && !(a.effect.target && inOverlay(a.effect.target)));
+    // The element's own selector: from the nearest ancestor with a stable id, else from <html>, each step tag + :nth-of-type when it has same-tag siblings (no class names: CSS-module hashes change per build).
+    const pathOf = (el) => {
+      const id = new RegExp(unstableId.source, unstableId.flags);
+      const parts = [];
+      for (let n = el; n && n.nodeType === 1; n = n.parentElement) {
+        if (n.id && !id.test(n.id) && n.getRootNode().getElementById?.(n.id) === n) { parts.unshift('#' + CSS.escape(n.id)); break; }
+        const same = n.parentElement ? [...n.parentElement.children].filter((x) => x.tagName === n.tagName) : [];
+        parts.unshift(n.tagName.toLowerCase() + (same.length > 1 ? `:nth-of-type(${same.indexOf(n) + 1})` : ''));
+      }
+      return parts.join(' > ');
+    };
     const deadline = performance.now() + limit;
     // Empty is only believed after a short beat: a timer that starts the next animation (a carousel) fires just after the last one's `finished`, so for a moment nothing runs.
     for (let a = finite(); performance.now() < deadline; a = finite()) {
@@ -211,13 +226,14 @@ async function settle(page) {
       const t = a.effect?.getTiming();
       const cls = typeof e?.className === 'string' ? e.className.trim().split(/\s+/)[0] : '';
       return {
+        path: e ? pathOf(e) : 'document',
         target: e ? e.tagName.toLowerCase() + (e.id ? '#' + e.id : cls ? '.' + cls : '') : 'document',
         name: a.animationName ? a.animationName : a.transitionProperty ? 'transition ' + a.transitionProperty : a.id || 'script',
         duration: Math.round(Number(t?.duration) || 0),
         iterations: t?.iterations ?? 1,
       };
     });
-  }, { limit: SETTLE_MS, gap: GAP_MS }).catch(() => []);
+  }, { limit: SETTLE_MS, gap: GAP_MS, overlay: DEV_OVERLAY_SELECTOR, unstableId: { source: UNSTABLE_ID.source, flags: UNSTABLE_ID.flags } }).catch(() => []);
   // A re-render after a server action can leave the page briefly without its <title> or text: wait until nothing in the document, <head> included, has changed for QUIET_MS.
   await page.evaluate(({ quiet, max }) => new Promise((resolve) => {
     let timer;

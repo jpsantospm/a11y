@@ -396,6 +396,32 @@ test('a scan event lists the finite animations still running at the 5 s bound; a
     await stepper.run({ goto: '/endless' });
     assert.deepEqual((await stepper.run({ scan: 'endless' })).running, []);
     await stepper.run({ goto: '/restart2' });
-    assert.deepEqual((await stepper.run({ scan: 'r' })).running, [{ target: 'div#d', name: 'script', duration: 400, iterations: 1 }]);
+    assert.deepEqual((await stepper.run({ scan: 'r' })).running, [{ target: 'div#d', path: '#d', name: 'script', duration: 400, iterations: 1 }]);
   });
+});
+
+test('settle ignores finite animations inside a dev overlay (shadow root too): they neither hold the wait nor are listed', async (t) => {
+  if (skip) return t.skip(skip);
+  PAGES['/overlay'] = html('o', '<h1>O</h1><vite-error-overlay><i id=lit>dev</i></vite-error-overlay><div id="nuxt-devtools-container"><b id=nx>dev</b></div><nextjs-portal></nextjs-portal><script>for (const id of ["lit", "nx"]) { const el = document.getElementById(id); const run = () => el.animate([{opacity:0.9},{opacity:1}], 400).finished.then(run, run); run(); } const root = document.querySelector("nextjs-portal").attachShadow({ mode: "open" }); root.innerHTML = "<div id=ind>dev</div>"; const go = () => root.getElementById("ind").animate([{opacity:0.9},{opacity:1}], 400).finished.then(go, go); go();</script>');
+  const logged = [];
+  await withStepper({ log: (l) => logged.push(l) }, async (stepper) => {
+    await stepper.run({ goto: '/overlay' });
+    const started = Date.now();
+    assert.deepEqual((await stepper.run({ scan: 'o' })).running, []);
+    assert.ok(Date.now() - started < 4500, 'an overlay animation does not hold the settle to its 5 s bound');
+  });
+  assert.deepEqual(logged.filter((l) => /warning/.test(l)), []);
+});
+
+test('each element still animating is listed with its own selector path; the warning keeps the short form', async (t) => {
+  if (skip) return t.skip(skip);
+  PAGES['/siblings'] = html('s', '<h1>S</h1><div id="hero"><span class="b">1</span><span class="b">2</span><span class="b">3</span></div><script>document.querySelectorAll(".b").forEach((el) => { const go = () => el.animate([{opacity:0.9},{opacity:1}], 400).finished.then(go, go); go(); });</script>');
+  const logged = [];
+  await withStepper({ log: (l) => logged.push(l) }, async (stepper) => {
+    await stepper.run({ goto: '/siblings' });
+    const { running } = await stepper.run({ scan: 's' });
+    assert.deepEqual(running.map((r) => r.path).sort(), ['#hero > span:nth-of-type(1)', '#hero > span:nth-of-type(2)', '#hero > span:nth-of-type(3)']);
+    assert.ok(running.every((r) => r.target === 'span.b'));
+  });
+  assert.match(logged.find((l) => /warning/.test(l)), /: span\.b \(script, 400 ms\), span\.b \(script, 400 ms\), span\.b \(script, 400 ms\); the scan/);
 });

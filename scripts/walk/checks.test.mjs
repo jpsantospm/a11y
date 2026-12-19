@@ -446,14 +446,16 @@ test('a devframes-dock-embedded with a shadow root is skipped by rendered-html, 
 
 test('motion: one needs-human 2.2.2 finding per element still animating, named by its first animation; none for no animations', () => {
   const running = [
-    { target: 'span.b', name: 'slide', duration: 2000, iterations: 1 },
-    { target: 'span.b', name: 'transition opacity', duration: 300, iterations: 1 },
-    { target: 'div#card', name: 'script', duration: 400, iterations: 1 },
+    { target: 'span.b', path: '#hero > span:nth-of-type(1)', name: 'slide', duration: 2000, iterations: 1 },
+    { target: 'span.b', path: '#hero > span:nth-of-type(1)', name: 'transition opacity', duration: 300, iterations: 1 },
+    { target: 'span.b', path: '#hero > span:nth-of-type(2)', name: 'slide', duration: 2000, iterations: 1 },
+    { target: 'div#card', path: '#card', name: 'script', duration: 400, iterations: 1 },
   ];
   const fs = checkMotion(running, ctx);
   assert.deepEqual(fs.map((f) => [f.source, f.rule, f.severity, f.wcag, f.target]), [
-    ['motion', 'still-moving', 'needs-human', ['2.2.2'], 'span.b'],
-    ['motion', 'still-moving', 'needs-human', ['2.2.2'], 'div#card'],
+    ['motion', 'still-moving', 'needs-human', ['2.2.2'], '#hero > span:nth-of-type(1)'],
+    ['motion', 'still-moving', 'needs-human', ['2.2.2'], '#hero > span:nth-of-type(2)'],
+    ['motion', 'still-moving', 'needs-human', ['2.2.2'], '#card'],
   ]);
   assert.equal(fs[0].message, 'Still moving after 5 s (slide, 2000 ms): if it starts by itself and runs past 5 s beside other content, it needs a pause, stop or hide control (2.2.2)');
   assert.deepEqual(checkMotion([], ctx), []);
@@ -461,7 +463,7 @@ test('motion: one needs-human 2.2.2 finding per element still animating, named b
 
 test('motion: runChecks runs it from the `moving` option, and `only` (the gate) leaves it out', async (t) => {
   if (skip) return t.skip(skip);
-  const moving = [{ target: 'span.b', name: 'slide', duration: 2000, iterations: 1 }];
+  const moving = [{ target: 'span.b', path: '#hero > span', name: 'slide', duration: 2000, iterations: 1 }];
   const all = await withPage('<body><main><h1>x</h1></main></body>', (p) => runChecks(p, ctx, { only: ['motion'], moving }));
   assert.deepEqual([all.ran, all.findings.length], [['motion'], 1]);
   const gate = await withPage('<body><main><h1>x</h1></main></body>', (p) => runChecks(p, ctx, { only: GATE_CHECKS, moving }));
