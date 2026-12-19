@@ -8,6 +8,7 @@ Plain-language legal references. Each answers first ("what you must do, what hap
 |---|---|
 | [eu.md](eu.md) | The EU core (EAA, EN 301 549, public sector, staff tools) and how several markets combine |
 | [pt.md](pt.md) | Portugal: supervisor, fines, complaints, local extras |
+| [br.md](br.md) | Brazil: LBI art. 63, eMAG, no named standard, court route, pending bill |
 | [primary-sources.md](primary-sources.md) | How to check legal facts, the sources used, and facts for countries with no file yet |
 
 ## How a file is structured
@@ -23,7 +24,7 @@ Anything not verified on a primary source is written **to verify**, never guesse
 
 ## Staleness
 
-A law file whose `Last checked` date is **more than 6 months old** makes the kit warn before relying on it. Re-checking means reading the primary sources again, correcting the text, and updating the date. Don't change the date without re-checking. Known re-check: EN 301 549 v4.1.1 citation, January 2027.
+A law file whose `Last checked` date is **more than 6 months old** makes the kit warn before relying on it. Re-checking means reading the primary sources again, correcting the text, and updating the date. Don't change the date without re-checking. Known re-checks: EN 301 549 v4.1.1 citation, January 2027; PL 981/2022 status (`br.md`).
 
 ## Adding a country
 
