@@ -14,7 +14,7 @@ const require = createRequire(import.meta.url);
 
 /** `script` runs with node; `file` is printed (the second entry with --light); `tool` is a package bin resolved from this package's own dependencies. */
 export const COMMANDS = {
-  walk: { script: 'scripts/walk/run.mjs', help: 'Walk the config flows in a real browser (--config, --flow, --widths, --url, --stack, --quiet, --verbose)' },
+  walk: { script: 'scripts/walk/run.mjs', help: 'Walk the config flows in a real browser (--config, --flow [a flow id also walks its locales; <id>@<locale> only that one], --widths, --url, --stack, --quiet, --verbose)' },
   gate: { script: 'scripts/gate/gate.mjs', help: 'The CI gate: walk + lint against the known failures (--lint, --flows, --no-stack, --quiet, --verbose)' },
   cards: { script: 'scripts/cards.mjs', help: 'Print tracker card drafts (Markdown) from a walk run and/or lint reports: cards [--config, --run <date>, --flow, --dir <run folder>, --lint <report>..., --json]; with no walk output it uses the configured lint report' },
   detect: { script: 'scripts/static/detect-stack.mjs', help: 'Detect the project stack: detect [project-dir]' },
