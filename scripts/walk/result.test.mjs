@@ -13,7 +13,12 @@ test('asWalk: an array is the results, an object keeps its groups and defaults t
 
 test('walkProblems: a failed group, then per-flow errors with the way to see the step', () => {
   const walk = { groups: [{ error: 'data state "x": down' }], results: [{ flow: 'help', findings: [], checkpoints: [], errors: ['375px: click timeout', 'again'] }] };
-  assert.deepEqual(walkProblems(walk), ['data state "x": down', 'help: 375px: click timeout\n    run `a11y walk --flow help` and open its summary.md in the evidence folder to see the step', 'help: again']);
+  assert.deepEqual(walkProblems(walk), ['data state "x": down', 'help: 375px: click timeout\n    run `a11y walk --flow help` (it also walks the locale runs `help` lists, if any; the plain run cannot be selected alone) and open its summary.md in the evidence folder to see the step', 'help: again']);
+});
+
+test('walkProblems: a localized run is named exactly in the rerun hint, with no locale caveat', () => {
+  const [p] = walkProblems({ groups: [], results: [{ flow: 'home@pt', findings: [], checkpoints: [], errors: ['boom'] }] });
+  assert.equal(p, 'home@pt: boom\n    run `a11y walk --flow home@pt` and open its summary.md in the evidence folder to see the step');
 });
 
 test('walkProblems: no findings list and no scan checkpoint are problems', () => {
