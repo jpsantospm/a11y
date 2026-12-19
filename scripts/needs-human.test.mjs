@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { createRequire } from 'node:module';
 import { dirname, join } from 'node:path';
-import { groupNeedsHuman, needsHumanSection, shortTarget, REASON_LABELS, RULE_REASONS } from './needs-human.mjs';
+import { groupNeedsHuman, needsHumanSection, shortTarget, shortTargets, REASON_LABELS, RULE_REASONS } from './needs-human.mjs';
 
 const f = (rule, target, reason, severity = 'needs-human') => ({ id: `${rule}${target}${reason}${Math.random()}`, rule, target, severity, ...(reason ? { measured: { reason } } : {}) });
 
@@ -57,7 +57,7 @@ test('section: a plain target stays a plain code span; backticks and newlines do
 test('a rule without a sub-reason gets its own reason; an unknown rule the generic one; a sub-reason wins', () => {
   const g = groupNeedsHuman([f('still-moving', '.a'), f('brand-new-axe-rule', '.a'), f('color-contrast', '.a', 'bgImage')]);
   const by = Object.fromEntries(g.map((x) => [x.rule, x.label]));
-  assert.equal(by['still-moving'], 'does it start by itself and need a pause control');
+  assert.equal(by['still-moving'], 'does it have a pause, stop or hide control');
   assert.equal(by['brand-new-axe-rule'], 'the tool could not decide');
   assert.equal(by['color-contrast'], 'text on a background image');
 });
@@ -76,10 +76,22 @@ test('every rule the installed axe-core can leave incomplete has a short reason'
 
 test('shortTarget: short selectors and quoted names stay; long ones keep their last steps, trimming class chains', () => {
   assert.equal(shortTarget('input[text]#nameInput "Your Name"'), 'input[text]#nameInput "Your Name"');
-  const long = '.index-success-stories-item.motion:nth-child(1) > .motion > .px-sm-5.success-story-card.position-relative > .success-story-card-wrapper.flex-column.align-items-start > .h5';
-  assert.equal(shortTarget(long), '… > .px-sm-5 > .success-story-card-wrapper > .h5');
+  const long = '.card-list-item.motion:nth-child(1) > .motion > .px-sm-5.card-item.position-relative > .card-wrapper-inner.flex-column.align-items-start > .h5';
+  assert.equal(shortTarget(long), '… > .px-sm-5 > .card-wrapper-inner > .h5');
   assert.equal(shortTarget('#main > section > div > div > ul > li > a.very-long-class-name-here.other-class-name-here.third-class-name'), '… > ul > li > a.very-long-class-name-here');
   assert.equal(shortTarget(`${'.x'.repeat(40)} "Go"`).endsWith(' "Go"'), true);
+});
+
+test('shortTargets: examples that would collapse to the same text stay distinct', () => {
+  const base = '#main-content-wrapper > section.long-section-name > div.container-wide > ul.item-list-long-name > li';
+  const a = `${base}:nth-child(1) > a.link-class-name`;
+  const b = `${base}:nth-child(2) > a.link-class-name`;
+  const [x, y] = shortTargets([a, b]);
+  assert.notEqual(x, y);
+  const c = '#main-content-wrapper > section.long-section-name > div.container-wide > ul > li > a.btn.btn-primary-long-name-x';
+  const d = c.replace('btn-primary-long-name-x', 'btn-secondary-long-name-x');
+  const [p, q] = shortTargets([c, d]);
+  assert.notEqual(p, q);
 });
 
 test('section: long example selectors are shortened in the table only', () => {
