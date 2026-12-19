@@ -143,7 +143,22 @@ export function shortTargets(targets, max = MAX_EXAMPLE) {
     for (const trim of [true, false]) {
       const cand = clash.map((i) => shortWith(targets[i], k, trim));
       const rest = out.filter((_, j) => !clash.includes(j));
+      if (cand.some((x, n) => x === targets[clash[n]])) continue;
       if (new Set([...cand, ...rest]).size === cand.length + rest.length) { clash.forEach((i, n) => { out[i] = cand[n]; }); return out; }
+    }
+  }
+  // tails alone cannot tell them apart: keep up to the first step where they differ, elide the middle, keep a tail
+  const split = clash.map((i) => (/^([\s\S]*?)( "[^"]*")?$/.exec(targets[i]) ?? [])).map((m) => ({ steps: (m[1] ?? '').split(' > '), name: m[2] ?? '' }));
+  let h = 0;
+  while (h < split[0].steps.length && split.every((s) => s.steps[h] === split[0].steps[h])) h++;
+  for (let k = 1; k <= longest; k++) {
+    for (const trim of [true, false]) {
+      const fix = (/** @type {string} */ x) => (trim ? firstClass(x) : x);
+      const cand = split.map((s) => (h + 1 + k >= s.steps.length ? null : `${s.steps.slice(0, h + 1).map(fix).join(' > ')} > … > ${s.steps.slice(-k).map(fix).join(' > ')}${s.name}`));
+      if (cand.includes(null)) continue;
+      const strs = /** @type {string[]} */ (cand);
+      const rest = out.filter((_, j) => !clash.includes(j));
+      if (strs.every((x) => x.length <= max) && new Set([...strs, ...rest]).size === strs.length + rest.length) { clash.forEach((i, n) => { out[i] = strs[n]; }); return out; }
     }
   }
   clash.forEach((i) => { out[i] = targets[i]; });

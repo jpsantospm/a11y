@@ -98,6 +98,18 @@ test('shortTargets: examples that would collapse to the same text stay distinct'
   assert.notEqual(p, q);
 });
 
+test('shortTargets: examples that differ only in their first step keep that step, the tail and an elision', () => {
+  const mid = '.motion > .px-sm-5.card.position-relative > .card-wrapper.flex-column.align-items-start';
+  const a = `.list-item.motion:nth-child(1) > ${mid} > .h5`;
+  const b = `.list-item.motion:nth-child(1) > ${mid} > .card-title.h3.mt-1`;
+  const c = `.list-item.motion:nth-child(2) > ${mid} > .h5`;
+  const out = shortTargets([a, b, c]);
+  assert.equal(new Set(out).size, 3);
+  for (const o of out) assert.ok(o.length <= 80, o);
+  assert.equal(out[0], '.list-item:nth-child(1) > … > .h5');
+  assert.equal(out[2], '.list-item:nth-child(2) > … > .h5');
+});
+
 test('section: long example selectors are shortened in the table only', () => {
   const long = '.a > .b > .c-long-class-name-number-one.c2 > .d-long-class-name-number-two.d2 > .e-long-class-name-here.e2';
   const md = needsHumanSection([f('x', long)]).join('\n');
