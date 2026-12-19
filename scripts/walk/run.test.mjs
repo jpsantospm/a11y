@@ -423,7 +423,7 @@ test('motion: a finite animation that keeps restarting past 5 s is one needs-hum
   assert.equal(moving(by.hero).length, 1);
   const [m] = moving(by.hero);
   assert.deepEqual([m.source, m.severity, m.wcag, m.checkpoint, m.width], ['motion', 'needs-human', ['2.2.2'], 'hero', 1280]);
-  assert.match(m.target, /^#hero > span:nth-of-type\(\d\)$/);
+  assert.equal(m.target, '#hero > span');
   assert.match(m.message, /^Still moving after 5 s \(slide, 2000 ms\): if it starts by itself and runs past 5 s beside other content, it needs a pause, stop or hide control \(2\.2\.2\)$/);
   assert.deepEqual([moving(by.fade), moving(by.spin), moving(by.wait)], [[], [], []]);
   assert.ok(lines.some((l) => /warning: finite animations still running after 5 s at hero:/.test(l)));

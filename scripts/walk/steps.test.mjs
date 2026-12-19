@@ -413,15 +413,42 @@ test('settle ignores finite animations inside a dev overlay (shadow root too): t
   assert.deepEqual(logged.filter((l) => /warning/.test(l)), []);
 });
 
-test('each element still animating is listed with its own selector path; the warning keeps the short form', async (t) => {
+test('each element still animating is listed with its selector path (the last step without :nth-of-type, so identical siblings share it); the warning keeps the short form', async (t) => {
   if (skip) return t.skip(skip);
   PAGES['/siblings'] = html('s', '<h1>S</h1><div id="hero"><span class="b">1</span><span class="b">2</span><span class="b">3</span></div><script>document.querySelectorAll(".b").forEach((el) => { const go = () => el.animate([{opacity:0.9},{opacity:1}], 400).finished.then(go, go); go(); });</script>');
   const logged = [];
   await withStepper({ log: (l) => logged.push(l) }, async (stepper) => {
     await stepper.run({ goto: '/siblings' });
     const { running } = await stepper.run({ scan: 's' });
-    assert.deepEqual(running.map((r) => r.path).sort(), ['#hero > span:nth-of-type(1)', '#hero > span:nth-of-type(2)', '#hero > span:nth-of-type(3)']);
+    assert.deepEqual(running.map((r) => r.path), ['#hero > span', '#hero > span', '#hero > span']);
     assert.ok(running.every((r) => r.target === 'span.b'));
   });
   assert.match(logged.find((l) => /warning/.test(l)), /: span\.b \(script, 400 ms\), span\.b \(script, 400 ms\), span\.b \(script, 400 ms\); the scan/);
+});
+
+for (const active of [1, 2, 3]) {
+  test(`a rotation where only badge ${active} of 3 is animating at the bound gives the same path, whichever badge it is`, async (t) => {
+    if (skip) return t.skip(skip);
+    PAGES[`/rot${active}`] = html('r', `<h1>R</h1><div id="hero"><span class="b">1</span><span class="b">2</span><span class="b">3</span></div><script>const el = document.querySelectorAll(".b")[${active - 1}]; const go = () => el.animate([{opacity:0.9},{opacity:1}], 400).finished.then(go, go); go();</script>`);
+    await withStepper({}, async (stepper) => {
+      await stepper.run({ goto: `/rot${active}` });
+      assert.deepEqual((await stepper.run({ scan: 'r' })).running.map((r) => r.path), ['#hero > span']);
+    });
+  });
+}
+
+test('the path of an element in a shadow root goes through its host, joined with " >>> ", so it cannot collide with the same id in the light DOM; SVG tag names keep their case', async (t) => {
+  if (skip) return t.skip(skip);
+  const loop = (expr) => `{ const el = ${expr}; const go = () => el.animate([{opacity:0.9},{opacity:1}], 400).finished.then(go, go); go(); }`;
+  PAGES['/paths'] = html('p', `<h1>P</h1><div id="x">light</div><my-widget id="w"></my-widget><svg id="s" width="20" height="20"><foreignObject width="10" height="10"></foreignObject></svg>
+    <script>
+      const root = document.getElementById("w").attachShadow({ mode: "open" }); root.innerHTML = "<div id=x>shadow</div>";
+      ${loop('document.getElementById("x")')}
+      ${loop('root.getElementById("x")')}
+      ${loop('document.querySelector("foreignObject")')}
+    </script>`);
+  await withStepper({}, async (stepper) => {
+    await stepper.run({ goto: '/paths' });
+    assert.deepEqual((await stepper.run({ scan: 'p' })).running.map((r) => r.path).sort(), ['#s > foreignObject', '#w >>> #x', '#x']);
+  });
 });

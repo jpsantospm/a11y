@@ -444,20 +444,22 @@ test('a devframes-dock-embedded with a shadow root is skipped by rendered-html, 
   assert.deepEqual(r.warnings, []); // no open dialog in it
 });
 
-test('motion: one needs-human 2.2.2 finding per element still animating, named by its first animation; none for no animations', () => {
+test('motion: identical siblings running the same animation are one finding on `parent > tag`; another animation is its own finding; none for no animations', () => {
   const running = [
-    { target: 'span.b', path: '#hero > span:nth-of-type(1)', name: 'slide', duration: 2000, iterations: 1 },
-    { target: 'span.b', path: '#hero > span:nth-of-type(1)', name: 'transition opacity', duration: 300, iterations: 1 },
-    { target: 'span.b', path: '#hero > span:nth-of-type(2)', name: 'slide', duration: 2000, iterations: 1 },
+    { target: 'span.b', path: '#hero > span', name: 'slide', duration: 2000, iterations: 1 },
+    { target: 'span.b', path: '#hero > span', name: 'slide', duration: 2000, iterations: 1 },
+    { target: 'span.b', path: '#hero > span', name: 'transition opacity', duration: 300, iterations: 1 },
     { target: 'div#card', path: '#card', name: 'script', duration: 400, iterations: 1 },
   ];
   const fs = checkMotion(running, ctx);
   assert.deepEqual(fs.map((f) => [f.source, f.rule, f.severity, f.wcag, f.target]), [
-    ['motion', 'still-moving', 'needs-human', ['2.2.2'], '#hero > span:nth-of-type(1)'],
-    ['motion', 'still-moving', 'needs-human', ['2.2.2'], '#hero > span:nth-of-type(2)'],
+    ['motion', 'still-moving', 'needs-human', ['2.2.2'], '#hero > span'],
+    ['motion', 'still-moving', 'needs-human', ['2.2.2'], '#hero > span'],
     ['motion', 'still-moving', 'needs-human', ['2.2.2'], '#card'],
   ]);
+  assert.equal(new Set(fs.map((f) => f.id)).size, 3, 'the animation name is part of the finding id');
   assert.equal(fs[0].message, 'Still moving after 5 s (slide, 2000 ms): if it starts by itself and runs past 5 s beside other content, it needs a pause, stop or hide control (2.2.2)');
+  assert.match(fs[1].message, /^Still moving after 5 s \(transition opacity, 300 ms\)/);
   assert.deepEqual(checkMotion([], ctx), []);
 });
 
