@@ -943,7 +943,8 @@
             "string",
             "null"
           ],
-          "format": "date"
+          "format": "date",
+          "description": "Date of the last walk that covered this flow. Set by the agent in walk mode after the person OKs the change; the CLI never writes it, so a walk run with `a11y walk` alone leaves it null until walk mode records it."
         },
         "after": {
           "$ref": "#/$defs/flowId",

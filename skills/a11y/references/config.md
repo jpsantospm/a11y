@@ -93,7 +93,7 @@ A region that shows data computed from the mock's dates, even a legend or summar
 | `flows[].widths`, `steps[].widths` | Limit where a flow or step runs (a mobile-only menu); set during drafting |
 | `flows[].data.state` / `setup` | Left out of the setup draft; set by `walk`, asked per flow. Route params the agent cannot know stay a placeholder for `walk` to fill |
 | env var names (`valueEnv`) | Asked in setup when the flows need a login; otherwise deferred to `walk`. Names only, never values |
-| `flows[].walkedOn` | Set by the kit after a walk |
+| `flows[].walkedOn` | Set by the agent in walk mode, after the person OKs the change, once a walk covered the flow (the CLI never edits the config; a CLI-only walk is not recorded until then) |
 | `flows[].locales`, top-level `locales` | See § Locales |
 
 ## Locales
