@@ -195,7 +195,7 @@ export function stepperFor(page, { baseUrl = '', env = process.env, errorText = 
   };
 }
 
-/** Wait until the page has settled: loaded, network idle (best effort, 5 s), then every finite animation and transition finished (fade-ins, same 5 s bound), then the DOM unchanged for 300 ms (bounded at 2 s, silently: a ticker or carousel never stops), then one animation frame. Returns the finite animations still running at the bound, as `{ target, path, name, duration, iterations }` (empty: settled; `target` the short form for the warning, `path` the element's own selector; animations inside a dev overlay are left out). */
+/** Wait until the page has settled: loaded, network idle (best effort, 5 s), then every finite animation and transition finished (fade-ins, same 5 s bound), then the DOM unchanged for 300 ms (bounded at 2 s, silently: a ticker or carousel never stops), then one animation frame. Once an animation has finished, the wait keeps watching up to the same bound (a page with no finite animation still returns at once): the same element path + animation name starting again counts as still moving. Returns what runs at the bound plus what restarted, deduped by path + name, as `{ target, path, name, duration, iterations }` (empty: settled; `target` the short form for the warning, `path` the element's own selector; animations inside a dev overlay are left out). */
 async function settle(page) {
   await page.waitForLoadState('load');
   await page.waitForLoadState('networkidle', { timeout: SETTLE_MS }).catch(() => {});
@@ -226,13 +226,7 @@ async function settle(page) {
     // document.getAnimations() leaves out animations inside shadow roots (web components): read each open root too.
     const roots = (node = document) => [node, ...[...node.querySelectorAll('*')].flatMap((e) => (e.shadowRoot ? roots(e.shadowRoot) : []))];
     const all = () => [...new Set(roots().flatMap((r) => r.getAnimations()))]; // a Set: a browser whose document.getAnimations() includes shadow-root animations must not list them twice
-    const deadline = performance.now() + limit;
-    // Empty is only believed after a short beat: a timer that starts the next animation (a carousel) fires just after the last one's `finished`, so for a moment nothing runs.
-    for (let a = finite(); performance.now() < deadline; a = finite()) {
-      if (a.length) await Promise.race([Promise.allSettled(a.map((x) => x.finished)), new Promise((r) => setTimeout(r, 250))]);
-      else { await new Promise((r) => setTimeout(r, gap)); if (!finite().length) break; }
-    }
-    return finite().map((a) => {
+    const describe = (a) => {
       const e = a.effect?.target;
       const t = a.effect?.getTiming();
       const cls = typeof e?.className === 'string' ? e.className.trim().split(/\s+/)[0] : '';
@@ -243,7 +237,33 @@ async function settle(page) {
         duration: Math.round(Number(t?.duration) || 0),
         iterations: t?.iterations ?? 1,
       };
-    });
+    };
+    const keyOf = (d) => `${d.path}\n${d.name}`;
+    const deadline = performance.now() + limit;
+    // Once something has finished the wait runs to the bound (a carousel's timer fires seconds after the last slide ended): the same path + name starting again is "restarted", a different animation object each time, so matched by key, not identity. Nothing finished and nothing running: break after the gap.
+    const tracked = new Map(); // animation -> its description, read while it ran (its target may be gone later)
+    const finished = new Set();
+    const restarted = new Map();
+    const sample = () => {
+      for (const [a, d] of tracked) if (a.playState !== 'running' && !finished.has(keyOf(d))) finished.add(keyOf(d));
+      const now = finite();
+      for (const a of now) {
+        if (tracked.has(a)) continue;
+        const d = describe(a);
+        tracked.set(a, d);
+        if (finished.has(keyOf(d)) && !restarted.has(keyOf(d))) restarted.set(keyOf(d), d);
+      }
+      return now;
+    };
+    for (let a = sample(); performance.now() < deadline; a = sample()) {
+      if (a.length) await Promise.race([Promise.allSettled(a.map((x) => x.finished)), new Promise((r) => setTimeout(r, 250))]);
+      else if (finished.size) await new Promise((r) => setTimeout(r, gap));
+      else { await new Promise((r) => setTimeout(r, gap)); if (!sample().length && !finished.size) break; }
+    }
+    const out = new Map();
+    for (const a of sample()) { const d = describe(a); if (!out.has(keyOf(d))) out.set(keyOf(d), d); }
+    for (const [k, d] of restarted) if (!out.has(k)) out.set(k, d);
+    return [...out.values()];
   }, { limit: SETTLE_MS, gap: GAP_MS, overlay: DEV_OVERLAY_SELECTOR, unstableId: { source: UNSTABLE_ID.source, flags: UNSTABLE_ID.flags } }).catch(() => []);
   // A re-render after a server action can leave the page briefly without its <title> or text: wait until nothing in the document, <head> included, has changed for QUIET_MS.
   await page.evaluate(({ quiet, max }) => new Promise((resolve) => {

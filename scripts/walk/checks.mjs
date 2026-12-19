@@ -504,8 +504,8 @@ export function planChecks(widths) {
 }
 
 /**
- * 2.2.2: finite animations still running when `settle` gave up at its 5 s bound (a carousel or ticker that restarts one every
- * few seconds) are moving content that starts by itself and lasts past 5 s. One needs-human finding per element path and animation name, the
+ * 2.2.2: finite animations still running when `settle` gave up at its 5 s bound, or that finished and started again (same path + name) within it (a carousel or ticker that restarts one every
+ * few seconds, even with a gap between) are moving content that starts by itself and lasts past 5 s. One needs-human finding per element path and animation name, the
  * message naming the animation. The target is the selector path (`path`, see `settle`): identical siblings share `parent > tag`, so a rotation is one finding
  * whichever badge is mid-animation, while siblings running another animation are their own findings (the finding id includes the name). A pseudo-element animation targets its host element. Endless animations never reach here (spinners are not flagged).
  * @param {{ target: string, path: string, name: string, duration: number }[]} running
