@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { createRequire } from 'node:module';
 import { dirname, join } from 'node:path';
-import { groupNeedsHuman, needsHumanSection, shortTarget, shortTargets, REASON_LABELS, RULE_REASONS } from './needs-human.mjs';
+import { groupNeedsHuman, needsHumanSection, shortTarget, shortTargets, MAX_EXAMPLE, REASON_LABELS, RULE_REASONS } from './needs-human.mjs';
 
 const f = (rule, target, reason, severity = 'needs-human') => ({ id: `${rule}${target}${reason}${Math.random()}`, rule, target, severity, ...(reason ? { measured: { reason } } : {}) });
 
@@ -105,9 +105,46 @@ test('shortTargets: examples that differ only in their first step keep that step
   const c = `.list-item.motion:nth-child(2) > ${mid} > .h5`;
   const out = shortTargets([a, b, c]);
   assert.equal(new Set(out).size, 3);
-  for (const o of out) assert.ok(o.length <= 80, o);
+  for (const o of out) assert.ok(o.length <= MAX_EXAMPLE, o);
   assert.equal(out[0], '.list-item:nth-child(1) > … > .h5');
   assert.equal(out[2], '.list-item:nth-child(2) > … > .h5');
+});
+
+const MID = '.middle-step-one-long-name > .middle-step-two-long-name > .middle-step-three-long-name';
+
+test('shortTargets: each example keeps only the head it needs against the others', () => {
+  const a = `.outer-wrapper-name > .panel-p > ${MID} > .t`;
+  const b = `.outer-wrapper-name > .panel-q > ${MID} > .t`;
+  const c = `.other-wrapper-name > .panel-p > ${MID} > .t`;
+  const out = shortTargets([a, b, c]);
+  assert.deepEqual(out, ['.outer-wrapper-name > .panel-p > … > .t', '.outer-wrapper-name > .panel-q > … > .t', '.other-wrapper-name > … > .t']);
+});
+
+test('shortTargets: two separate clash pairs in one row are both shortened', () => {
+  const out = shortTargets([`.aa-wrapper > .p1 > ${MID} > .t`, `.aa-wrapper > .p2 > ${MID} > .t`, `.bb-wrapper > .q1 > ${MID} > .u`, `.bb-wrapper > .q2 > ${MID} > .u`]);
+  assert.equal(new Set(out).size, 4);
+  for (const o of out) assert.ok(o.length <= MAX_EXAMPLE && o.includes('…'), o);
+});
+
+test('shortTargets: a shallow example does not stop a deep one from being shortened', () => {
+  const deep1 = `.list-item:nth-child(1) > ${MID} > .h5`;
+  const deep2 = `.list-item:nth-child(2) > ${MID} > .h5`;
+  const shallow = '.short-parent-name > .short-child-name';
+  const out = shortTargets([deep1, deep2, shallow, shallow.replace('parent', 'mother')]);
+  assert.equal(out[0], '.list-item:nth-child(1) > … > .h5');
+  assert.equal(out[1], '.list-item:nth-child(2) > … > .h5');
+  assert.equal(out[2], shallow);
+});
+
+test('shortTargets: the quoted element name stays on head + tail examples', () => {
+  const out = shortTargets([`.list-item:nth-child(1) > ${MID} > .h5 "Read more"`, `.list-item:nth-child(2) > ${MID} > .h5 "Read more"`]);
+  assert.deepEqual(out, ['.list-item:nth-child(1) > … > .h5 "Read more"', '.list-item:nth-child(2) > … > .h5 "Read more"']);
+});
+
+test('shortTargets: a shadow-root step (` >>> `) is one step, not split', () => {
+  const out = shortTargets([`#host-one > ${MID} >>> .inner-a > .t`, `#host-two > ${MID} >>> .inner-a > .t`]);
+  assert.equal(new Set(out).size, 2);
+  for (const o of out) assert.ok(o.length <= MAX_EXAMPLE && o.includes('… >'), o);
 });
 
 test('section: long example selectors are shortened in the table only', () => {
