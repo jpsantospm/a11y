@@ -4,7 +4,7 @@ import { summarize, findingsCountText } from './run.mjs';
 
 const f = (over) => ({ id: Math.random().toString(), source: 'axe', rule: 'x', severity: 'required', checkpoint: 'c', width: 320, message: 'm', target: 't', wcag: [], ...over });
 const opts = { flow: 'f', date: '2026-01-01', widths: [320] };
-const top = (md) => md.split('## Top items')[1].split('## What was NOT')[0].trim().split('\n').filter(Boolean);
+const top = (md) => md.split('## Top items')[1].split('\n## ')[0].trim().split('\n').filter(Boolean);
 
 test('top items: required first, axe incomplete grouped per rule, counts intact', () => {
   const inc = Array.from({ length: 28 }, () => f({ rule: 'color-contrast', severity: 'needs-human', message: 'axe could not decide: contrast' }));
@@ -55,4 +55,13 @@ test('a contrast finding shows what axe measured, a single one in its item line'
   const md = summarize([f({ rule: 'color-contrast', message: 'Elements must meet contrast', measured }), f({ rule: 'image-alt' })], opts);
   assert.ok(top(md).some((l) => l.includes('Elements must meet contrast (#777777 on #ffffff, 4.48:1 (needs 4.5:1), 16px normal) — `t`')));
   assert.ok(!top(md).some((l) => l.includes('image-alt') && l.includes('(#')));
+});
+
+test('summary lists needs-human findings as one row per rule and reason, and nothing when there are none', () => {
+  const nh = (target, reason) => f({ rule: 'color-contrast', severity: 'needs-human', target, measured: { reason } });
+  const md = summarize([nh('.a', 'bgGradient'), nh('.b', 'bgGradient'), f({ rule: 'aria-x', severity: 'needs-human', target: '#z' })], opts);
+  const section = md.split('## Needs a person')[1].split('## What was NOT')[0];
+  assert.match(section, /\| color-contrast \| text on a gradient \| 2 \| 2 \| `\.a`, `\.b` \|/);
+  assert.match(section, /\| aria-x \|  \| 1 \| 1 \| `#z` \|/);
+  assert.ok(!summarize([f({})], opts).includes('Needs a person'));
 });
