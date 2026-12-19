@@ -1,7 +1,7 @@
 // @ts-check
 // `a11y cards`: a walk run's findings as Markdown card drafts, one per rule + component. Talks to no tracker and no network: the agent shows the drafts and creates the cards.
 import { createHash } from 'node:crypto';
-import { existsSync, readdirSync, readFileSync } from 'node:fs';
+import { existsSync, readdirSync, readFileSync, statSync } from 'node:fs';
 import { basename, join, resolve } from 'node:path';
 import { parseArgs } from 'node:util';
 import { runIfMain } from './cli.mjs';
@@ -35,13 +35,14 @@ const squash = (/** @type {string} */ s) => s.replace(/\s+/g, ' ').trim();
 const clip = (/** @type {string} */ s, n = 80) => (s.length > n ? `${s.slice(0, n - 1)}…` : s);
 
 /**
- * Text from a finding (a page can put anything in a target or a message) made inert in a card. In a code span: `{{`/`}}` go (no fake agent marker),
- * backticks become `'` (the span cannot be closed early), newlines collapse, `<` becomes `‹` (no tag). A code span is not linkified by GitHub, GitLab, Jira or Huly (`@user`, `#123` stay text).
+ * Text from a finding (a page can put anything in a target or a message) made inert in a card. In a code span: every `{` and `}` becomes the fullwidth `｛` `｝`
+ * (no `{{AGENT:` marker, however the page splits it), backticks become `'` (the span cannot be closed early), newlines collapse, `<` becomes `‹` (no tag), an empty text shows `(empty)`.
+ * A code span is not linkified by GitHub, GitLab, Jira or Huly (`@user`, `#123` stay text).
  */
 const code = (/** @type {string} */ t) => `\`${plain(t)}\``;
-/** The same text for a title, which has no code span: as `code` without the span, with a zero-width space after `@` and `#` so no tracker links a mention or a reference. */
-const plain = (/** @type {string} */ t) => squash(String(t)).replace(/\{\{+|\}\}+/g, '').replace(/`/g, "'").replace(/</g, '‹');
-const title_ = (/** @type {string} */ t) => plain(t).replace(/[@#]/g, '$&\u200b');
+const plain = (/** @type {string} */ t) => squash(String(t)).replace(/\{/g, '｛').replace(/\}/g, '｝').replace(/`/g, "'").replace(/</g, '‹') || '(empty)';
+/** The same text for a title, which is no code span: as `plain`, plus `[` `]` become fullwidth `［` `］` (no link or image, and no backslashes to show badly in a tracker that does not read them), and a zero-width space after `@` and `#` so no tracker links a mention or a reference. */
+const title_ = (/** @type {string} */ t) => plain(t).replace(/\[/g, '［').replace(/\]/g, '］').replace(/[@#]/g, '$&\u200b');
 
 /** Fill `{{name}}` tokens the script knows; `{{AGENT: …}}` markers stay. */
 const fill = (/** @type {string} */ tpl, /** @type {Record<string, string>} */ v) => tpl.replace(/\{\{(\w+)\}\}/g, (m, k) => v[k] ?? m);
@@ -125,7 +126,11 @@ export async function main(argv = process.argv.slice(2), { stdout = process.stdo
   if (!flows.length && !lintPaths.length) { stderr.write(`a11y cards: no walk output${dir ? ` in ${dir}` : ''} and no lint report. Run \`a11y walk\`, or pass --lint <report>.\n`); return 2; }
   /** @type {Finding[]} */ const findings = flows.flatMap((n) => { const r = readJson(join(/** @type {string} */ (dir), n, 'findings.json')); return Array.isArray(r) ? r : []; });
   if (lintPaths.length) findings.push(...readLintReportFiles(lintPaths, { target: config?.target }).findings);
-  const date = dir && found.length ? basename(dir) : new Date().toISOString().slice(0, 10);
+  // A lint report is as old as its file: say so, and date a lint-only draft by it. With a walk run the run date stays and the Kit line names the report's date too.
+  const linted = lintPaths.map((p) => ({ path: p, at: statSync(p).mtime }));
+  for (const l of linted) stderr.write(`a11y cards: lint report ${l.path}, modified ${l.at.toISOString()}\n`);
+  const lintDay = linted.length ? new Date(Math.max(...linted.map((l) => l.at.getTime()))).toISOString().slice(0, 10) : null;
+  const date = found.length && dir ? `${basename(dir)}${lintDay ? ` (lint report of ${lintDay})` : ''}` : lintDay ?? new Date().toISOString().slice(0, 10);
   const cards = buildCards(findings, { commit, date });
   const manual = manualChecksCard(findings, flows.filter((n) => existsSync(join(/** @type {string} */ (dir), n, 'summary.md'))).map((n) => `${n}/summary.md`));
   const optional = findings.filter((f) => f.severity === SEVERITY.OPTIONAL).length;
