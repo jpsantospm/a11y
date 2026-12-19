@@ -50,8 +50,16 @@ export function groupNeedsHuman(findings) {
     .sort((a, b) => b.findings - a.findings || a.rule.localeCompare(b.rule) || String(a.reason).localeCompare(String(b.reason)));
 }
 
-const cell = (/** @type {string} */ s) => s.replace(/\|/g, '\\|').replace(/\n/g, ' ');
-const code = (/** @type {string} */ s) => `\`${cell(s).replace(/`/g, "'")}\``;
+const cell = (/** @type {string} */ s) => s.replace(/\\/g, '\\\\').replace(/\|/g, '\\|').replace(/\s*\n\s*/g, ' ');
+const html = (/** @type {string} */ s) => s.replace(/[&<>|\\]/g, (c) => `&#${c.charCodeAt(0)};`);
+
+/** A target as a code span that cannot end its table cell: a pipe is the one character a cell cannot hold in a code span (backslashes before it confuse the splitter), so such a target goes in `<code>` with entities; a backtick gets a longer fence. */
+const code = (/** @type {string} */ target) => {
+  const s = target.replace(/\s*\n\s*/g, ' ');
+  if (s.includes('|')) return `<code>${html(s)}</code>`;
+  const fence = '`'.repeat(Math.max(0, ...(s.match(/`+/g) ?? []).map((r) => r.length)) + 1);
+  return /^`|`$/.test(s) ? `${fence} ${s} ${fence}` : `${fence}${s}${fence}`;
+};
 
 /**
  * The "Needs a person" section of summary.md: one table row per group; empty when nothing needs a person.

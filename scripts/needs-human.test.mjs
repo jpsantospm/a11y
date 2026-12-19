@@ -34,5 +34,22 @@ test('section: a table row per group, pipes escaped; empty with nothing to decid
   assert.deepEqual(needsHumanSection([f('x', '.a', undefined, 'required')]), []);
   const md = needsHumanSection([f('color-contrast', 'a[href|="x"]', 'bgGradient')]).join('\n');
   assert.match(md, /^## Needs a person/);
-  assert.match(md, /\| color-contrast \| text on a gradient \| 1 \| 1 \| `a\[href\\\|="x"\]` \|/);
+  assert.match(md, /\| color-contrast \| text on a gradient \| 1 \| 1 \| <code>a\[href&#124;="x"\]<\/code> \|/);
+});
+
+const rowOf = (target) => needsHumanSection([f('x', target)]).find((l) => l.startsWith('| x'));
+// A GFM table cell ends at the first `|` that is not part of `\X` (cmark-gfm reads `\\` as a pair).
+const cellsOf = (row) => row.match(/(?:\\.|[^|\\])+/g).length;
+
+test('section: a target with a backslash and a pipe keeps the row at five cells', () => {
+  const row = rowOf('#a\\|b');
+  assert.equal(cellsOf(row), 5);
+  assert.ok(row.includes('<code>#a&#92;&#124;b</code>'));
+});
+
+test('section: a plain target stays a plain code span; backticks and newlines do not break it', () => {
+  assert.ok(rowOf('.hero h1').endsWith('| `.hero h1` |'));
+  assert.ok(rowOf('a[title="x`y"]').endsWith('| ``a[title="x`y"]`` |'));
+  assert.ok(rowOf('`a`').endsWith('| `` `a` `` |'));
+  assert.ok(rowOf('a\nb').endsWith('| `a b` |'));
 });
