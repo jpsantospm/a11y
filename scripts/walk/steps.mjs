@@ -225,7 +225,7 @@ async function settle(page) {
     };
     // document.getAnimations() leaves out animations inside shadow roots (web components): read each open root too.
     const roots = (node = document) => [node, ...[...node.querySelectorAll('*')].flatMap((e) => (e.shadowRoot ? roots(e.shadowRoot) : []))];
-    const all = () => roots().flatMap((r) => r.getAnimations());
+    const all = () => [...new Set(roots().flatMap((r) => r.getAnimations()))]; // a Set: a browser whose document.getAnimations() includes shadow-root animations must not list them twice
     const deadline = performance.now() + limit;
     // Empty is only believed after a short beat: a timer that starts the next animation (a carousel) fires just after the last one's `finished`, so for a moment nothing runs.
     for (let a = finite(); performance.now() < deadline; a = finite()) {

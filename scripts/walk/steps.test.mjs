@@ -452,3 +452,12 @@ test('the path of an element in a shadow root goes through its host, joined with
     assert.deepEqual((await stepper.run({ scan: 'p' })).running.map((r) => r.path).sort(), ['#s > foreignObject', '#w >>> #x', '#x']);
   });
 });
+
+test('a shadow-root animation that document.getAnimations() also returns (as another browser may) is listed once', async (t) => {
+  if (skip) return t.skip(skip);
+  PAGES['/twice'] = html('t', '<h1>T</h1><my-widget id="w"></my-widget><script>const root = document.getElementById("w").attachShadow({ mode: "open" }); root.innerHTML = "<div id=x>x</div>"; const el = root.getElementById("x"); const go = () => el.animate([{opacity:0.9},{opacity:1}], 400).finished.then(go, go); go(); const own = document.getAnimations.bind(document); document.getAnimations = () => [...own(), ...root.getAnimations()];</script>');
+  await withStepper({}, async (stepper) => {
+    await stepper.run({ goto: '/twice' });
+    assert.deepEqual((await stepper.run({ scan: 't' })).running.map((r) => r.path), ['#w >>> #x']);
+  });
+});
