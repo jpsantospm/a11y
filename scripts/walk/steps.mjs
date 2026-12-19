@@ -203,18 +203,29 @@ async function settle(page) {
     // Re-read until nothing finite is left: a finished fade can start the next one. Endless animations (spinners) are left running.
     // Dev overlays are not the app (decisions, 2026-12-18): their animations neither hold the wait nor get listed. `closest` stops at a shadow root, so climb out through its host.
     const inOverlay = (el) => { for (let n = el; n; n = n.getRootNode().host) if (n.closest(overlay)) return true; return false; };
-    const finite = () => document.getAnimations().filter((a) => a.playState === 'running' && Number.isFinite(a.effect?.getComputedTiming().endTime) && !(a.effect.target && inOverlay(a.effect.target)));
-    // The element's own selector: from the nearest ancestor with a stable id, else from <html>, each step tag + :nth-of-type when it has same-tag siblings (no class names: CSS-module hashes change per build).
+    const finite = () => all().filter((a) => a.playState === 'running' && Number.isFinite(a.effect?.getComputedTiming().endTime) && !(a.effect.target && inOverlay(a.effect.target)));
+    // The element's selector path, stable across runs: from the nearest ancestor with a stable id, else from the root, each ancestor step tag + :nth-of-type when it has same-tag siblings; the animating element's own step never has it (a rotation moves between identical siblings, so they share `parent > tag`). No class names (CSS-module hashes change per build). Inside a shadow root the path continues from the host, joined with ' >>> '. `localName` keeps SVG camelCase (`linearGradient`).
     const pathOf = (el) => {
       const id = new RegExp(unstableId.source, unstableId.flags);
-      const parts = [];
-      for (let n = el; n && n.nodeType === 1; n = n.parentElement) {
-        if (n.id && !id.test(n.id) && n.getRootNode().getElementById?.(n.id) === n) { parts.unshift('#' + CSS.escape(n.id)); break; }
-        const same = n.parentElement ? [...n.parentElement.children].filter((x) => x.tagName === n.tagName) : [];
-        parts.unshift(n.tagName.toLowerCase() + (same.length > 1 ? `:nth-of-type(${same.indexOf(n) + 1})` : ''));
+      const chunks = [];
+      let own = true;
+      for (let start = el; start;) {
+        const root = start.getRootNode();
+        const parts = [];
+        for (let n = start; n && n.nodeType === 1; n = n.parentElement) {
+          if (n.id && !id.test(n.id) && root.getElementById?.(n.id) === n) { parts.unshift('#' + CSS.escape(n.id)); own = false; break; }
+          const same = n.parentElement ? [...n.parentElement.children].filter((x) => x.localName === n.localName) : [];
+          parts.unshift(n.localName + (!own && same.length > 1 ? `:nth-of-type(${same.indexOf(n) + 1})` : ''));
+          own = false;
+        }
+        chunks.unshift(parts.join(' > '));
+        start = root.host ?? null;
       }
-      return parts.join(' > ');
+      return chunks.join(' >>> ');
     };
+    // document.getAnimations() leaves out animations inside shadow roots (web components): read each open root too.
+    const roots = (node = document) => [node, ...[...node.querySelectorAll('*')].flatMap((e) => (e.shadowRoot ? roots(e.shadowRoot) : []))];
+    const all = () => roots().flatMap((r) => r.getAnimations());
     const deadline = performance.now() + limit;
     // Empty is only believed after a short beat: a timer that starts the next animation (a carousel) fires just after the last one's `finished`, so for a moment nothing runs.
     for (let a = finite(); performance.now() < deadline; a = finite()) {

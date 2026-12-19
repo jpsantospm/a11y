@@ -505,14 +505,15 @@ export function planChecks(widths) {
 
 /**
  * 2.2.2: finite animations still running when `settle` gave up at its 5 s bound (a carousel or ticker that restarts one every
- * few seconds) are moving content that starts by itself and lasts past 5 s. One needs-human finding per element, named by its
- * first animation; the target is the element's own selector path (`path`, see `settle`), so siblings are separate findings (a pseudo-element animation targets its host element). Endless animations never reach here (spinners are not flagged).
+ * few seconds) are moving content that starts by itself and lasts past 5 s. One needs-human finding per element path and animation name, the
+ * message naming the animation. The target is the selector path (`path`, see `settle`): identical siblings share `parent > tag`, so a rotation is one finding
+ * whichever badge is mid-animation, while siblings running another animation are their own findings (the finding id includes the name). A pseudo-element animation targets its host element. Endless animations never reach here (spinners are not flagged).
  * @param {{ target: string, path: string, name: string, duration: number }[]} running
  */
 export function checkMotion(running, ctx) {
   const first = new Map();
-  for (const r of running) if (!first.has(r.path)) first.set(r.path, r);
-  return [...first.values()].map((r) => makeFinding(ctx, { source: SOURCE.MOTION, rule: 'still-moving', wcag: ['2.2.2'], severity: SEVERITY.NEEDS_HUMAN, target: r.path, message: `Still moving after 5 s (${r.name}, ${r.duration} ms): if it starts by itself and runs past 5 s beside other content, it needs a pause, stop or hide control (2.2.2)` }));
+  for (const r of running) if (!first.has(`${r.path}\n${r.name}`)) first.set(`${r.path}\n${r.name}`, r);
+  return [...first.values()].map((r) => makeFinding(ctx, { source: SOURCE.MOTION, rule: 'still-moving', wcag: ['2.2.2'], severity: SEVERITY.NEEDS_HUMAN, target: r.path, idTarget: `${r.path} (${r.name})`, message: `Still moving after 5 s (${r.name}, ${r.duration} ms): if it starts by itself and runs past 5 s beside other content, it needs a pause, stop or hide control (2.2.2)` }));
 }
 
 /**
