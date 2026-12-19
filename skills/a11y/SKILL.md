@@ -30,7 +30,7 @@ Load the mode file only when it runs. `a11y <mode>` runs it directly. A mode the
 
 | Mode | When | File |
 |---|---|---|
-| `setup` | Once per project: seven or eight questions, config, the stack's lint | `modes/setup.md` |
+| `setup` | Once per project: six or seven questions, config, the stack's lint | `modes/setup.md` |
 | `audit` | After setup: static audit, walk chunks, summary; writes `ACCESSIBILITY.md` (audit and plan files only with `docs.findingsFiles`) | `modes/audit.md` |
 | `walk <chunk>` | Walk chosen flows in a real browser; drafts the statement after the first chunk (Full; Middle when a contract asks) | `modes/walk.md` |
 | `gate` | Findings report (`FOUND:`), optional known-failures baseline, CI job, definition of done | `modes/gate.md` |
