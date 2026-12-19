@@ -120,9 +120,20 @@ test('selectFlows: localized runs are selected as any flow, by their id <id>@<lo
   const config = { locales: { pt: { pathPrefix: '/pt' } }, flows: [{ id: 'home', priority: 'main', locales: ['pt'], steps: [] }, { id: 'b', priority: 'backlog', steps: [] }] };
   assert.deepEqual(selectFlows(config, 'all').map((f) => f.id), ['home', 'home@pt', 'b']);
   assert.deepEqual(selectFlows(config, 'main').map((f) => f.id), ['home', 'home@pt']);
-  assert.deepEqual(selectFlows(config, ['home']).map((f) => f.id), ['home']);
   assert.deepEqual(selectFlows(config, ['home@pt']).map((f) => f.id), ['home@pt']);
   assert.throws(() => selectFlows(config, ['home@nl']), /Flow "home@nl" is not in the config/);
+});
+
+test('selectFlows: a config flow id selects the flow and every locale it lists; <id>@<locale> only that one', () => {
+  const config = { locales: { pt: { pathPrefix: '/pt' }, fr: { pathPrefix: '/fr' } }, flows: [{ id: 'home', priority: 'main', locales: ['pt', 'fr'], steps: [] }, { id: 'b', priority: 'backlog', steps: [] }] };
+  const ids = (sel) => selectFlows(config, sel).map((f) => f.id);
+  assert.deepEqual(ids(['home']), ['home', 'home@pt', 'home@fr']);
+  assert.deepEqual(ids(['home@fr']), ['home@fr']);
+  assert.deepEqual(ids(['b']), ['b']);
+  assert.deepEqual(ids(['home', 'home@pt']), ['home', 'home@pt', 'home@fr']);
+  assert.deepEqual(ids(['home@pt', 'home']), ['home@pt', 'home', 'home@fr']);
+  assert.deepEqual(ids(['b', 'home@fr']), ['b', 'home@fr']);
+  assert.throws(() => selectFlows(config, ['home', 'zzz']), /Flow "zzz" is not in the config/);
 });
 
 test('docs.findingsFiles defaults to false after load; tracker stays absent', () => {

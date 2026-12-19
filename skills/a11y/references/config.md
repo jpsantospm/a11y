@@ -98,7 +98,7 @@ A region that shows data computed from the mock's dates, even a legend or summar
 
 ## Locales
 
-For a site in several languages, write each flow once. The top-level `locales` object has one entry per locale tag; a flow that lists tags in its `locales` is walked as it is and once more per tag, as `<id>@<tag>` (`home` and `home@pt`). The plain run is unchanged, so its known failures and snapshots keep matching. The localized run is an ordinary flow for everything else: findings, evidence folder, ARIA snapshot files (`<docs.snapshots>/home@pt/`), known failures, `--flows` / `--flow` (`home` selects the plain run, `home@pt` the localized one; `main` and `all` include both) and `priority`.
+For a site in several languages, write each flow once. The top-level `locales` object has one entry per locale tag; a flow that lists tags in its `locales` is walked as it is and once more per tag, as `<id>@<tag>` (`home` and `home@pt`). The plain run is unchanged, so its known failures and snapshots keep matching. The localized run is an ordinary flow for everything else: findings, evidence folder, ARIA snapshot files (`<docs.snapshots>/home@pt/`), known failures, `--flows` / `--flow` (`home` selects the plain run and every locale it lists, `home@pt` only the localized one; `main` and `all` include both) and `priority`.
 
 A locale needs at least one of:
 

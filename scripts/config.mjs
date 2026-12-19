@@ -43,13 +43,19 @@ export function loadConfig(path) {
   return withDefaults(config); // deliberate second pass: validateConfig works on a copy, so the defaults are applied here
 }
 
-/** Flows to walk: 'all', 'main' (priority main), or an array of ids; a localized run is selected by its id `<id>@<locale>`, and `all` and `main` include them. `source` names the config in the error.
+/** Flows to walk: 'all', 'main' (priority main), or an array of ids. A config flow id selects that flow and every locale run it lists (`<id>` and `<id>@<locale>`, as a full walk does); `<id>@<locale>` selects only that run. Each run once, in the order first named (a flow's own runs in config order). `source` names the config in the error.
  * @param {Config} config @param {'all' | 'main' | string[]} selection @param {string} [source] @returns {Flow[]} */
 export function selectFlows(config, selection, source = 'the config') {
   const all = localizedFlows(config);
   if (selection === 'all') return all;
   if (selection === 'main') return all.filter((f) => f.priority === 'main');
-  return selection.map((id) => all.find((f) => f.id === id) ?? (() => { throw new Error(`Flow "${id}" is not in ${source}`); })());
+  const picked = new Set();
+  for (const id of selection) {
+    const matches = all.filter((f) => f.id === id || (f.locale && f.id === `${id}@${f.locale.tag}`));
+    if (!matches.length) throw new Error(`Flow "${id}" is not in ${source}`);
+    for (const f of matches) picked.add(f);
+  }
+  return [...picked];
 }
 
 /** Environment variable names the flows need: the `valueEnv` of fill steps (also in setup flows).
