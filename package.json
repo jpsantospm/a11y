@@ -12,6 +12,7 @@
     "bin",
     "scripts",
     "schema",
+    "skills/a11y/templates/card.md",
     "!**/*.test.mjs",
     "!**/*.test-helper.mjs",
     "!**/__fixtures__"
