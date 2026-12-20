@@ -126,14 +126,18 @@ test('shortTargets: two separate clash pairs in one row are both shortened', () 
   for (const o of out) assert.ok(o.length <= MAX_EXAMPLE && o.includes('…'), o);
 });
 
-test('shortTargets: a shallow example does not stop a deep one from being shortened', () => {
+test('shortTargets: a shallow example that clashes does not stop a deep one from being shortened', () => {
   const deep1 = `.list-item:nth-child(1) > ${MID} > .h5`;
   const deep2 = `.list-item:nth-child(2) > ${MID} > .h5`;
-  const shallow = '.short-parent-name > .short-child-name';
-  const out = shortTargets([deep1, deep2, shallow, shallow.replace('parent', 'mother')]);
+  const tail = '.shallow-child-name-that-is-quite-long-indeed';
+  const shallow1 = `.first-shallow-parent-name-quite-long > ${tail}`;
+  const shallow2 = `.second-shallow-parent-name-quite-long > ${tail}`;
+  assert.ok(shallow1.length > MAX_EXAMPLE);
+  assert.equal(shortTarget(shallow1), shortTarget(shallow2));
+  const out = shortTargets([deep1, deep2, shallow1, shallow2]);
+  assert.equal(new Set(out).size, 4);
   assert.equal(out[0], '.list-item:nth-child(1) > … > .h5');
   assert.equal(out[1], '.list-item:nth-child(2) > … > .h5');
-  assert.equal(out[2], shallow);
 });
 
 test('shortTargets: the quoted element name stays on head + tail examples', () => {

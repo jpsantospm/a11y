@@ -163,11 +163,12 @@ export function shortTargets(targets, max = MAX_EXAMPLE) {
   for (let k = 1; k <= longest; k++) {
     for (const trim of [true, false]) {
       const fix = (/** @type {string} */ x) => (trim ? firstClass(x) : x);
-      const cand = split.map((s, n) => (heads[n] + 1 + k >= s.steps.length ? null : `${s.steps.slice(0, heads[n] + 1).map(fix).join(' > ')} > … > ${s.steps.slice(-k).map(fix).join(' > ')}${s.name}`));
-      if (cand.includes(null)) continue;
-      const strs = /** @type {string[]} */ (cand);
+      // an example too short for head + tail keeps its own tail form (or the full selector)
+      const strs = split.map((s, n) => (heads[n] + 1 + k >= s.steps.length ? shortWith(targets[clash[n]], k, trim) : `${s.steps.slice(0, heads[n] + 1).map(fix).join(' > ')} > … > ${s.steps.slice(-k).map(fix).join(' > ')}${s.name}`));
+      // …and the full selector when even that collides with another one
+      strs.forEach((x, n) => { if (heads[n] + 1 + k >= split[n].steps.length && strs.some((y, m) => m !== n && y === x)) strs[n] = targets[clash[n]]; });
       const rest = out.filter((_, j) => !clash.includes(j));
-      if (strs.every((x) => x.length <= max) && new Set([...strs, ...rest]).size === strs.length + rest.length) { clash.forEach((i, n) => { out[i] = strs[n]; }); return out; }
+      if (strs.every((x, n) => x.length <= max || heads[n] + 1 + k >= split[n].steps.length) && new Set([...strs, ...rest]).size === strs.length + rest.length) { clash.forEach((i, n) => { out[i] = strs[n]; }); return out; }
     }
   }
   // too long for the limit, but still shorter than the full selector
