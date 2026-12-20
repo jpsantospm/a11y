@@ -138,6 +138,8 @@ test('shortTargets: a shallow example that clashes does not stop a deep one from
   assert.equal(new Set(out).size, 4);
   assert.equal(out[0], '.list-item:nth-child(1) > … > .h5');
   assert.equal(out[1], '.list-item:nth-child(2) > … > .h5');
+  assert.equal(out[2], shallow1);
+  assert.equal(out[3], shallow2);
 });
 
 test('shortTargets: the quoted element name stays on head + tail examples', () => {
