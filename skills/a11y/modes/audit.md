@@ -17,7 +17,7 @@ Needs a person (`SKILL.md` Always, "No person in the loop"). Needs `a11y.config.
 
 The **Conformant?** line uses the WCAG terms (*conformant*, *partially conformant*, *not conformant*) and changes as walks are done (`walk` points here). It, `ACCESSIBILITY.md` and the statement's known gaps read the latest walk results (`findings.json` under `docs.rawOutput`), `flows[].walkedOn` (null reads as not claimed: a walk run with the CLI alone counts once walk mode records it) and the open required manual findings (the count in the release log line), never an audit file:
 
-- **Not claimed:** source only, no flow walked.
+- **Not claimed:** source only, no flow walked, or no flow has `walkedOn`. When `findings.json` exists under `docs.rawOutput` but every `walkedOn` is null, say why on the line: "Not claimed: N flows walked with the CLI, none confirmed in walk mode; run walk mode to record them." You may add what that output would support, marked provisional (the *Partially conformant, provisional* wording below); the verdict stays *not claimed*.
 - **Partially conformant, provisional:** some main flows walked, and required findings are open or main flows are still unwalked. Say which.
 - **Partially conformant:** all main flows walked, required findings still open.
 - **Conformant:** all main flows walked, no open required findings, manual checks done.
