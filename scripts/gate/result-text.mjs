@@ -2,6 +2,7 @@
 // The gate's result as text: one place turns a verdict (verdict.mjs, plain data) into result lines. No I/O.
 import { addedSince, volatileEntries } from './ratchet.mjs';
 import { VERDICT_KINDS, gatedOf } from './verdict.mjs';
+import { fenced, clip, inert } from '../needs-human.mjs';
 import { plural, ROLES, resultLine, section } from '../output.mjs';
 import { SNAPSHOT_STATUS, LISTED_SNAPSHOT_STATUSES, snapshotSummary, missingSnapshotsNote } from '../walk/snapshot.mjs';
 import { CHECK_NAMES, GATE_CHECKS } from '../walk/check-names.mjs';
@@ -20,8 +21,9 @@ import { CHECK_NAMES, GATE_CHECKS } from '../walk/check-names.mjs';
 /** @typedef {{ flow: string, checkpoint: string, rule: string, target: string }} Where  What every finding and known failure has: where a rule broke.
  * @typedef {Where & { id: string }} Entry */
 
-/** @param {Where} f */
-const line = (f) => `  - ${f.rule} at ${f.flow} / ${f.checkpoint}: ${f.target}`;
+/** One finding or entry. A target read from this run's page is fenced (page text; the full target is in findings.json and new-entries.json); a baseline entry's target stays whole (`whole`): a person finds the entry by it.
+ * @param {Where} f @param {boolean} [whole] */
+const line = (f, whole = false) => `  - ${f.rule} at ${f.flow} / ${f.checkpoint}: ${whole ? f.target : fenced(f.target)}`;
 /** @param {Entry} f */
 const lineWithId = (f) => `${line(f)} (id ${f.id})`;
 /** @param {string} text @param {Partial<ResultLine>} [opts] */
@@ -73,7 +75,7 @@ export function unstableLines(unstable) {
   return section([warn(`Unstable (${unstable.length}): seen in only one of two walks, so not failing. Look again if they keep coming back.`),
     ...unstable.flatMap(({ kind, entry: e }) => {
       const text = `  - ${kind === 'new' ? 'new' : 'stale'} ${e.rule} at ${e.flow} / ${e.checkpoint}`;
-      return [plain(text, { view: 'brief' }), plain(`${text}: ${e.target}`, { view: 'full' })];
+      return [plain(text, { view: 'brief' }), plain(`${text}: ${fenced(e.target)}`, { view: 'full' })];
     })]);
 }
 
@@ -88,7 +90,7 @@ function ruleRows(entries) {
   const where = (es) => { const spots = distinct(es, (e) => `${e.flow} / ${e.checkpoint}`); return (spots.length === 1 ? spots : distinct(es, (e) => e.flow)).join(', '); };
   return [...byRule].sort((a, b) => b[1].length - a[1].length || a[0].localeCompare(b[0])).flatMap(([rule, es]) => [
     plain(`  - ${rule}: ${es.length} (${where(es)})`),
-    ...es.map((/** @type {Entry} */ e) => plain(`      ${e.id} at ${e.flow} / ${e.checkpoint}: ${e.target}`, { view: 'full' })),
+    ...es.map((/** @type {Entry} */ e) => plain(`      ${e.id} at ${e.flow} / ${e.checkpoint}: ${fenced(e.target)}`, { view: 'full' })),
   ]);
 }
 
@@ -125,7 +127,7 @@ export function problemLines(groups, flows, problems) {
 
 /** @param {Finding[]} fails @param {string} heading @returns {ResultLine[]} */
 const snapshotDifferences = (fails, heading) => (fails.length ? section([fail(`ARIA snapshot differences (${fails.length}): ${heading}`),
-  ...fails.map((x) => plain(`  - ${x.checkpoint} at ${x.flow} (${x.target}):\n${x.message.split('\n').map((l) => `    ${l}`).join('\n')}`))]) : []);
+  ...fails.map((x) => plain(`  - ${x.checkpoint} at ${x.flow} (${fenced(x.target)}):\n${x.message.split('\n').map((l) => `    ${inert(clip(l, 200))}`).join('\n')}`))]) : []);
 
 /** Snapshots written this run, the summary under --update-snapshots, and the note when there are no snapshot files.
  * @param {SnapshotContext} snapshots @returns {ResultLine[]} */
@@ -192,9 +194,9 @@ function judgedText({ code, newFailures, stale, downgraded, retired, snapshotFai
   if (newFailures.length) out.push(...section([fail(`New required failures (${newFailures.length}): fix them, or add to known-failures with a reason and ticket.`), ...newFailures.map((f) => plain(lineWithId(f)))]));
   out.push(...snapshotDifferences(snapshotFails, 'not known failures. Fix the page, or accept the change with --update-snapshots and review the file in the PR.'),
     ...snapshotLines(c.snapshots), ...orphanLines(c.snapshots.orphans));
-  if (stale.length) out.push(...section([fail(`Stale entries (${stale.length}): no longer found. Remove them from known-failures.`), ...stale.map((f) => plain(line(f)))]));
-  if (downgraded.length) out.push(...section([warn(`${downgraded.length === 1 ? '1 known failure is no longer required (its finding has' : `${downgraded.length} known failures are no longer required (their findings have`} no WCAG criterion in your target): ${downgraded.length === 1 ? 'it no longer gates' : 'they no longer gate'}; remove ${downgraded.length === 1 ? 'it' : 'them'} from ${c.knownFailuresPath}.`), ...downgraded.map((f) => plain(`${line(f)} (now ${f.severity})`))]));
-  if (retired.length) out.push(...section([warn(`${retired.length === 1 ? '1 known failure is' : `${retired.length} known failures are`} for ${retired.length === 1 ? 'a rendered-html rule' : 'rendered-html rules'} now left to axe (${[...new Set(retired.map((f) => `${f.rule} → ${f.axe}`))].join(', ')}): remove ${retired.length === 1 ? 'it' : 'them'} from ${c.knownFailuresPath}.`), ...retired.map((f) => plain(`${line(f)} (now axe ${f.axe})`))]));
+  if (stale.length) out.push(...section([fail(`Stale entries (${stale.length}): no longer found. Remove them from known-failures.`), ...stale.map((f) => plain(line(f, true)))]));
+  if (downgraded.length) out.push(...section([warn(`${downgraded.length === 1 ? '1 known failure is no longer required (its finding has' : `${downgraded.length} known failures are no longer required (their findings have`} no WCAG criterion in your target): ${downgraded.length === 1 ? 'it no longer gates' : 'they no longer gate'}; remove ${downgraded.length === 1 ? 'it' : 'them'} from ${c.knownFailuresPath}.`), ...downgraded.map((f) => plain(`${line(f, true)} (now ${f.severity})`))]));
+  if (retired.length) out.push(...section([warn(`${retired.length === 1 ? '1 known failure is' : `${retired.length} known failures are`} for ${retired.length === 1 ? 'a rendered-html rule' : 'rendered-html rules'} now left to axe (${[...new Set(retired.map((f) => `${f.rule} → ${f.axe}`))].join(', ')}): remove ${retired.length === 1 ? 'it' : 'them'} from ${c.knownFailuresPath}.`), ...retired.map((f) => plain(`${line(f, true)} (now axe ${f.axe})`))]));
   out.push(...unstableLines(unstable), ...volatileLines(judged));
   if (skipped.length) {
     /** @param {KnownFailure} e */

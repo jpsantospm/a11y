@@ -83,8 +83,8 @@ test('summary names the checks run, the checks not run, and the final URL of eac
   });
   assert.match(md, /^Checks run: axe, rendered-html$/m);
   assert.match(md, /^Not run: dialog, structure, keyboard, labels, contrast, reflow, zoom, spacing, motion$/m);
-  assert.match(md, /^Scanned: "home" https:\/\/x.test\/login \(redirected from https:\/\/x.test\/\)$/m);
-  assert.match(md, /^Scanned: "about" https:\/\/x.test\/about$/m);
+  assert.match(md, /^Scanned: "home" `https:\/\/x.test\/login` \(redirected from `https:\/\/x.test\/`\)$/m);
+  assert.match(md, /^Scanned: "about" `https:\/\/x.test\/about`$/m);
 });
 
 test('locator nth is optional; no .first() hides ambiguity', () => {

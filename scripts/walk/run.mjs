@@ -143,7 +143,7 @@ export function summarize(findings, { flow, date, widths, checkpoints = [], skip
     '',
     `Checks run: ${ran.join(', ') || 'none'}`,
     `Not run: ${CHECK_NAMES.filter((n) => !ran.includes(n)).join(', ') || 'none'}`,
-    ...scanned.map((p) => `Scanned: "${p.checkpoint}" ${p.url}${p.title ? ` (title: ${fenced(p.title)})` : ''}${p.from ? ` (redirected from ${p.from})` : ''}${p.queryVaries ? ' (query varies)' : ''}`),
+    ...scanned.map((p) => `Scanned: "${p.checkpoint}" ${fenced(p.url)}${p.title ? ` (title: ${fenced(p.title)})` : ''}${p.from ? ` (redirected from ${fenced(p.from)})` : ''}${p.queryVaries ? ' (query varies)' : ''}`),
     '',
     ...(missingSnapshotsNote(snapshots) ? [missingSnapshotsNote(snapshots), ''] : []),
     ...(errors.length ? ['## Errors', '', 'The flow did not finish. What was found before the error is kept below.', '', ...errors.map((e) => `- ${fenced(e, 300)}`), ''] : []),

@@ -399,7 +399,7 @@ test('a known failure with a position/state selector matches across days and war
   const r = await runGate({ walk: walkOf([fnd]), knownFailures: [known] });
   assert.equal(r.code, 0);
   assert.match(r.output, /1 known failure uses a position or state selector/);
-  assert.match(r.output, /day1 at sign-in \/ cp: li > \.tile/);
+  assert.match(r.output, /day1 at sign-in \/ cp: `li > \.tile`/);
 });
 
 test('main reports every unusable lint report by path and exits 2', async () => {
@@ -533,13 +533,13 @@ test('main: stdout follows the level, result.txt always has the full detail and 
     assert.match(out, /Run with --verbose/);
     assert.doesNotMatch(out, /a1 at static/);
     assert.doesNotMatch(file, /\x1b\[/);
-    assert.match(file, /a1 at static \/ cp: li > a/);
+    assert.match(file, /a1 at static \/ cp: `li > a`/);
     assert.doesNotMatch(file, /--verbose/);
   }
   const { out, file } = await run(['--verbose']);
-  assert.match(out, /a1 at static \/ cp: li > a/);
+  assert.match(out, /a1 at static \/ cp: `li > a`/);
   assert.doesNotMatch(out, /Run with --verbose/);
-  assert.match(file, /a1 at static \/ cp: li > a/);
+  assert.match(file, /a1 at static \/ cp: `li > a`/);
 });
 
 test('the lint hint uses kit.source when set', () => {
