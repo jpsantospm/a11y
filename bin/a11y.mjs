@@ -16,7 +16,7 @@ const require = createRequire(import.meta.url);
 export const COMMANDS = {
   walk: { script: 'scripts/walk/run.mjs', help: 'Walk the config flows in a real browser (--config, --flow [a flow id also walks its locales; <id>@<locale> only that one], --widths, --url, --stack, --quiet, --verbose)' },
   gate: { script: 'scripts/gate/gate.mjs', help: 'The CI gate: walk + lint against the known failures (--lint, --flows, --no-stack, --quiet, --verbose)' },
-  cards: { script: 'scripts/cards.mjs', help: 'Print tracker card drafts (Markdown) from a walk run and/or lint reports: cards [--config, --run <date>, --flow, --dir <run folder>, --lint <report>..., --json]; with no walk output it uses the configured lint report' },
+  cards: { script: 'scripts/cards.mjs', help: 'Print tracker card drafts (Markdown) from a walk run and/or lint reports: cards [--config, --run <date folder YYYY-MM-DD, not a path; exit 2 if it has no walk output>, --flow, --dir <run folder>, --lint <report>..., --json]; with no walk output it uses the configured lint report' },
   detect: { script: 'scripts/static/detect-stack.mjs', help: 'Detect the project stack: detect [project-dir]' },
   validate: { script: 'scripts/static/validate.mjs', help: 'Validate a11y.config.json: validate [path]' },
   triage: { script: 'scripts/static/triage.mjs', help: 'Work out the track from the triage answers' },
