@@ -99,6 +99,7 @@ async function tabWalkInner(page, max) {
   await page.evaluate(() => { document.body.setAttribute('tabindex', '-1'); document.body.focus(); document.body.removeAttribute('tabindex'); });
   const stops = [];
   const seen = new Set();
+  const adhocSeen = new Set();
   for (let n = 0; n < max; n++) {
     await page.keyboard.press('Tab');
     const info = await page.evaluate((ov) => {
@@ -117,6 +118,9 @@ async function tabWalkInner(page, max) {
         const t = getComputedStyle(x);
         if ((t.outlineStyle !== 'none' && parseFloat(t.outlineWidth) > 0 && x.matches(':focus-within')) || (t.boxShadow !== 'none' && x.matches(':focus-within'))) nearby = true;
       }
+      // a stop outside FOCUSABLE (e.g. a scrollable region focusable in Chromium) gets its own identity here, so two look-alike elements are two stops
+      let adhoc = false;
+      if (!e.hasAttribute('data-a11y-i')) { window.__a11yStopN = (window.__a11yStopN || 0) + 1; e.setAttribute('data-a11y-i', 't' + window.__a11yStopN); adhoc = true; }
       const txt = (e.getAttribute('aria-label') || e.textContent || e.getAttribute('placeholder') || '').trim().replace(/\s+/g, ' ').slice(0, 50);
       return {
         el: e.tagName.toLowerCase() + (e.getAttribute('role') ? `[role=${e.getAttribute('role')}]` : '') + (e.id ? '#' + e.id : ''),
@@ -125,7 +129,7 @@ async function tabWalkInner(page, max) {
         offscreen: r.bottom < 0 || r.top > innerHeight || r.right < 0 || r.left > innerWidth,
         top: Math.round(r.top + scrollY), left: Math.round(r.left + scrollX),
         inDialog: !!e.closest('[role=dialog],[role=alertdialog],dialog[open],[aria-modal=true]'),
-        id: e.getAttribute('data-a11y-i'),
+        id: e.getAttribute('data-a11y-i'), adhoc,
       };
     }, DEV_OVERLAY_SELECTOR);
     if (info.overlay) continue;
@@ -133,10 +137,12 @@ async function tabWalkInner(page, max) {
     const key = info.el + info.name + info.href;
     if (seen.has(info.id + key) && n > 3) {
       const reachable = await page.evaluate(([sel, ov]) => [...document.querySelectorAll(sel)].filter((e) => !e.closest(ov) && e.tabIndex >= 0 && !e.disabled && e.getClientRects().length > 0 && getComputedStyle(e).visibility !== 'hidden').length, [FOCUSABLE, DEV_OVERLAY_SELECTOR]);
-      stops.push({ ...info, loop: true, reachable });
+      // stops reached outside FOCUSABLE are reachable too: count them, so reaching them cannot make a full wrap look like a partial one
+      stops.push({ ...info, loop: true, reachable: reachable + adhocSeen.size });
       break;
     }
     seen.add(info.id + key);
+    if (info.adhoc) adhocSeen.add(info.id);
     stops.push(info);
   }
   return stops;

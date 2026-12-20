@@ -65,6 +65,14 @@ test('keyboard trap: focus that cycles between two controls is reported', async 
   assert.equal(has(fs, 'keyboard-trap').severity, 'required');
 });
 
+test('keyboard trap: two look-alike scroll-focusable blocks are two stops, not a loop', async (t) => {
+  if (skip) return t.skip(skip);
+  const pre = '<pre style="width:200px;overflow-x:auto;white-space:pre">const sample = "a long line of code that scrolls sideways past the box edge";</pre>';
+  const links = Array.from({ length: 6 }, (_, i) => `<a href="#l${i}">Link ${i}</a>`).join(' ');
+  const fs = await withPage(`<body><a href="#a">A</a> <a href="#b">B</a> <a href="#c">C</a> <a href="#d">D</a>${pre}${pre}${links}</body>`, (p) => checkKeyboard(p, ctx));
+  assert.equal(has(fs, 'keyboard-trap'), undefined);
+});
+
 test('DOM order vs visual order: CSS reorder of focusables goes to needs-human', async (t) => {
   if (skip) return t.skip(skip);
   const fs = await withPage('<body><div style="display:flex;flex-direction:row-reverse"><button>One</button><button>Two</button></div></body>', (p) => checkKeyboard(p, ctx));
