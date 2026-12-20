@@ -71,6 +71,30 @@ test('keyboard trap: two look-alike scroll-focusable blocks are two stops, not a
   const links = Array.from({ length: 6 }, (_, i) => `<a href="#l${i}">Link ${i}</a>`).join(' ');
   const fs = await withPage(`<body><a href="#a">A</a> <a href="#b">B</a> <a href="#c">C</a> <a href="#d">D</a>${pre}${pre}${links}</body>`, (p) => checkKeyboard(p, ctx));
   assert.equal(has(fs, 'keyboard-trap'), undefined);
+  const stops = await withPage(`<body><a href="#a">A</a> <a href="#b">B</a> <a href="#c">C</a> <a href="#d">D</a>${pre}${pre}${links}</body>`, (p) => tabWalk(p));
+  const pres = stops.filter((s) => s.el === 'pre');
+  assert.equal(pres.length, 2);
+  assert.notEqual(pres[0].id, pres[1].id);
+});
+
+test('keyboard trap: a link added after load is not counted twice, so a full cycle is not a trap', async (t) => {
+  if (skip) return t.skip(skip);
+  const html = `<body><a id="a" href="#a">A</a> <a href="#b">B</a> <a href="#c">C</a> <a href="#d">D</a> <a href="#e">E</a><script>
+    a.addEventListener('focus',()=>{const l=document.createElement('a');l.href='#late';l.textContent='Late';document.body.append(l)},{once:true});
+  </script></body>`;
+  const fs = await withPage(html, (p) => checkKeyboard(p, ctx));
+  assert.equal(has(fs, 'keyboard-trap'), undefined);
+});
+
+test('keyboard trap: a re-walked page still counts its scroll-focusable stops, so a small real trap is found', async (t) => {
+  if (skip) return t.skip(skip);
+  const html = `<body><a href="#a">A</a> <a href="#b">B</a> <a href="#c">C</a> <a href="#d">D</a><pre id="p" style="width:100px;overflow-x:auto;white-space:pre">a long line of code that scrolls sideways past the box edge</pre><a href="#e">E</a><script>
+    p.addEventListener('keydown',e=>{if(e.key==='Tab'&&!e.shiftKey){e.preventDefault();document.querySelector('a').focus()}});
+  </script></body>`;
+  await withPage(html, async (p) => {
+    assert.ok(has(await checkKeyboard(p, ctx), 'keyboard-trap'));
+    assert.ok(has(await checkKeyboard(p, ctx), 'keyboard-trap'));
+  });
 });
 
 test('DOM order vs visual order: CSS reorder of focusables goes to needs-human', async (t) => {
