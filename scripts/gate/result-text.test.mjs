@@ -270,3 +270,9 @@ test('stale entries keep their whole target: a person finds them in the baseline
   const t = text(judged({ code: 1, stale: [f('old', 'r', 'sign-in', 'a "x `y` {z}"')] }), {});
   assert.match(t, /: a "x `y` \{z\}"$/m);
 });
+
+test('an unstable stale entry comes from the baseline: its target is printed whole, a new finding\'s fenced', () => {
+  const t = text(judged({ unstable: [{ kind: 'stale', entry: entry('old', 'sign-in', 'rule-a', 'a "x `y` {z}"') }, { kind: 'new', entry: f('n', 'rule-b', 'sign-in', 'a "x `y`"') }] }), {}, 'full');
+  assert.match(t, /^ {2}- stale rule-a at sign-in \/ cp: a "x `y` \{z\}"$/m);
+  assert.match(t, /^ {2}- new rule-b at sign-in \/ cp: `a "x 'y'"`$/m);
+});
