@@ -10,7 +10,7 @@ import { SEVERITY, SOURCE } from './findings.mjs';
 import { normaliseTarget } from './gate/ratchet.mjs';
 import { lintReportPath } from './gate/ci/fill.mjs';
 import { readLintReportFiles } from './gate/lint-readers.mjs';
-import { groupNeedsHuman, shortTarget } from './needs-human.mjs';
+import { groupNeedsHuman, shortTarget, squash, clip, plain } from './needs-human.mjs';
 import { readJson } from './json.mjs';
 import { flowKitText } from './kit.mjs';
 import { plural } from './output.mjs';
@@ -32,8 +32,6 @@ const hash = (/** @type {string} */ s) => createHash('sha1').update(s).digest('h
 /** The stable key: `<rule>/<severity>/<hash of the component>` (a card is one rule + severity + component, so the key is too). */
 export const keyOf = (/** @type {string} */ rule, /** @type {string} */ severity, /** @type {string} */ component) => `${rule}/${severity}/${hash(component)}`;
 const list = (/** @type {Iterable<string>} */ xs) => [...new Set(xs)].sort();
-const squash = (/** @type {string} */ s) => s.replace(/\s+/g, ' ').trim();
-const clip = (/** @type {string} */ s, n = 80) => (s.length > n ? `${s.slice(0, n - 1)}…` : s);
 
 /**
  * Text from a finding (a page can put anything in a target or a message) made inert in a card. In a code span: every `{` and `}` becomes the fullwidth `｛` `｝`
@@ -41,7 +39,6 @@ const clip = (/** @type {string} */ s, n = 80) => (s.length > n ? `${s.slice(0, 
  * A code span is not linkified by GitHub, GitLab, Jira or Huly (`@user`, `#123` stay text).
  */
 const code = (/** @type {string} */ t) => `\`${plain(t)}\``;
-const plain = (/** @type {string} */ t) => squash(String(t)).replace(/\{/g, '｛').replace(/\}/g, '｝').replace(/`/g, "'").replace(/</g, '‹') || '(empty)';
 /** The same text for a title, which is no code span: as `plain`, plus `[` `]` become fullwidth `［` `］` (no link or image, and no backslashes to show badly in a tracker that does not read them), and a zero-width space after `@` and `#` so no tracker links a mention or a reference. */
 const title_ = (/** @type {string} */ t) => plain(t).replace(/\[/g, '［').replace(/\]/g, '］').replace(/[@#]/g, '$&\u200b');
 

@@ -49,8 +49,8 @@ test('section: a target with a backslash and a pipe keeps the row at five cells'
 
 test('section: a plain target stays a plain code span; backticks and newlines do not break it', () => {
   assert.ok(rowOf('.hero h1').endsWith('| `.hero h1` |'));
-  assert.ok(rowOf('a[title="x`y"]').endsWith('| ``a[title="x`y"]`` |'));
-  assert.ok(rowOf('`a`').endsWith('| `` `a` `` |'));
+  assert.ok(rowOf('a[title="x`y"]').endsWith('| `a[title="x\'y"]` |'));
+  assert.ok(rowOf('`a`').endsWith('| `\'a\'` |'));
   assert.ok(rowOf('a\nb').endsWith('| `a b` |'));
 });
 
