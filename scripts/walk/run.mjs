@@ -8,7 +8,7 @@ import { runIfMain } from '../cli.mjs';
 import { newContext, anchored } from '../clock.mjs';
 import { runChecks, stripOrigin, checkTitles, planChecks, GATE_CHECKS, CHECK_NAMES } from './checks.mjs';
 import { SEVERITIES, DEFAULT_TARGET, measuredText } from '../findings.mjs';
-import { needsHumanSection } from '../needs-human.mjs';
+import { needsHumanSection, fenced, plain, clip } from '../needs-human.mjs';
 import { withSetups, localeContext, localizedFlows } from '../flows.mjs';
 import { stepperFor } from './steps.mjs';
 import { compareSnapshot, snapshotFinding, snapshotPath, orphanSnapshots, snapshotFlagsRefusal, snapshotSummary, hasSnapshotFiles, missingSnapshotsNote, LISTED_SNAPSHOT_STATUSES, SNAPSHOT_STATUS } from './snapshot.mjs';
@@ -143,17 +143,17 @@ export function summarize(findings, { flow, date, widths, checkpoints = [], skip
     '',
     `Checks run: ${ran.join(', ') || 'none'}`,
     `Not run: ${CHECK_NAMES.filter((n) => !ran.includes(n)).join(', ') || 'none'}`,
-    ...scanned.map((p) => `Scanned: "${p.checkpoint}" ${p.url}${p.title ? ` (title: ${p.title})` : ''}${p.from ? ` (redirected from ${p.from})` : ''}${p.queryVaries ? ' (query varies)' : ''}`),
+    ...scanned.map((p) => `Scanned: "${p.checkpoint}" ${p.url}${p.title ? ` (title: ${fenced(p.title)})` : ''}${p.from ? ` (redirected from ${p.from})` : ''}${p.queryVaries ? ' (query varies)' : ''}`),
     '',
     ...(missingSnapshotsNote(snapshots) ? [missingSnapshotsNote(snapshots), ''] : []),
-    ...(errors.length ? ['## Errors', '', 'The flow did not finish. What was found before the error is kept below.', '', ...errors.map((e) => `- ${e}`), ''] : []),
+    ...(errors.length ? ['## Errors', '', 'The flow did not finish. What was found before the error is kept below.', '', ...errors.map((e) => `- ${fenced(e, 300)}`), ''] : []),
     '## Counts',
     '',
     ...SEVERITIES.map((s) => `- ${s}: ${counts[s]}`),
     '',
     '## Top items',
     '',
-    ...(top.length ? top.map((f) => f.grouped ? f.line : `- **${f.severity}** ${f.rule} at "${f.checkpoint}" (${(f.widths?.length ? f.widths : [f.width]).join(', ')}px): ${f.message}${f.measured ? ` (${measuredText(f.measured)})` : ''} — \`${f.target}\`${f.wcag.length ? ` [WCAG ${f.wcag.join(', ')}]` : ''}`) : ['- Nothing found by the automated checks. That is not the same as accessible.']),
+    ...(top.length ? top.map((f) => f.grouped ? f.line : `- **${f.severity}** ${f.rule} at "${f.checkpoint}" (${(f.widths?.length ? f.widths : [f.width]).join(', ')}px): ${plain(clip(f.message, 300))}${f.measured ? ` (${measuredText(f.measured)})` : ''} — ${fenced(f.target)}${f.wcag.length ? ` [WCAG ${f.wcag.join(', ')}]` : ''}`) : ['- Nothing found by the automated checks. That is not the same as accessible.']),
     '',
     ...needsHumanSection(findings),
     '## What was NOT checked',

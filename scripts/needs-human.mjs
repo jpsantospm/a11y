@@ -202,12 +202,20 @@ export function groupNeedsHuman(findings) {
     .sort((a, b) => b.findings - a.findings || a.rule.localeCompare(b.rule) || String(a.reason).localeCompare(String(b.reason)));
 }
 
+export const squash = (/** @type {string} */ s) => s.replace(/\s+/g, ' ').trim();
+export const clip = (/** @type {string} */ s, n = 80) => (s.length > n ? `${s.slice(0, n - 1)}…` : s);
+/** Page text made inert for agent-facing Markdown: braces become fullwidth (no `{{AGENT:` marker), backticks `'`, `<` `‹`, whitespace and newlines collapse; empty shows `(empty)`. */
+export const plain = (/** @type {string} */ t) => squash(String(t)).replace(/\{/g, '｛').replace(/\}/g, '｝').replace(/`/g, "'").replace(/</g, '‹') || '(empty)';
+/** Page text as one capped, single-line code span (`plain` inside backticks). */
+export const fenced = (/** @type {string} */ t, max = MAX_FENCED) => `\`${plain(clip(squash(String(t)), max))}\``;
+export const MAX_FENCED = 160;
+
 const cell = (/** @type {string} */ s) => s.replace(/\\/g, '\\\\').replace(/\|/g, '\\|').replace(/\s*\n\s*/g, ' ');
 const html = (/** @type {string} */ s) => s.replace(/[&<>|\\]/g, (c) => `&#${c.charCodeAt(0)};`);
 
 /** A target as a code span that cannot end its table cell: a pipe is the one character a cell cannot hold in a code span (backslashes before it confuse the splitter), so such a target goes in `<code>` with entities; a backtick gets a longer fence. */
 const code = (/** @type {string} */ target) => {
-  const s = target.replace(/\s*\n\s*/g, ' ');
+  const s = plain(clip(squash(target), MAX_FENCED));
   if (s.includes('|')) return `<code>${html(s)}</code>`;
   const fence = '`'.repeat(Math.max(0, ...(s.match(/`+/g) ?? []).map((r) => r.length)) + 1);
   return /^`|`$/.test(s) ? `${fence} ${s} ${fence}` : `${fence}${s}${fence}`;

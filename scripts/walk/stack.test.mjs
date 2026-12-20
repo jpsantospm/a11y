@@ -62,8 +62,8 @@ test('walk --stack starts the mock and the app from the config, walks each data 
   const { root, file, urls } = await fixture();
   const r = await run(['--config', file, '--stack'], {});
   assert.equal(r.code, 0, r.stderr + r.err + r.stdout);
-  assert.match(summaryOf(root, 'plain'), /title: from-config-base\)/); // stack.app.env reached the app, the base mock answered
-  assert.match(summaryOf(root, 'stated'), /title: from-config-a\)/); // the flow's data state started its own mock
+  assert.match(summaryOf(root, 'plain'), /title: `from-config-base`\)/); // stack.app.env reached the app, the base mock answered
+  assert.match(summaryOf(root, 'stated'), /title: `from-config-a`\)/); // the flow's data state started its own mock
   assert.match(r.stderr, /start app \(base\)/);
   assert.match(r.stderr, /start mock \(a\)/);
   assert.ok(existsSync(join(root, 'raw', readdirSync(join(root, 'raw'))[0], 'walk-logs', 'base-app.log')));
