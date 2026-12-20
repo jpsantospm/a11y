@@ -87,6 +87,7 @@ export async function tabWalk(page, max = 70) {
 async function tabWalkInner(page, max) {
   await page.evaluate(([sel, ov]) => {
     let i = 0;
+    for (const e of document.querySelectorAll('[data-a11y-i^=t]')) e.removeAttribute('data-a11y-i'); // ids from an earlier walk of this page
     for (const e of document.querySelectorAll(sel)) {
       if (e.closest(ov)) continue;
       const s = getComputedStyle(e);
@@ -102,7 +103,7 @@ async function tabWalkInner(page, max) {
   const adhocSeen = new Set();
   for (let n = 0; n < max; n++) {
     await page.keyboard.press('Tab');
-    const info = await page.evaluate((ov) => {
+    const info = await page.evaluate(([ov, sel]) => {
       const e = document.activeElement;
       if (!e || e === document.body) return { body: true };
       if (e.closest(ov)) return { overlay: true }; // a dev overlay is not the app: not a stop
@@ -119,8 +120,9 @@ async function tabWalkInner(page, max) {
         if ((t.outlineStyle !== 'none' && parseFloat(t.outlineWidth) > 0 && x.matches(':focus-within')) || (t.boxShadow !== 'none' && x.matches(':focus-within'))) nearby = true;
       }
       // a stop outside FOCUSABLE (e.g. a scrollable region focusable in Chromium) gets its own identity here, so two look-alike elements are two stops
+      // adhoc = outside FOCUSABLE only: a late-added link is already in the reachable query
       let adhoc = false;
-      if (!e.hasAttribute('data-a11y-i')) { window.__a11yStopN = (window.__a11yStopN || 0) + 1; e.setAttribute('data-a11y-i', 't' + window.__a11yStopN); adhoc = true; }
+      if (!e.hasAttribute('data-a11y-i')) { window.__a11yStopN = (window.__a11yStopN || 0) + 1; e.setAttribute('data-a11y-i', 't' + window.__a11yStopN); adhoc = !e.matches(sel); }
       const txt = (e.getAttribute('aria-label') || e.textContent || e.getAttribute('placeholder') || '').trim().replace(/\s+/g, ' ').slice(0, 50);
       return {
         el: e.tagName.toLowerCase() + (e.getAttribute('role') ? `[role=${e.getAttribute('role')}]` : '') + (e.id ? '#' + e.id : ''),
@@ -131,7 +133,7 @@ async function tabWalkInner(page, max) {
         inDialog: !!e.closest('[role=dialog],[role=alertdialog],dialog[open],[aria-modal=true]'),
         id: e.getAttribute('data-a11y-i'), adhoc,
       };
-    }, DEV_OVERLAY_SELECTOR);
+    }, [DEV_OVERLAY_SELECTOR, FOCUSABLE]);
     if (info.overlay) continue;
     if (info.body) { stops.push({ el: 'body/browser-chrome' }); if (stops.filter((x) => x.el === 'body/browser-chrome').length > 1) break; continue; }
     const key = info.el + info.name + info.href;
