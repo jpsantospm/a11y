@@ -46,19 +46,18 @@ export const NOSCRIPT_RULE = 'noscript-content';
 /** Does an html-validate selector have a `noscript` element step (`html > body > noscript:nth-child(7) > a`)? A class such as `.noscript-note` does not. Only for baseline entries, which keep selectors and no source position. */
 export const hasNoscriptStep = (/** @type {string | null | undefined} */ selector) => !!selector && selector.split(' > ').some((step) => /^noscript(?![\w-])/.test(step));
 
-/** [start, end) offsets of every `<noscript>…</noscript>` in the HTML (a noscript cannot nest; an unclosed one runs to the end). html-validate's selector stops at the nearest ancestor with an id (`#nojs > a`), so position, not selector, says what is inside. */
-function noscriptRanges(/** @type {string} */ html) {
-  return [...html.matchAll(/<noscript(?:\s(?:"[^"]*"|'[^']*'|[^>"'])*)?>[\s\S]*?(?:<\/noscript\s*>|$)/gi)].map((m) => [m.index, m.index + m[0].length]);
-}
-
 const NOSCRIPT_EXAMPLES = 3;
 
 /** Findings for one HTML string. `ctx` = { flow, checkpoint, width, evidence, url }. Error → severityFor (required when a cited criterion is in the target, else recommended); warning → recommended. */
 export async function checkRenderedHtml(html, ctx) {
-  const report = await (await getValidator()).validateString(html);
+  // html-validate's parser, not a text scan, says what is a <noscript> element: `processElement` runs as each element closes, before any rule reports.
+  // The selector of a finding stops at the nearest ancestor with an id (`#nojs > a`), so the element's source offsets (the same basis as a message's `offset`) decide.
+  // A <noscript> with no end tag gives no range: what follows it is not known to be inside it, so those findings stay as they are.
+  /** @type {[number, number][]} */
+  const ranges = [];
+  const report = await (await getValidator()).validateString(html, { processElement(node) { if (node.is('noscript') && node.endTagLocation) ranges.push([node.location.offset, node.endTagLocation.offset]); } });
   const out = [];
   const seen = new Map();
-  const ranges = noscriptRanges(html);
   const hidden = []; // findings inside <noscript>: the walk runs with JavaScript on, where the browser never renders them
   for (const m of report.results.flatMap((r) => r.messages)) {
     if (!m.ruleId) continue; // parse errors have no rule
