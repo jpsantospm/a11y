@@ -4,6 +4,7 @@ import { mkdtempSync, mkdirSync, utimesSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { exampleConfig } from './config.test-helper.mjs';
+import { normaliseTarget } from './gate/ratchet.mjs';
 import { buildCards, manualChecksCard, main, keyOf, PLACEHOLDER, SEPARATOR, END } from './cards.mjs';
 
 let n = 0;
@@ -216,4 +217,52 @@ test('cli: with a walk run and a lint report the run date stays and the Kit line
   const { report } = withReport(new Date('2026-01-02T03:04:05Z'));
   const r = await cli(['--dir', run({ home: [f()] }), '--lint', report]);
   assert.match(r.out, /run of 2026-12-01 \(lint report of 2026-01-02\)/);
+});
+
+const configIn = (raw) => {
+  const cfg = join(raw, 'a11y.config.json');
+  writeFileSync(cfg, JSON.stringify({ ...exampleConfig(), docs: { rawOutput: raw } }));
+  return cfg;
+};
+
+test('cli: --run naming a folder without walk output stops with exit 2, even with --lint; without --run the latest run or lint-only still works', async () => {
+  const raw = mkdtempSync(join(tmpdir(), 'a11y-cards-'));
+  run({ home: [f()] }, raw, '2026-12-19');
+  const cfg = configIn(raw);
+  const report = join(raw, 'report.json');
+  writeFileSync(report, JSON.stringify(eslintReport));
+  for (const wrong of ['2026-12-18', '.a11y/2026-12-19']) {
+    for (const extra of [[], ['--lint', report]]) {
+      const r = await cli(['--config', cfg, '--run', wrong, ...extra]);
+      assert.equal(r.code, 2);
+      assert.equal(r.out, '');
+      assert.match(r.err, /no walk output/);
+      assert.match(r.err, /YYYY-MM-DD/);
+      assert.match(r.err, /docs\.rawOutput/);
+      assert.ok(r.err.includes(join(raw, wrong)));
+    }
+  }
+  assert.equal((await cli(['--config', cfg, '--run', '2026-12-19'])).code, 0);
+  assert.equal((await cli(['--config', cfg])).code, 0);
+  const lintOnly = configIn(mkdtempSync(join(tmpdir(), 'a11y-cards-')));
+  assert.equal((await cli(['--config', lintOnly, '--lint', report])).code, 0);
+});
+
+test('a title shortens a long selector like the summary table does; the Targets line and the key keep the full one', () => {
+  const long = `html > body > main.page-shell.page-shell--wide > section.hero-panel.hero-panel--dark:nth-child(2) > ul.badge-list > li.badge:nth-child(3) > a.badge-link "Read more"`;
+  const [card] = buildCards([f({ target: long })]);
+  const title = card.title;
+  assert.ok(title.includes('… > '));
+  assert.ok(!title.includes('main.page-shell'));
+  assert.ok(title.length < 140);
+  assert.ok(card.body.includes(normaliseTarget(long)));
+  assert.equal(card.key, keyOf('label', 'required', normaliseTarget(long)));
+  const [short] = buildCards([f({ target: '.a' })]);
+  assert.match(short.title, / in \.a/);
+});
+
+test('a lint title keeps the whole file path', () => {
+  const path = `src/components/some/deeper/folder/structure/with/many/levels/Button.test.tsx`;
+  const [card] = buildCards([f({ source: 'lint', rule: 'jsx-a11y/alt-text', target: `${path}:3:4` })]);
+  assert.ok(card.title.includes(` in ${path}`));
 });

@@ -10,7 +10,7 @@ import { SEVERITY, SOURCE } from './findings.mjs';
 import { normaliseTarget } from './gate/ratchet.mjs';
 import { lintReportPath } from './gate/ci/fill.mjs';
 import { readLintReportFiles } from './gate/lint-readers.mjs';
-import { groupNeedsHuman } from './needs-human.mjs';
+import { groupNeedsHuman, shortTarget } from './needs-human.mjs';
 import { readJson } from './json.mjs';
 import { plural } from './output.mjs';
 
@@ -55,7 +55,8 @@ function draft(fs, { commit, date, template }) {
   const wcag = list(fs.flatMap((f) => f.wcag));
   const targets = list(fs.map((f) => (f.source === SOURCE.LINT ? f.target : normaliseTarget(f.target))));
   const widths = list(fs.flatMap((f) => (f.width === null ? [] : [String(f.width)]))).sort((a, b) => Number(a) - Number(b));
-  const title = `Accessibility: ${title_(clip(squash(first.message || first.rule)))} in ${title_(component)}${wcag.length ? ` (WCAG ${wcag.join(', ')})` : ''}`;
+  // The title only: the selector shortener of the summary table. A lint component is a file path it would mangle (`Button.test.tsx`), so that stays whole; the key, grouping and Targets keep the full component.
+  const title = `Accessibility: ${title_(clip(squash(first.message || first.rule)))} in ${title_(first.source === SOURCE.LINT ? component : shortTarget(component))}${wcag.length ? ` (WCAG ${wcag.join(', ')})` : ''}`;
   const where = [
     `- Flows: ${list(fs.map((f) => f.flow)).map(code).join(', ')}`,
     `- Checkpoints: ${list(fs.map((f) => f.checkpoint)).map(code).join(', ')}`,
@@ -115,6 +116,8 @@ export async function main(argv = process.argv.slice(2), { stdout = process.stdo
     const raw = resolve(config.docs.rawOutput);
     const run = values.run ?? latestRun(raw);
     dir = run ? join(raw, run) : null;
+    // --run names a folder that must hold walk output, with or without --lint: a path or a wrong date is a mistake, not a reason to fall back to lint-only cards.
+    if (values.run !== undefined && dir && !walkFlows(dir).length) { stderr.write(`a11y cards: no walk output in ${dir}. --run takes a date folder name (YYYY-MM-DD) under docs.rawOutput (${raw}), not a path.\n`); return 2; }
   }
   const only = values.flow?.split(',');
   const found = dir ? walkFlows(dir) : [];
