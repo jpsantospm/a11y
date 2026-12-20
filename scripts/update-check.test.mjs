@@ -4,7 +4,7 @@ import { mkdtempSync, mkdirSync, writeFileSync, readFileSync, readdirSync } from
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { execFileSync } from 'node:child_process';
-import { lsRemoteArgs, updateCheck, localVersion, kitLock, commitToPin, findProjectDir, globalLockPath } from './update-check.mjs';
+import { lsRemoteArgs, treePath, updateCheck, localVersion, kitLock, commitToPin, findProjectDir, globalLockPath } from './update-check.mjs';
 import { DEFAULT_SOURCE } from './kit.mjs';
 
 // The mirror as a skills lock names it. Written out here, not imported from kit.mjs: these tests pin the user-facing text.
@@ -551,29 +551,54 @@ test('the compare result is cached for the day (not a failed one); --force asks 
 });
 
 // The skills CLI moves the lock's commit only when the skill folder changes: a kit release that touches no skill file leaves the lock behind the pin for good.
-test('lock commit behind the pin but the skill folder is the same tree: no STOP, and no advice to run skills update', async () => {
-  const HASH = 'c'.repeat(40);
-  const pinnedWith = (extra) => {
-    const projectDir = pinned();
-    writeFileSync(join(projectDir, 'skills-lock.json'), lock({ source: MIRROR, commit: A, ...extra }));
-    return projectDir;
-  };
-  const entry = { skillFolderHash: HASH, skillPath: 'skills/a11y/SKILL.md' };
+const HASH = 'c'.repeat(40), OTHER = 'e'.repeat(40);
+const sameTree = { skillFolderHash: HASH, skillPath: 'skills/a11y/SKILL.md' };
+const pinnedWith = (extra) => {
+  const projectDir = pinned();
+  writeFileSync(join(projectDir, 'skills-lock.json'), lock({ source: MIRROR, commit: A, ...extra }));
+  return projectDir;
+};
+
+test('lock commit behind the pin but the skill folder is the same tree: no STOP; the match is cached for the day, --force asks again', async () => {
   const seen = [];
-  const projectDir = pinnedWith(entry);
-  const o = (over = {}) => base({ projectDir, compare: async () => 'ahead', treeSha: async (...a) => { seen.push(a); return HASH; }, lsRemote: async () => B, ...over });
+  const projectDir = pinnedWith(sameTree);
+  const o = (over = {}) => base({ projectDir, compare: async () => 'ahead', treeSha: async (...a) => { seen.push(a); return HASH; }, ...over });
   const out = await updateCheck(o());
   assert.doesNotMatch(out, /STOP:/);
   assert.equal(out, 'Kit is up to date.');
   assert.deepEqual(seen, [[MIRROR, B, 'skills/a11y']]);
   await updateCheck(o({ now: 1_000_000 + 3600_000 }));
-  assert.equal(seen.length, 1); // cached for the day
-  // a newer latest: names the pin only, never `skills update`
-  assert.doesNotMatch(await updateCheck(o({ projectDir: pinnedWith(entry), lsRemote: async () => 'd'.repeat(40) })), /skills update/);
-  // still a STOP: another tree, a failed fetch, no hash, no skillPath
-  for (const [e, treeSha] of [[entry, async () => 'e'.repeat(40)], [entry, async () => { throw new Error('offline'); }], [entry, async () => null], [{ skillPath: entry.skillPath }, async () => HASH], [{ skillFolderHash: HASH }, async () => HASH]]) {
+  assert.equal(seen.length, 1);
+  await updateCheck(o({ force: true }));
+  assert.equal(seen.length, 2);
+});
+
+test('same skill folder: the advice never says to run skills update, only a differing pin is named', async () => {
+  const out = await updateCheck(base({ projectDir: pinnedWith(sameTree), compare: async () => 'ahead', treeSha: async () => HASH, lsRemote: async () => 'd'.repeat(40) }));
+  assert.doesNotMatch(out, /skills update/);
+  assert.match(out, /The pin \(`kit.commit`\) differs from the latest/);
+  const cant = await updateCheck(base({ projectDir: pinnedWith(sameTree), compare: async () => null, treeSha: async () => HASH }));
+  assert.doesNotMatch(cant, /STOP:/);
+});
+
+test('the STOP stays when the tree differs or can not be had, or the lock has no hash or path', async () => {
+  const cases = [[sameTree, async () => OTHER], [sameTree, async () => { throw new Error('offline'); }], [sameTree, async () => null], [{ skillPath: sameTree.skillPath }, async () => HASH], [{ skillFolderHash: HASH }, async () => HASH]];
+  for (const [e, treeSha] of cases) {
     assert.match(await updateCheck(base({ projectDir: pinnedWith(e), compare: async () => 'ahead', treeSha })), /^STOP: the installed skill \(aaaaaaa\) is older/);
   }
-  assert.match(await updateCheck(base({ projectDir: pinnedWith(entry), compare: async () => null, treeSha: async () => 'e'.repeat(40) })), /^STOP: can't tell/);
-  assert.doesNotMatch(await updateCheck(base({ projectDir: pinnedWith(entry), compare: async () => null, treeSha: async () => HASH })), /STOP:/);
+  assert.match(await updateCheck(base({ projectDir: pinnedWith(sameTree), compare: async () => null, treeSha: async () => OTHER })), /^STOP: can't tell/);
+});
+
+test('a skillPath that is not a plain subfolder (root, absolute, `..`) is never tree-checked: the STOP stays', async () => {
+  for (const skillPath of ['SKILL.md', '../x/SKILL.md', '/skills/a11y/SKILL.md', 'skills/../a11y/SKILL.md']) {
+    let called = false;
+    const out = await updateCheck(base({ projectDir: pinnedWith({ skillFolderHash: HASH, skillPath }), compare: async () => 'ahead', treeSha: async () => { called = true; return HASH; } }));
+    assert.match(out, /^STOP:/, skillPath);
+    assert.equal(called, false, skillPath);
+  }
+});
+
+test('the tree API path encodes each folder segment', () => {
+  assert.equal(treePath(MIRROR, B, 'skills/a11y'), `${MIRROR}/git/trees/${B}:skills/a11y`);
+  assert.equal(treePath(MIRROR, B, 'my skills/a#1?/100%'), `${MIRROR}/git/trees/${B}:my%20skills/a%231%3F/100%25`);
 });
