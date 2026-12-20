@@ -26,8 +26,14 @@ async function githubCompare(slug, base, head) {
   return res.ok ? (await res.json()).status ?? null : null;
 }
 
+/** The git tree sha of `folder` at `ref` in `slug` (what the `skills` CLI records as `skillFolderHash`), or null when it can't be had. */
+async function githubTreeSha(slug, ref, folder) {
+  const res = await fetch(`https://api.github.com/repos/${slug}/git/trees/${ref}:${folder}`, { headers: { accept: 'application/vnd.github+json' }, signal: AbortSignal.timeout(3000) });
+  return res.ok ? (await res.json()).sha ?? null : null;
+}
+
 /** An entry of the `skills` CLI's lock for this kit. `commit` is always a full sha or null (see `kitLock`).
- * @typedef {{ source?: string, sourceType?: string, sourceUrl?: string, skillName?: string, ref?: string, commit?: string | null }} LockEntry */
+ * @typedef {{ source?: string, sourceType?: string, sourceUrl?: string, skillName?: string, ref?: string, commit?: string | null, skillFolderHash?: string, skillPath?: string }} LockEntry */
 
 /** The `skills` CLI lock entry for this kit in a lock's `skills` map: keyed by name, or installed under another name (`skillName`).
  * @returns {LockEntry | null} */
@@ -115,7 +121,7 @@ const cachePath = (projectDir, tmp) => {
 };
 
 /** The advice line. "Behind" is not claimed (a pin can be ahead of the remote head, a fork's commit): each part that differs from `remote` is named, and only those. `kitSource` is the project's valid `kit.source` for the pinned command, else undefined (the public repo).
- * @param {string | null} local @param {string | null} pin @param {string} remote @param {string | null} slug @param {string | undefined} place @param {string | undefined} kitSource */
+ * @param {string | null} local (null: the installed skill is the pin's, not named) @param {string | null} pin @param {string} remote @param {string | null} slug @param {string | undefined} place @param {string | undefined} kitSource */
 function message(local, pin, remote, slug, place, kitSource) {
   const skillDiffers = !!local && local !== remote;
   const pinDiffers = !!pin && pin !== remote;
@@ -129,26 +135,38 @@ function message(local, pin, remote, slug, place, kitSource) {
   return `The kit's latest commit is ${remote.slice(0, 7)}. ${advice.join(' ')}${compare}`;
 }
 
-/** The STOP line when the installed skill (`local`) is older than the pin, or can't be told (compare unreachable, unknown shas, no GitHub path, diverged); null when it is the pin, newer, or there is nothing to compare. The compare result is cached in `file` with the day's other result; a failed compare is not cached. */
-async function skillBehindPin({ local, pin, slug, place, file, now, force, compare }) {
-  if (!local || !pin || local === pin) return null;
+/** The STOP line when the installed skill (`local`) is older than the pin, or can't be told (compare unreachable, unknown shas, no GitHub path, diverged); `stop` is null when it is the pin, newer, or there is nothing to compare. The `skills` CLI moves the lock's commit only when the skill folder changes, so before stopping the lock's `skillFolderHash` is compared with the folder's tree sha at the pin: equal means the installed skill is the pin's (`sameFolder`, no STOP). The compare result and a matching folder are cached in `file` with the day's other result; a failed compare or tree fetch is not cached. */
+async function skillBehindPin({ local, pin, slug, place, file, now, force, compare, treeSha, entry }) {
+  const none = { stop: null, sameFolder: false };
+  if (!local || !pin || local === pin) return none;
   const update = place === LOCK_PLACE.global ? 'npx skills update -g a11y' : 'npx skills update a11y';
   const goOn = 'Continue only once the person OKs running with the old skill (no person in the loop: stop and report).';
   const l = local.slice(0, 7), p = pin.slice(0, 7);
+  const hash = entry?.skillFolderHash ?? null;
   let status = null;
   const cached = readJson(file)?.order;
-  if (!force && cached && cached.local === local && cached.pin === pin && cached.slug === slug && now - cached.checkedAt < DAY) status = cached.status;
+  const fresh = !force && cached && cached.local === local && cached.pin === pin && cached.slug === slug && now - cached.checkedAt < DAY;
+  if (fresh && hash && cached.sameFolder === hash) return { stop: null, sameFolder: true };
+  if (fresh) status = cached.status;
   else {
     try { status = slug ? await compare(slug, local, pin) : null; } catch { status = null; }
     if (status) { try { writeFileSync(file, JSON.stringify({ ...(readJson(file) ?? {}), order: { checkedAt: now, local, pin, slug, status } }) + '\n'); } catch { /* cache is optional */ } }
   }
-  if (status === 'identical' || status === 'behind') return null;
-  if (status === 'ahead') return `${STOP} the installed skill (${l}) is older than the pin (${p}): run \`${update}\`. ${goOn}`;
-  return `${STOP} can't tell whether the installed skill (${l}) is older than the pin (${p}) (${slug ? 'compare unavailable or commits unknown' : 'no GitHub path to compare'}): run \`${update}\` to be safe. ${goOn}`;
+  if (status === 'identical' || status === 'behind') return none;
+  if (slug && hash && entry?.skillPath) {
+    let tree = null;
+    try { tree = await treeSha(slug, pin, dirname(entry.skillPath)); } catch { tree = null; }
+    if (tree === hash) {
+      try { const o = readJson(file)?.order; if (o) writeFileSync(file, JSON.stringify({ ...readJson(file), order: { ...o, sameFolder: hash } }) + '\n'); } catch { /* cache is optional */ }
+      return { stop: null, sameFolder: true };
+    }
+  }
+  if (status === 'ahead') return { stop: `${STOP} the installed skill (${l}) is older than the pin (${p}): run \`${update}\`. ${goOn}`, sameFolder: false };
+  return { stop: `${STOP} can't tell whether the installed skill (${l}) is older than the pin (${p}) (${slug ? 'compare unavailable or commits unknown' : 'no GitHub path to compare'}): run \`${update}\` to be safe. ${goOn}`, sameFolder: false };
 }
 
 /** Returns the one line to print, or null for no output (CI). Never throws. */
-export async function updateCheck({ projectDir = process.cwd(), skillDir = resolve(import.meta.dirname, '..'), env = process.env, home = homedir(), now = Date.now(), force = false, tmp = tmpdir(), gitHead = gitHeadOf, lsRemote = lsRemoteHead, compare = githubCompare } = {}) {
+export async function updateCheck({ projectDir = process.cwd(), skillDir = resolve(import.meta.dirname, '..'), env = process.env, home = homedir(), now = Date.now(), force = false, tmp = tmpdir(), gitHead = gitHeadOf, lsRemote = lsRemoteHead, compare = githubCompare, treeSha = githubTreeSha } = {}) {
   try {
     if (env.CI) return null;
     // The project lock is searched walking up from the working folder only (never from the kit's own folder: under npx that is a cache, and a lock found there would be unrelated); then the global lock.
@@ -163,18 +181,19 @@ export async function updateCheck({ projectDir = process.cwd(), skillDir = resol
     if (!local && !pin.commit && isLocalSource(found?.entry)) return say("The skill was installed from a local folder, so there is no remote to compare it with; no update check.");
     if (!local && !pin.commit) return say(`Can't tell which kit version is installed (${found ? "no commit in the kit's lock entry" : "no lock entry in the project's skills-lock.json or the global skills lock"}). Reinstall the skill with \`npx skills add ${KIT_SLUG}\` to get update checks.`);
     const file = cachePath(projectDir, tmp);
-    const stop = await skillBehindPin({ local, pin: pin.commit, slug, place, file, now, force, compare });
+    const { stop, sameFolder } = await skillBehindPin({ local, pin: pin.commit, slug, place, file, now, force, compare, treeSha, entry: found?.entry });
     if (stop) return say(stop);
+    const shown = sameFolder ? null : local; // the installed folder is the pin's: `skills update` would change nothing, so it is not advised
     let cached = readJson(file);
     if (cached?.url !== url) cached = null; // the source changed
-    if (!force && cached && cached.local === local && (cached.pin ?? null) === pin.commit && now - cached.checkedAt < DAY && cached.remote) return say(message(local, pin.commit, cached.remote, slug, place, kitSource));
+    if (!force && cached && cached.local === local && (cached.pin ?? null) === pin.commit && now - cached.checkedAt < DAY && cached.remote) return say(message(shown, pin.commit, cached.remote, slug, place, kitSource));
     if (!force && cached?.failed && cached.local === local && (cached.pin ?? null) === pin.commit && now - cached.checkedAt < DAY) return null; // already said so today
     const save = (entry) => { try { writeFileSync(file, JSON.stringify({ ...(readJson(file)?.order ? { order: readJson(file).order } : {}), ...entry }) + '\n'); } catch { /* cache is optional */ } };
     let remote;
     try { remote = await lsRemote(url, ref); } catch { remote = null; }
     if (!FULL_SHA.test(remote ?? '')) { save({ checkedAt: now, local, url, ...(pin.commit ? { pin: pin.commit } : {}), remote: null, failed: true }); return say(FAILED); }
     save({ checkedAt: now, local, url, ...(pin.commit ? { pin: pin.commit } : {}), remote });
-    return say(message(local, pin.commit, remote, slug, place, kitSource));
+    return say(message(shown, pin.commit, remote, slug, place, kitSource));
   } catch {
     return FAILED;
   }

@@ -549,3 +549,31 @@ test('the compare result is cached for the day (not a failed one); --force asks 
   await updateCheck(f()); await updateCheck(f());
   assert.equal(fails, 2);
 });
+
+// The skills CLI moves the lock's commit only when the skill folder changes: a kit release that touches no skill file leaves the lock behind the pin for good.
+test('lock commit behind the pin but the skill folder is the same tree: no STOP, and no advice to run skills update', async () => {
+  const HASH = 'c'.repeat(40);
+  const pinnedWith = (extra) => {
+    const projectDir = pinned();
+    writeFileSync(join(projectDir, 'skills-lock.json'), lock({ source: MIRROR, commit: A, ...extra }));
+    return projectDir;
+  };
+  const entry = { skillFolderHash: HASH, skillPath: 'skills/a11y/SKILL.md' };
+  const seen = [];
+  const projectDir = pinnedWith(entry);
+  const o = (over = {}) => base({ projectDir, compare: async () => 'ahead', treeSha: async (...a) => { seen.push(a); return HASH; }, lsRemote: async () => B, ...over });
+  const out = await updateCheck(o());
+  assert.doesNotMatch(out, /STOP:/);
+  assert.equal(out, 'Kit is up to date.');
+  assert.deepEqual(seen, [[MIRROR, B, 'skills/a11y']]);
+  await updateCheck(o({ now: 1_000_000 + 3600_000 }));
+  assert.equal(seen.length, 1); // cached for the day
+  // a newer latest: names the pin only, never `skills update`
+  assert.doesNotMatch(await updateCheck(o({ projectDir: pinnedWith(entry), lsRemote: async () => 'd'.repeat(40) })), /skills update/);
+  // still a STOP: another tree, a failed fetch, no hash, no skillPath
+  for (const [e, treeSha] of [[entry, async () => 'e'.repeat(40)], [entry, async () => { throw new Error('offline'); }], [entry, async () => null], [{ skillPath: entry.skillPath }, async () => HASH], [{ skillFolderHash: HASH }, async () => HASH]]) {
+    assert.match(await updateCheck(base({ projectDir: pinnedWith(e), compare: async () => 'ahead', treeSha })), /^STOP: the installed skill \(aaaaaaa\) is older/);
+  }
+  assert.match(await updateCheck(base({ projectDir: pinnedWith(entry), compare: async () => null, treeSha: async () => 'e'.repeat(40) })), /^STOP: can't tell/);
+  assert.doesNotMatch(await updateCheck(base({ projectDir: pinnedWith(entry), compare: async () => null, treeSha: async () => HASH })), /STOP:/);
+});
