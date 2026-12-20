@@ -264,7 +264,7 @@ export async function walkFlows(config, flows, { widths, baseUrl, evidence = 'br
           const reason = String(e.message).split('\n')[0];
           errors.push(`${width}px: ${reason}`);
           if (e.partial) merge(e.partial);
-          if (progress) { progress.verbose(`${Date.now() - started} ms`); progress.fail(`${label}: ${reason}`); } else log(`  failed: ${reason}`);
+          if (progress) { progress.verbose(`${Date.now() - started} ms`); progress.fail(`${label}: ${fenced(reason, 300)}`); } else log(`  failed: ${fenced(reason, 300)}`);
         } finally { await context?.close(); }
       }
       const orphans = orphanSnapshots(snapshotsDir, flow);

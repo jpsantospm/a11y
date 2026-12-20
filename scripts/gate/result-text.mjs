@@ -75,7 +75,7 @@ export function unstableLines(unstable) {
   return section([warn(`Unstable (${unstable.length}): seen in only one of two walks, so not failing. Look again if they keep coming back.`),
     ...unstable.flatMap(({ kind, entry: e }) => {
       const text = `  - ${kind === 'new' ? 'new' : 'stale'} ${e.rule} at ${e.flow} / ${e.checkpoint}`;
-      return [plain(text, { view: 'brief' }), plain(`${text}: ${fenced(e.target)}`, { view: 'full' })];
+      return [plain(text, { view: 'brief' }), plain(`${text}: ${kind === 'stale' ? e.target : fenced(e.target)}`, { view: 'full' })];
     })]);
 }
 

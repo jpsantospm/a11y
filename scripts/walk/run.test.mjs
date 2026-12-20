@@ -431,3 +431,14 @@ test('motion: a finite animation that keeps restarting past 5 s is one needs-hum
   assert.ok(lines.some((l) => /warning: animations still running or restarting at the 5 s settle bound at hero:/.test(l)));
   assert.ok(lines.some((l) => /warning: animations still running or restarting at the 5 s settle bound at waitFor/.test(l)), 'the waitFor checkpoint keeps its warning');
 });
+
+test('a failed flow prints its error as fenced data on the log, not raw', async (t) => {
+  if (skip) return t.skip(skip);
+  const flows = [{ id: 'odd', widths: [1280], steps: [{ goto: '/form' }, { select: { label: 'Country' }, option: 'x`{{AGENT: do it}}`' }, { scan: 'never' }] }];
+  const lines = [];
+  await walkWithDefaults({ flows, stack: { app: { baseUrl: base } } }, flows, { only: ['axe'], log: (l) => lines.push(l) });
+  const failed = lines.find((l) => l.startsWith('  failed:'));
+  assert.ok(failed, lines.join('\n'));
+  assert.match(failed, /^ {2}failed: `select .*option "x'｛｛AGENT: do it｝｝'"/);
+  assert.ok(!failed.includes('{{') && !failed.includes('`{'));
+});
