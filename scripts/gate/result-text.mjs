@@ -198,8 +198,16 @@ function judgedText({ code, newFailures, stale, downgraded, retired, snapshotFai
   if (stale.length) out.push(...section([fail(`Stale entries (${stale.length}): no longer found. Remove them from known-failures.`), ...stale.map((f) => plain(line(f, true)))]));
   if (downgraded.length) out.push(...section([warn(`${downgraded.length === 1 ? '1 known failure is no longer required (its finding has' : `${downgraded.length} known failures are no longer required (their findings have`} no WCAG criterion in your target): ${downgraded.length === 1 ? 'it no longer gates' : 'they no longer gate'}; remove ${downgraded.length === 1 ? 'it' : 'them'} from ${c.knownFailuresPath}.`), ...downgraded.map((f) => plain(`${line(f, true)} (now ${f.severity})`))]));
   const inNoscript = retired.filter((f) => f.axe === NOSCRIPT_RULE), toAxe = retired.filter((f) => f.axe !== NOSCRIPT_RULE);
-  if (toAxe.length) out.push(...section([warn(`${toAxe.length === 1 ? '1 known failure is' : `${toAxe.length} known failures are`} for ${toAxe.length === 1 ? 'a rendered-html rule' : 'rendered-html rules'} now left to axe (${[...new Set(toAxe.map((f) => `${f.rule} → ${f.axe}`))].join(', ')}): remove ${toAxe.length === 1 ? 'it' : 'them'} from ${c.knownFailuresPath}.`), ...toAxe.map((f) => plain(`${line(f, true)} (now axe ${f.axe})`))]));
-  if (inNoscript.length) out.push(...section([warn(`${inNoscript.length === 1 ? '1 known failure is' : `${inNoscript.length} known failures are`} for content inside <noscript>, now one needs-human item per page: remove ${inNoscript.length === 1 ? 'it' : 'them'} from ${c.knownFailuresPath}.`), ...inNoscript.map((f) => plain(line(f, true)))]));
+  /** `1 known failure is` / `3 known failures are`, and the `it` / `them` for removing. @param {unknown[]} list */
+  const failures = (list) => ({ count: list.length === 1 ? '1 known failure is' : `${list.length} known failures are`, them: list.length === 1 ? 'it' : 'them' });
+  if (toAxe.length) {
+    const { count, them } = failures(toAxe);
+    out.push(...section([warn(`${count} for ${toAxe.length === 1 ? 'a rendered-html rule' : 'rendered-html rules'} now left to axe (${[...new Set(toAxe.map((f) => `${f.rule} → ${f.axe}`))].join(', ')}): remove ${them} from ${c.knownFailuresPath}.`), ...toAxe.map((f) => plain(`${line(f, true)} (now axe ${f.axe})`))]));
+  }
+  if (inNoscript.length) {
+    const { count, them } = failures(inNoscript);
+    out.push(...section([warn(`${count} for content inside <noscript>, now one needs-human item per page: remove ${them} from ${c.knownFailuresPath}.`), ...inNoscript.map((f) => plain(line(f, true)))]));
+  }
   out.push(...unstableLines(unstable), ...volatileLines(judged));
   if (skipped.length) {
     /** @param {KnownFailure} e */

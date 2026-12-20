@@ -57,3 +57,20 @@ test('an id on the <noscript>, or on an element inside it, still puts the findin
     assert.equal(out.filter((f) => f.rule === 'noscript-content').length, 1, inner);
   }
 });
+
+test('"<noscript>" text that is not an element opens no range: the findings stay required; an unclosed <noscript> hides nothing', async () => {
+  const ctx = { flow: 'f', checkpoint: 'c', width: 1280, url: 'http://x/' };
+  const head = '<!doctype html><html lang="en"><head><title>t</title></head><body>';
+  const cases = {
+    'a script string': '<script>var s = "<noscript>";</script><a href="/y"></a>',
+    'a comment': '<!-- <noscript> --><a href="/y"></a>',
+    'an attribute value': '<div title="<noscript>"></div><a href="/y"></a>',
+    'a script string closed by a later real one': '<script>var s = "<noscript>";</script><a href="/y"></a><noscript><p>x</p></noscript>',
+    'an unclosed noscript': '<noscript><a href="/y"></a>',
+  };
+  for (const [name, body] of Object.entries(cases)) {
+    const out = await checkRenderedHtml(head + body + '</body></html>', ctx);
+    assert.ok(out.some((f) => f.severity === 'required' && f.rule === 'wcag/h30'), name);
+    assert.equal(out.filter((f) => f.rule === 'noscript-content').length, 0, name);
+  }
+});
