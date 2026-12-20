@@ -40,8 +40,16 @@ async function getValidator() {
   return validator;
 }
 
-/** Is the element inside a <noscript>? Decided on html-validate's selector steps (`html > body > noscript:nth-child(7) > a`): an element-name step, so a class such as `.noscript-note` does not match. */
-const inNoscript = (/** @type {string | null | undefined} */ selector) => !!selector && selector.split(' > ').some((step) => /^noscript(?![\w-])/.test(step));
+/** The rule of the one needs-human finding that stands for everything html-validate found inside `<noscript>`. */
+export const NOSCRIPT_RULE = 'noscript-content';
+
+/** Does an html-validate selector have a `noscript` element step (`html > body > noscript:nth-child(7) > a`)? A class such as `.noscript-note` does not. Only for baseline entries, which keep selectors and no source position. */
+export const hasNoscriptStep = (/** @type {string | null | undefined} */ selector) => !!selector && selector.split(' > ').some((step) => /^noscript(?![\w-])/.test(step));
+
+/** [start, end) offsets of every `<noscript>…</noscript>` in the HTML (a noscript cannot nest; an unclosed one runs to the end). html-validate's selector stops at the nearest ancestor with an id (`#nojs > a`), so position, not selector, says what is inside. */
+function noscriptRanges(/** @type {string} */ html) {
+  return [...html.matchAll(/<noscript(?:\s(?:"[^"]*"|'[^']*'|[^>"'])*)?>[\s\S]*?(?:<\/noscript\s*>|$)/gi)].map((m) => [m.index, m.index + m[0].length]);
+}
 
 const NOSCRIPT_EXAMPLES = 3;
 
@@ -50,10 +58,11 @@ export async function checkRenderedHtml(html, ctx) {
   const report = await (await getValidator()).validateString(html);
   const out = [];
   const seen = new Map();
+  const ranges = noscriptRanges(html);
   const hidden = []; // findings inside <noscript>: the walk runs with JavaScript on, where the browser never renders them
   for (const m of report.results.flatMap((r) => r.messages)) {
     if (!m.ruleId) continue; // parse errors have no rule
-    if (inNoscript(m.selector)) { hidden.push(m); continue; }
+    if (m.offset !== undefined && ranges.some(([from, to]) => m.offset >= from && m.offset < to)) { hidden.push(m); continue; }
     const target = m.selector ?? `line ${m.line}:${m.column}`;
     const stable = m.selector ? stableSelector(m.selector) : 'document';
     const key = `${m.ruleId}|${stable}`;
@@ -69,7 +78,7 @@ export async function checkRenderedHtml(html, ctx) {
     const examples = hidden.slice(0, NOSCRIPT_EXAMPLES).map((m) => `${m.ruleId} on ${m.selector}`).join('; ');
     const more = hidden.length > NOSCRIPT_EXAMPLES ? `; and ${hidden.length - NOSCRIPT_EXAMPLES} more` : '';
     out.push(makeFinding({ ...ctx, evidence: ctx.evidence ?? 'browser' }, {
-      source: SOURCE.RENDERED_HTML, rule: 'noscript-content', wcag: [], severity: SEVERITY.NEEDS_HUMAN, target: 'noscript',
+      source: SOURCE.RENDERED_HTML, rule: NOSCRIPT_RULE, wcag: [], severity: SEVERITY.NEEDS_HUMAN, target: 'noscript',
       message: `This page has content inside <noscript>, which is only shown with JavaScript off; the walk runs with JavaScript on and does not count it. Check the page with JavaScript off. HTML checks that matched it: ${examples}${more}`,
     }));
   }
