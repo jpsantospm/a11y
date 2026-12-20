@@ -5,6 +5,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { exampleConfig } from './config.test-helper.mjs';
 import { normaliseTarget } from './gate/ratchet.mjs';
+import { writeFlowKit } from './kit.mjs';
 import { buildCards, manualChecksCard, main, keyOf, PLACEHOLDER, SEPARATOR, END } from './cards.mjs';
 
 let n = 0;
@@ -265,4 +266,38 @@ test('a lint title keeps the whole file path', () => {
   const path = `src/components/some/deeper/folder/structure/with/many/levels/Button.test.tsx`;
   const [card] = buildCards([f({ source: 'lint', rule: 'jsx-a11y/alt-text', target: `${path}:3:4` })]);
   assert.ok(card.title.includes(` in ${path}`));
+});
+
+const A = 'a'.repeat(40), B = 'b'.repeat(40);
+const walked = (flows, kits) => { const dir = run(flows); for (const [name, commit] of Object.entries(kits)) writeFlowKit(join(dir, name), commit); return dir; };
+const kitLine = (out) => [...out.matchAll(/^\*\*Kit:\*\* (.*) · run of/gm)].map((m) => m[1]);
+
+test('cli: flows walked with one commit: the Kit line is that sha, not the pin', async () => {
+  const r = await cli(['--dir', walked({ home: [f()], cart: [f({ flow: 'cart' })] }, { home: A, cart: A })]);
+  assert.deepEqual(kitLine(r.out), [A]);
+});
+
+test('cli: a card whose flows ran with different commits lists each commit with its flows', async () => {
+  const r = await cli(['--dir', walked({ home: [f()], 'home@pt': [f({ flow: 'home@pt' })], blog: [f({ flow: 'blog' })] }, { home: A, 'home@pt': A, blog: B })]);
+  assert.deepEqual(kitLine(r.out), [`${B} (blog); ${A} (home, home@pt)`]);
+});
+
+test('cli: a flow folder without a record says "commit not recorded", never a pin; a walk without a pin says "commit not pinned"', async () => {
+  const r = await cli(['--dir', walked({ home: [f()], blog: [f({ flow: 'blog' })] }, { home: A })]);
+  assert.deepEqual(kitLine(r.out), [`commit not recorded (blog); ${A} (home)`]);
+  const old = await cli(['--dir', walked({ home: [f()] }, {})]);
+  assert.deepEqual(kitLine(old.out), ['commit not recorded']);
+  const unpinned = await cli(['--dir', walked({ home: [f()] }, { home: null })]);
+  assert.deepEqual(kitLine(unpinned.out), ['commit not pinned']);
+});
+
+test('cli: a card sees only its own flows\' records', async () => {
+  const r = await cli(['--dir', walked({ home: [f()], blog: [f({ flow: 'blog', rule: 'other', target: '.o' })] }, { home: A, blog: B })]);
+  assert.deepEqual(kitLine(r.out).sort(), [A, B]);
+});
+
+test('buildCards: lint findings keep the given commit, next to the walk flows\' records', () => {
+  const lint = f({ source: 'lint', flow: 'static', target: 'src/A.tsx:1:1' });
+  const [c] = buildCards([lint], { commit: A, flowCommits: new Map() });
+  assert.match(c.body, new RegExp(`Kit:\\*\\* ${A} · run of`));
 });

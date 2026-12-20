@@ -342,6 +342,8 @@ test('main: progress on stderr, result on stdout, levels and flags', async (t) =
   assert.equal(d.code, 0, d.stderr);
   assert.equal(d.stderr, '✓ mainp @ 320px\n');
   assert.match(d.stdout, /^ wrote .+ \(\d+ findings?(: \d+ [\w-]+(, \d+ [\w-]+)*)?\)\n$/);
+  const kitFile = join(root, 'raw', new Date().toISOString().slice(0, 10), 'mainp', 'kit.json'); // the kit commit this walk ran with, next to the findings
+  assert.deepEqual(JSON.parse(readFileSync(kitFile, 'utf8')), { commit: 'a'.repeat(40) });
   const q = await run(['--quiet']);
   assert.equal(q.stderr, '');
   assert.match(q.stdout, /wrote/);

@@ -1,5 +1,6 @@
 // @ts-check
 // The kit's source, its pin and how a command names the CLI. One place for all three.
+import { mkdirSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { readJson } from './json.mjs';
 
@@ -79,4 +80,20 @@ export function resolveKitSource(pinSource, lockVersion) {
 export function kitPin(dir = process.cwd()) {
   const kit = readJson(join(dir, 'a11y.config.json'))?.kit;
   return { commit: FULL_SHA.test(kit?.commit ?? '') ? kit.commit : null, source: kit?.source === undefined ? null : String(kit.source) };
+}
+
+/** The record a walk leaves in each flow folder: the kit commit it ran with. A sidecar, because `findings.json` is a bare array that gate, ratchet, cards and summary read. */
+export const FLOW_KIT_FILE = 'kit.json';
+
+/** @param {string} dir a flow folder @param {string | null | undefined} commit `kit.commit` of the config the walk ran with (null when it had none) */
+export function writeFlowKit(dir, commit) {
+  mkdirSync(dir, { recursive: true });
+  writeFileSync(join(dir, FLOW_KIT_FILE), JSON.stringify({ commit: commit ?? null }, null, 2) + '\n');
+}
+
+/** What a card says about the kit a flow folder was walked with: its sha, "commit not pinned" (the walk's config had none), or "commit not recorded" (no record: an older walk). Never the current pin. */
+export function flowKitText(/** @type {string} */ dir) {
+  const rec = readJson(join(dir, FLOW_KIT_FILE));
+  if (!rec || typeof rec !== 'object' || !('commit' in rec)) return 'commit not recorded';
+  return typeof rec.commit === 'string' && rec.commit ? rec.commit : 'commit not pinned';
 }

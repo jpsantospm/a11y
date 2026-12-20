@@ -130,3 +130,15 @@ test('sameRepo: one repo in any accepted form; invalid or empty is never the sam
   assert.equal(sameRepo('/local/folder', '/local/folder'), false);
   assert.equal(sameRepo(null, 'jpsantospm/a11y'), false);
 });
+
+test('flow kit record: written as { commit }, read back; a missing record is "commit not recorded", a null one "commit not pinned"', async () => {
+  const { mkdtempSync } = await import('node:fs');
+  const { tmpdir } = await import('node:os');
+  const { writeFlowKit, flowKitText } = await import('./kit.mjs');
+  const dir = mkdtempSync(join(tmpdir(), 'a11y-kit-'));
+  assert.equal(flowKitText(dir), 'commit not recorded');
+  writeFlowKit(dir, 'a'.repeat(40));
+  assert.equal(flowKitText(dir), 'a'.repeat(40));
+  writeFlowKit(dir, null);
+  assert.equal(flowKitText(dir), 'commit not pinned');
+});
