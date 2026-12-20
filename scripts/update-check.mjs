@@ -20,16 +20,31 @@ const run = promisify(execFile);
 export const STOP = 'STOP:';
 export const STOP_EXIT = 3;
 
+/** The parsed JSON of a GitHub API `path`, or null when it can't be had (3 s timeout). */
+async function githubJson(path) {
+  const res = await fetch(`https://api.github.com/repos/${path}`, { headers: { accept: 'application/vnd.github+json' }, signal: AbortSignal.timeout(3000) });
+  return res.ok ? res.json() : null;
+}
+
 /** GitHub's compare status of `base...head` in `slug` (`ahead`: head is ahead of base), or null when it can't be had. */
 async function githubCompare(slug, base, head) {
-  const res = await fetch(`https://api.github.com/repos/${slug}/compare/${base}...${head}`, { headers: { accept: 'application/vnd.github+json' }, signal: AbortSignal.timeout(3000) });
-  return res.ok ? (await res.json()).status ?? null : null;
+  return (await githubJson(`${slug}/compare/${base}...${head}`))?.status ?? null;
 }
+
+/** The folder of a lock entry's `skillPath` as a path inside the repo, or null when it is not a plain relative subfolder (the repo root, an absolute path, a `..` segment): such a skill is never matched by tree sha, so the STOP stays. */
+export function skillFolder(skillPath) {
+  if (typeof skillPath !== 'string') return null;
+  const folder = dirname(skillPath);
+  if (folder === '.' || folder === '' || folder.startsWith('/') || folder.split('/').includes('..')) return null;
+  return folder;
+}
+
+/** The API path of the git tree of `folder` at `ref`: each segment of `folder` is URL-encoded. */
+export const treePath = (slug, ref, folder) => `${slug}/git/trees/${ref}:${folder.split('/').map(encodeURIComponent).join('/')}`;
 
 /** The git tree sha of `folder` at `ref` in `slug` (what the `skills` CLI records as `skillFolderHash`), or null when it can't be had. */
 async function githubTreeSha(slug, ref, folder) {
-  const res = await fetch(`https://api.github.com/repos/${slug}/git/trees/${ref}:${folder}`, { headers: { accept: 'application/vnd.github+json' }, signal: AbortSignal.timeout(3000) });
-  return res.ok ? (await res.json()).sha ?? null : null;
+  return (await githubJson(treePath(slug, ref, folder)))?.sha ?? null;
 }
 
 /** An entry of the `skills` CLI's lock for this kit. `commit` is always a full sha or null (see `kitLock`).
@@ -153,9 +168,10 @@ async function skillBehindPin({ local, pin, slug, place, file, now, force, compa
     if (status) { try { writeFileSync(file, JSON.stringify({ ...(readJson(file) ?? {}), order: { checkedAt: now, local, pin, slug, status } }) + '\n'); } catch { /* cache is optional */ } }
   }
   if (status === 'identical' || status === 'behind') return none;
-  if (slug && hash && entry?.skillPath) {
+  const folder = skillFolder(entry?.skillPath);
+  if (slug && hash && folder) {
     let tree = null;
-    try { tree = await treeSha(slug, pin, dirname(entry.skillPath)); } catch { tree = null; }
+    try { tree = await treeSha(slug, pin, folder); } catch { tree = null; }
     if (tree === hash) {
       try { const o = readJson(file)?.order; if (o) writeFileSync(file, JSON.stringify({ ...readJson(file), order: { ...o, sameFolder: hash } }) + '\n'); } catch { /* cache is optional */ }
       return { stop: null, sameFolder: true };
