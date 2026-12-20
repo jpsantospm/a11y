@@ -12,7 +12,7 @@ import { lintReportPath } from './gate/ci/fill.mjs';
 import { readLintReportFiles } from './gate/lint-readers.mjs';
 import { groupNeedsHuman, shortTarget } from './needs-human.mjs';
 import { readJson } from './json.mjs';
-import { flowKitText } from './kit.mjs';
+import { flowKitText, FULL_SHA } from './kit.mjs';
 import { plural } from './output.mjs';
 
 export const PLACEHOLDER = '{{AGENT:'; // what the agent must replace in a draft before creating the card
@@ -51,20 +51,20 @@ const fill = (/** @type {string} */ tpl, /** @type {Record<string, string>} */ v
 /**
  * The Kit line's commit text. Lint findings ran now: the current pin. A walk finding ran with the commit its flow folder records (`flowCommits`: flow → sha or why there is none);
  * with no map given every finding gets the pin. One text for all: that text; several: each with its flows, `<sha1> (blog); <sha2> (home, home@pt)`, in flow order.
- * @param {Finding[]} fs @param {string | null} commit @param {Map<string, string> | undefined} flowCommits
+ * @param {Finding[]} fs @param {string | null} commit @param {Map<string, string> | undefined} flowCommits @param {boolean} pinUnknown
  */
-function kitText(fs, commit, flowCommits) {
-  const pin = commit ?? 'commit not pinned';
+function kitText(fs, commit, flowCommits, pinUnknown) {
+  const pin = pinUnknown ? 'pin unknown (--dir)' : commit ?? 'commit not pinned';
   /** @type {Map<string, Set<string>>} */ const byText = new Map();
   for (const f of fs) {
     const text = f.source === SOURCE.LINT || !flowCommits ? pin : flowCommits.get(f.flow) ?? 'commit not recorded';
     byText.set(text, (byText.get(text) ?? new Set()).add(f.flow));
   }
-  return byText.size === 1 ? [...byText.keys()][0] : [...byText].map(([text, flows]) => /** @type {[string, string[]]} */ ([text, [...flows].sort()])).sort((a, b) => a[1][0].localeCompare(b[1][0])).map(([text, flows]) => `${text} (${flows.join(', ')})`).join('; ') // in flow order;
+  return byText.size === 1 ? [...byText.keys()][0] : [...byText].map(([text, flows]) => /** @type {[string, string[]]} */ ([text, [...flows].sort()])).sort((a, b) => a[1][0].localeCompare(b[1][0])).map(([text, flows]) => `${text} (${flows.join(', ')})`).join('; ') // in flow order
 }
 
-/** @param {Finding[]} fs @param {{ commit: string | null, date: string, template: string, flowCommits?: Map<string, string> }} ctx @returns {Card} */
-function draft(fs, { commit, date, template, flowCommits }) {
+/** @param {Finding[]} fs @param {{ commit: string | null, date: string, template: string, flowCommits?: Map<string, string>, pinUnknown?: boolean }} ctx @returns {Card} */
+function draft(fs, { commit, date, template, flowCommits, pinUnknown = false }) {
   const [first] = fs;
   const component = componentOf(first);
   const key = keyOf(first.rule, first.severity, component);
@@ -81,13 +81,13 @@ function draft(fs, { commit, date, template, flowCommits }) {
   ].join('\n');
   const body = fill(template, {
     title, severity: first.severity, count: plural(fs.length, 'finding'), rule: plain(first.rule), wcag: wcag.join(', ') || 'none cited', where,
-    evidence: list(fs.map((f) => f.evidence)).map(plain).join(', '), kit: kitText(fs, commit, flowCommits), date, key,
+    evidence: list(fs.map((f) => f.evidence)).map(plain).join(', '), kit: kitText(fs, commit, flowCommits, pinUnknown), date, key,
   });
   return { severity: first.severity, key, title, body };
 }
 
 /** The card drafts: one per rule + component, required first, then recommended; inside a severity by count (desc), then rule, then key. */
-export function buildCards(/** @type {Finding[]} */ findings, /** @type {{ commit?: string | null, date?: string, template?: string, flowCommits?: Map<string, string> }} */ { commit = null, flowCommits, date = '', template = readFileSync(TEMPLATE, 'utf8').replace(/^<!--[\s\S]*?-->\n/, '') } = {}) {
+export function buildCards(/** @type {Finding[]} */ findings, /** @type {{ commit?: string | null, date?: string, template?: string, flowCommits?: Map<string, string>, pinUnknown?: boolean }} */ { commit = null, flowCommits, pinUnknown, date = '', template = readFileSync(TEMPLATE, 'utf8').replace(/^<!--[\s\S]*?-->\n/, '') } = {}) {
   /** @type {Map<string, Finding[]>} */ const groups = new Map();
   const seen = new Set();
   for (const f of findings) {
@@ -99,7 +99,7 @@ export function buildCards(/** @type {Finding[]} */ findings, /** @type {{ commi
   }
   return [...groups.values()]
     .sort((a, b) => CARDED.indexOf(a[0].severity) - CARDED.indexOf(b[0].severity) || b.length - a.length || a[0].rule.localeCompare(b[0].rule) || keyOf(a[0].rule, a[0].severity, componentOf(a[0])).localeCompare(keyOf(b[0].rule, b[0].severity, componentOf(b[0]))))
-    .map((fs) => draft(fs, { commit, date, template, flowCommits }));
+    .map((fs) => draft(fs, { commit, date, template, flowCommits, pinUnknown }));
 }
 
 /** At most one optional card: where the needs-human findings are listed. `null` when there are none. @returns {Card | null} */
@@ -119,6 +119,9 @@ const walkFlows = (/** @type {string} */ dir) => (existsSync(dir) ? readdirSync(
 /** The newest `YYYY-MM-DD` folder of the raw output that has walk output, or null. */
 const latestRun = (/** @type {string} */ raw) => (existsSync(raw) ? readdirSync(raw).filter((d) => /^\d{4}-\d{2}-\d{2}$/.test(d) && walkFlows(join(raw, d)).length).sort().at(-1) ?? null : null);
 
+/** The config's `kit.commit` when it is a full sha, else null. */
+const pinOf = (/** @type {{ kit?: { commit?: string } }} */ config) => (FULL_SHA.test(config.kit?.commit ?? '') ? /** @type {string} */ (config.kit?.commit) : null);
+
 /** @param {string[]} argv @param {{ stdout?: { write: (s: string) => unknown }, stderr?: { write: (s: string) => unknown } }} [io] */
 export async function main(argv = process.argv.slice(2), { stdout = process.stdout, stderr = process.stderr } = {}) {
   const { values } = parseArgs({ args: argv, options: { config: { type: 'string' }, run: { type: 'string' }, dir: { type: 'string' }, flow: { type: 'string' }, lint: { type: 'string', multiple: true, default: [] }, json: { type: 'boolean', default: false } } });
@@ -128,13 +131,16 @@ export async function main(argv = process.argv.slice(2), { stdout = process.stdo
   /** @type {import('./config.mjs').Config | undefined} */ let config;
   if (!dir) {
     config = loadConfig(values.config ?? 'a11y.config.json');
-    commit = config.kit?.commit ?? null;
+    commit = pinOf(config);
     const raw = resolve(config.docs.rawOutput);
     const run = values.run ?? latestRun(raw);
     dir = run ? join(raw, run) : null;
     // --run names a folder that must hold walk output, with or without --lint: a path or a wrong date is a mistake, not a reason to fall back to lint-only cards.
     if (values.run !== undefined && dir && !walkFlows(dir).length) { stderr.write(`a11y cards: no walk output in ${dir}. --run takes a date folder name (YYYY-MM-DD) under docs.rawOutput (${raw}), not a path.\n`); return 2; }
   }
+  // --dir loads no config for the run, but --config still gives the pin lint findings ran with; without it the pin is unknown.
+  const pinUnknown = !config && !values.config;
+  if (!config && values.config) commit = pinOf(loadConfig(values.config));
   const only = values.flow?.split(',');
   const found = dir ? walkFlows(dir) : [];
   const flows = found.filter((n) => !only || only.includes(n));
@@ -151,7 +157,7 @@ export async function main(argv = process.argv.slice(2), { stdout = process.stdo
   const lintDay = linted.length ? new Date(Math.max(...linted.map((l) => l.at.getTime()))).toISOString().slice(0, 10) : null;
   const date = found.length && dir ? `${basename(dir)}${lintDay ? ` (lint report of ${lintDay})` : ''}` : lintDay ?? new Date().toISOString().slice(0, 10);
   const flowCommits = new Map(flows.map((n) => [n, flowKitText(join(/** @type {string} */ (dir), n))]));
-  const cards = buildCards(findings, { commit, date, flowCommits });
+  const cards = buildCards(findings, { commit, date, flowCommits, pinUnknown });
   const manual = manualChecksCard(findings, flows.filter((n) => existsSync(join(/** @type {string} */ (dir), n, 'summary.md'))).map((n) => `${n}/summary.md`));
   const optional = findings.filter((f) => f.severity === SEVERITY.OPTIONAL).length;
   if (values.json) { stdout.write(JSON.stringify({ date, cards, manualChecks: manual, optional }, null, 2) + '\n'); return 0; }

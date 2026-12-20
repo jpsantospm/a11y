@@ -85,10 +85,10 @@ export function kitPin(dir = process.cwd()) {
 /** The record a walk leaves in each flow folder: the kit commit it ran with. A sidecar, because `findings.json` is a bare array that gate, ratchet, cards and summary read. */
 export const FLOW_KIT_FILE = 'kit.json';
 
-/** @param {string} dir a flow folder @param {string | null | undefined} commit `kit.commit` of the config the walk ran with (null when it had none) */
+/** @param {string} dir a flow folder @param {string | null | undefined} commit `kit.commit` of the config the walk ran with (anything but a full sha is recorded as null) */
 export function writeFlowKit(dir, commit) {
   mkdirSync(dir, { recursive: true });
-  writeFileSync(join(dir, FLOW_KIT_FILE), JSON.stringify({ commit: commit ?? null }, null, 2) + '\n');
+  writeFileSync(join(dir, FLOW_KIT_FILE), JSON.stringify({ commit: FULL_SHA.test(commit ?? '') ? commit : null }, null, 2) + '\n');
 }
 
 /** What a card says about the kit a flow folder was walked with: its sha, "commit not pinned" (the walk's config had none), or "commit not recorded" (no record: an older walk). Never the current pin. */
