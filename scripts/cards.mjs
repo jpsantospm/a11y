@@ -12,7 +12,7 @@ import { lintReportPath } from './gate/ci/fill.mjs';
 import { readLintReportFiles } from './gate/lint-readers.mjs';
 import { groupNeedsHuman, shortTarget } from './needs-human.mjs';
 import { readJson } from './json.mjs';
-import { flowKitText, FULL_SHA } from './kit.mjs';
+import { flowKitText } from './kit.mjs';
 import { plural } from './output.mjs';
 
 export const PLACEHOLDER = '{{AGENT:'; // what the agent must replace in a draft before creating the card
@@ -119,9 +119,6 @@ const walkFlows = (/** @type {string} */ dir) => (existsSync(dir) ? readdirSync(
 /** The newest `YYYY-MM-DD` folder of the raw output that has walk output, or null. */
 const latestRun = (/** @type {string} */ raw) => (existsSync(raw) ? readdirSync(raw).filter((d) => /^\d{4}-\d{2}-\d{2}$/.test(d) && walkFlows(join(raw, d)).length).sort().at(-1) ?? null : null);
 
-/** The config's `kit.commit` when it is a full sha, else null. */
-const pinOf = (/** @type {{ kit?: { commit?: string } }} */ config) => (FULL_SHA.test(config.kit?.commit ?? '') ? /** @type {string} */ (config.kit?.commit) : null);
-
 /** @param {string[]} argv @param {{ stdout?: { write: (s: string) => unknown }, stderr?: { write: (s: string) => unknown } }} [io] */
 export async function main(argv = process.argv.slice(2), { stdout = process.stdout, stderr = process.stderr } = {}) {
   const { values } = parseArgs({ args: argv, options: { config: { type: 'string' }, run: { type: 'string' }, dir: { type: 'string' }, flow: { type: 'string' }, lint: { type: 'string', multiple: true, default: [] }, json: { type: 'boolean', default: false } } });
@@ -131,7 +128,7 @@ export async function main(argv = process.argv.slice(2), { stdout = process.stdo
   /** @type {import('./config.mjs').Config | undefined} */ let config;
   if (!dir) {
     config = loadConfig(values.config ?? 'a11y.config.json');
-    commit = pinOf(config);
+    commit = config.kit?.commit ?? null;
     const raw = resolve(config.docs.rawOutput);
     const run = values.run ?? latestRun(raw);
     dir = run ? join(raw, run) : null;
@@ -140,7 +137,7 @@ export async function main(argv = process.argv.slice(2), { stdout = process.stdo
   }
   // --dir loads no config for the run, but --config still gives the pin lint findings ran with; without it the pin is unknown.
   const pinUnknown = !config && !values.config;
-  if (!config && values.config) commit = pinOf(loadConfig(values.config));
+  if (!config && values.config) commit = loadConfig(values.config).kit?.commit ?? null;
   const only = values.flow?.split(',');
   const found = dir ? walkFlows(dir) : [];
   const flows = found.filter((n) => !only || only.includes(n));
