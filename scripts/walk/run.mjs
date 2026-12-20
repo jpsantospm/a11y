@@ -13,6 +13,7 @@ import { withSetups, localeContext, localizedFlows } from '../flows.mjs';
 import { stepperFor } from './steps.mjs';
 import { compareSnapshot, snapshotFinding, snapshotPath, orphanSnapshots, snapshotFlagsRefusal, snapshotSummary, hasSnapshotFiles, missingSnapshotsNote, LISTED_SNAPSHOT_STATUSES, SNAPSHOT_STATUS } from './snapshot.mjs';
 import { plural, LEVEL_OPTIONS, openOutput, ROLES, resultLine } from '../output.mjs';
+import { writeFlowKit } from '../kit.mjs';
 import { loadConfig, selectFlows, withDefaults, missingEnv, missingEnvMessage, walkedFlows } from '../config.mjs';
 import { walkPerState, managedStack } from '../gate/stack.mjs';
 import { stackProgress } from '../gate/progress.mjs';
@@ -326,6 +327,7 @@ export async function main(argv = process.argv.slice(2), { stdout = process.stdo
     const dir = join(raw, date, r.flow);
     mkdirSync(dir, { recursive: true });
     writeFileSync(join(dir, 'findings.json'), JSON.stringify(r.findings, null, 2) + '\n');
+    writeFlowKit(dir, config.kit?.commit);
     writeFileSync(join(dir, 'summary.md'), summarize(r.findings, { flow: r.flow, date, widths: r.widths, checkpoints: r.checkpoints, skipped: r.skipped, evidence: values.evidence, errors: r.errors, ran: r.ran, scanned: r.scanned, snapshots: r.snapshots }));
     writeRenderedHtml(dir, r.html);
     for (const x of r.snapshots.filter((s) => LISTED_SNAPSHOT_STATUSES.includes(s.status))) out(resultLine(ROLES.DIM, ` snapshot ${x.status}: ${x.file}`));
