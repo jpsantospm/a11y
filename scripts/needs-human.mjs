@@ -78,7 +78,7 @@ export const RULE_REASONS = Object.freeze({
   'td-headers-attr': HEADERS, 'th-has-data-cells': HEADERS,
   'video-caption': 'does the video have captions',
   // The kit's own checks.
-  'noscript-content': 'is the content shown only with JavaScript off right',
+  'noscript-content': 'is the JavaScript-off content right',
   'still-moving': 'does it have a pause, stop or hide control',
   'dom-visual-order': MOVED, 'css-reorders-focusables': MOVED,
   'non-text-contrast-unknown': 'no border found: check control contrast by hand',

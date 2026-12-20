@@ -54,6 +54,12 @@ test('section: a plain target stays a plain code span; backticks and newlines do
   assert.ok(rowOf('a\nb').endsWith('| `a b` |'));
 });
 
+test('noscript-content reads as a short question in the summary row', () => {
+  const findings = [f('noscript-content', '.a')];
+  assert.equal(groupNeedsHuman(findings)[0].label, 'is the JavaScript-off content right');
+  assert.match(needsHumanSection(findings).join('\n'), /\| noscript-content \| is the JavaScript-off content right \|/);
+});
+
 test('a rule without a sub-reason gets its own reason; an unknown rule the generic one; a sub-reason wins', () => {
   const g = groupNeedsHuman([f('still-moving', '.a'), f('brand-new-axe-rule', '.a'), f('color-contrast', '.a', 'bgImage')]);
   const by = Object.fromEntries(g.map((x) => [x.rule, x.label]));
