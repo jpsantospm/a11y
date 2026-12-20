@@ -31,3 +31,19 @@ test('an invalid autocomplete value gives no html-validate finding (axe reports 
   const out = await checkRenderedHtml(html, { flow: 'f', checkpoint: 'c', width: 1280, url: 'http://x/' });
   assert.deepEqual(out.filter((f) => f.rule === 'valid-autocomplete'), []);
 });
+
+test('findings inside <noscript> are one needs-human item, not required; the same problem outside stays required', async () => {
+  const html = '<!doctype html><html lang="en"><head><title>t</title></head><body><a href="/y"></a><noscript><nav><a href="/x"></a></nav></noscript><div class="noscript-note"><a href="/z"></a></div></body></html>';
+  const ctx = { flow: 'f', checkpoint: 'c', width: 1280, url: 'http://x/' };
+  const out = await checkRenderedHtml(html, ctx);
+  assert.deepEqual(out.filter((f) => f.target.includes('noscript') && f.rule !== 'noscript-content').map((f) => f.target), []);
+  const human = out.filter((f) => f.severity === 'needs-human');
+  assert.equal(human.length, 1);
+  assert.match(human[0]?.message ?? '', /JavaScript/);
+  assert.match(human[0]?.message ?? '', /wcag\/h30/);
+  const required = out.filter((f) => f.severity === 'required');
+  assert.ok(required.some((f) => f.rule === 'wcag/h30' && !f.target.includes('noscript:')));
+  assert.ok(required.some((f) => f.target === 'html > body > div > a'), 'a class name containing noscript is not <noscript>');
+  assert.equal(required.filter((f) => /noscript:/.test(f.target)).length, 0);
+  assert.equal((await checkRenderedHtml(html, ctx)).find((f) => f.severity === 'needs-human')?.id, human[0]?.id);
+});
