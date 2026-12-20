@@ -40,13 +40,20 @@ async function getValidator() {
   return validator;
 }
 
+/** Is the element inside a <noscript>? Decided on html-validate's selector steps (`html > body > noscript:nth-child(7) > a`): an element-name step, so a class such as `.noscript-note` does not match. */
+const inNoscript = (/** @type {string | null | undefined} */ selector) => !!selector && selector.split(' > ').some((step) => /^noscript(?![\w-])/.test(step));
+
+const NOSCRIPT_EXAMPLES = 3;
+
 /** Findings for one HTML string. `ctx` = { flow, checkpoint, width, evidence, url }. Error → severityFor (required when a cited criterion is in the target, else recommended); warning → recommended. */
 export async function checkRenderedHtml(html, ctx) {
   const report = await (await getValidator()).validateString(html);
   const out = [];
   const seen = new Map();
+  const hidden = []; // findings inside <noscript>: the walk runs with JavaScript on, where the browser never renders them
   for (const m of report.results.flatMap((r) => r.messages)) {
     if (!m.ruleId) continue; // parse errors have no rule
+    if (inNoscript(m.selector)) { hidden.push(m); continue; }
     const target = m.selector ?? `line ${m.line}:${m.column}`;
     const stable = m.selector ? stableSelector(m.selector) : 'document';
     const key = `${m.ruleId}|${stable}`;
@@ -56,6 +63,14 @@ export async function checkRenderedHtml(html, ctx) {
     out.push(makeFinding({ ...ctx, evidence: ctx.evidence ?? 'browser' }, {
       source: SOURCE.RENDERED_HTML, rule: m.ruleId, wcag,
       severity: m.severity >= 2 ? severityFor(wcag, ctx.target) : SEVERITY.RECOMMENDED, target, idTarget: n ? `${stable}#${n}` : stable, message: m.message,
+    }));
+  }
+  if (hidden.length) {
+    const examples = hidden.slice(0, NOSCRIPT_EXAMPLES).map((m) => `${m.ruleId} on ${m.selector}`).join('; ');
+    const more = hidden.length > NOSCRIPT_EXAMPLES ? `; and ${hidden.length - NOSCRIPT_EXAMPLES} more` : '';
+    out.push(makeFinding({ ...ctx, evidence: ctx.evidence ?? 'browser' }, {
+      source: SOURCE.RENDERED_HTML, rule: 'noscript-content', wcag: [], severity: SEVERITY.NEEDS_HUMAN, target: 'noscript',
+      message: `This page has content inside <noscript>, which is only shown with JavaScript off; the walk runs with JavaScript on and does not count it. Check the page with JavaScript off. HTML checks that matched it: ${examples}${more}`,
     }));
   }
   return out;
