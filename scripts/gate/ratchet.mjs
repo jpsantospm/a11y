@@ -1,6 +1,6 @@
 // Known-failures ratchet. Only `required` findings gate; the file should only shrink. Pure functions, no I/O.
 import { SEVERITY } from '../findings.mjs';
-import { AXE_COVERED } from '../walk/rendered-html.mjs';
+import { AXE_COVERED, NOSCRIPT_RULE, hasNoscriptStep } from '../walk/rendered-html.mjs';
 
 /** @typedef {{ id: string, flow: string, checkpoint: string, rule: string, target: string, severity: string, reason: string, addedOn: string, ticket: string }} KnownFailure */
 
@@ -59,6 +59,7 @@ export function pairUp(items, pool) {
  * downgraded: file entries whose finding (same id) is still there but no longer `required`: they no longer gate, and are not stale.
  * retired: file entries, with no finding, for a rule `rendered-html` now leaves to axe (`AXE_COVERED`): not stale, never failing. An entry has no source, so only a rule
  * whose axe twin has another name counts (`wcag/h37` → `image-alt`), and never a `static` (lint on source) entry or a same-named one (`area-alt`: it may be axe's own): those stay stale.
+ * An entry whose target has a `noscript` element step (page walks only) is retired too, with `axe` = `noscript-content`: that finding is now a needs-human item. An old selector rooted at an id (`#nojs > a`) cannot be told.
  * accepted: findings the file covers. ignored: recommended, optional and needs-human (never fail).
  */
 export function compare(findings, knownFailures) {
@@ -80,7 +81,9 @@ export function compare(findings, knownFailures) {
   // An entry has no source: a rendered-page entry is told by its flow (`static` is html-validate on source, which axe never replaces) and by a rule whose axe twin has another name
   // (`wcag/h37` → `image-alt`). A same-named rule (`area-alt`) can be axe's own entry, so it is never retired.
   const retiredTo = (e) => {
-    const axe = e.flow === 'static' ? undefined : AXE_COVERED[e.rule]?.axe;
+    if (e.flow === 'static') return undefined;
+    if (hasNoscriptStep(e.target)) return NOSCRIPT_RULE; // a page walk's html-validate finding inside <noscript> is now one needs-human item
+    const axe = AXE_COVERED[e.rule]?.axe;
     return axe !== e.rule ? axe : undefined;
   };
   const retired = gone.flatMap((e) => (retiredTo(e) ? [{ ...e, axe: retiredTo(e) }] : []));

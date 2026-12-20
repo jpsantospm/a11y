@@ -178,3 +178,13 @@ test('an entry for a rendered-html rule now left to axe is retired: exit 0, no s
   assert.deepEqual(both.downgraded.map((e) => e.id), ['kept']);
   assert.deepEqual(asked, []);
 });
+
+test('the old required entry inside <noscript> is retired: exit 0, no second walk', async () => {
+  const old = { ...entry('old'), rule: 'wcag/h30', target: 'html > body > noscript:nth-child(7) > nav > div > a' };
+  const { asked, confirm } = counting([]);
+  const v = await verdict({ flows: [res([])], knownFailures: [old], confirm });
+  assert.equal(v.code, 0);
+  assert.deepEqual(v.retired.map((e) => e.id), ['old']);
+  assert.deepEqual(v.stale, []);
+  assert.deepEqual(asked, []);
+});

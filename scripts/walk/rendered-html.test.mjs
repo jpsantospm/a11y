@@ -47,3 +47,13 @@ test('findings inside <noscript> are one needs-human item, not required; the sam
   assert.equal(required.filter((f) => /noscript:/.test(f.target)).length, 0);
   assert.equal((await checkRenderedHtml(html, ctx)).find((f) => f.severity === 'needs-human')?.id, human[0]?.id);
 });
+
+test('an id on the <noscript>, or on an element inside it, still puts the finding in the needs-human item', async () => {
+  const ctx = { flow: 'f', checkpoint: 'c', width: 1280, url: 'http://x/' };
+  const page = (/** @type {string} */ inner) => `<!doctype html><html lang="en"><head><title>t</title></head><body>${inner}<a href="/y"></a></body></html>`;
+  for (const inner of ['<noscript id="nojs"><a href="/x"></a></noscript>', '<NOSCRIPT><nav id="m"><a href="/x"></a></nav></NOSCRIPT>']) {
+    const out = await checkRenderedHtml(page(inner), ctx);
+    assert.deepEqual(out.filter((f) => f.severity === 'required').map((f) => f.target), ['html > body > a'], inner);
+    assert.equal(out.filter((f) => f.rule === 'noscript-content').length, 1, inner);
+  }
+});

@@ -253,3 +253,15 @@ test('seed drops a retired entry even with --force', () => {
   const e = { ...k('a'), rule: 'wcag/h37' };
   assert.deepEqual(seed([f('b')], { reason: 'r', today: '2026-12-18' }, [e]).map((x) => x.id), ['b']);
 });
+
+test('a page-walk entry inside <noscript> is retired to the needs-human item; a class or id text, or a static entry, is not', () => {
+  const h30 = (id, target, over = {}) => ({ ...k(id), rule: 'wcag/h30', target, ...over });
+  const r = compare([], [
+    h30('a', 'html > body > noscript:nth-child(7) > nav > div > a'),
+    h30('b', 'html > body > div.noscript-note > a'),
+    h30('c', 'html > body > div#noscript > a'),
+    h30('d', 'html > body > noscript > a', { flow: 'static' }),
+  ]);
+  assert.deepEqual(r.retired.map((x) => [x.id, x.axe]), [['a', 'noscript-content']]);
+  assert.deepEqual(r.stale.map((x) => x.id), ['b', 'c', 'd']);
+});
