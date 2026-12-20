@@ -142,3 +142,11 @@ test('flow kit record: written as { commit }, read back; a missing record is "co
   writeFlowKit(dir, null);
   assert.equal(flowKitText(dir), 'commit not pinned');
 });
+
+test('flow kit record: only a full sha is recorded, anything else is null', async () => {
+  const { mkdtempSync } = await import('node:fs');
+  const { tmpdir } = await import('node:os');
+  const { writeFlowKit, flowKitText } = await import('./kit.mjs');
+  const dir = mkdtempSync(join(tmpdir(), 'a11y-kit-'));
+  for (const bad of ['main', 'abc123', 'A'.repeat(40), '', 'a'.repeat(40) + '\n']) { writeFlowKit(dir, bad); assert.equal(flowKitText(dir), 'commit not pinned', JSON.stringify(bad)); }
+});

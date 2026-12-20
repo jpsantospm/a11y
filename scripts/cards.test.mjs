@@ -301,3 +301,12 @@ test('buildCards: lint findings keep the given commit, next to the walk flows\' 
   const [c] = buildCards([lint], { commit: A, flowCommits: new Map() });
   assert.match(c.body, new RegExp(`Kit:\\*\\* ${A} · run of`));
 });
+
+test('cli: --dir without --config: lint findings say "pin unknown (--dir)"; with --config, the pin there', async () => {
+  const { raw, report } = withReport(new Date('2026-01-02T03:04:05Z'));
+  const dir = walked({ home: [f()] }, { home: A });
+  const cfg = (commit) => { const p = join(raw, `c-${String(commit).length}.json`); writeFileSync(p, JSON.stringify({ ...exampleConfig(commit), docs: { rawOutput: raw } })); return p; };
+  assert.deepEqual(kitLine((await cli(['--dir', join(raw, 'none'), '--lint', report])).out), ['pin unknown (--dir)']);
+  assert.deepEqual(kitLine((await cli(['--dir', join(raw, 'none'), '--lint', report, '--config', cfg(B)])).out), [B]);
+  assert.deepEqual(kitLine((await cli(['--dir', dir, '--lint', report, '--config', cfg(B)])).out).sort(), [A, B]); // the walk card keeps its flow's record, the lint card the pin
+});
