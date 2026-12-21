@@ -2,7 +2,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { createRequire } from 'node:module';
-import { RENDERED_CONFIG, AXE_COVERED } from './rendered-html.mjs';
+import { RENDERED_CONFIG, AXE_COVERED, inInertHidden, HIDDEN_CONTENT_RULES } from './rendered-html.mjs';
 import { checkRenderedHtml } from './rendered-html.mjs';
 import { AXE_TAGS } from './checks.mjs';
 
@@ -147,4 +147,76 @@ test('wcag/h32: of two forms on one page only the one with a field is reported',
   const out = await h32Of('<form id="a"><input type="hidden" name="i"></form><form id="b"><label>Name <input type="text"></label></form>');
   assert.equal(out.length, 1);
   assert.match(out[0]?.target ?? '', /#b/);
+});
+
+const textContentOf = async (/** @type {string} */ body) => (await checkRenderedHtml(`<!doctype html><html lang="en"><head><title>t</title></head><body>${body}</body></html>`, { flow: 'f', checkpoint: 'c', width: 1280, url: 'http://x/' }))
+  .filter((f) => f.rule === 'text-content');
+const HIDDEN_NOTE = '(inside aria-hidden content: hidden from assistive tech; often library markup)';
+
+test('text-content: only "must have accessible text" cites 4.1.2; the other cases are HTML validity (recommended, no criterion)', async () => {
+  const [button] = await textContentOf('<button type="button"></button>');
+  assert.deepEqual([button.severity, button.wcag], ['required', ['4.1.2']]);
+  const [option] = await textContentOf('<select><option value="" label="&nbsp;">&nbsp;</option></select>');
+  assert.deepEqual([option.severity, option.wcag], ['recommended', []]);
+  assert.doesNotMatch(option.message, /aria-hidden/); // not hidden: no note
+});
+
+test('text-content: react-aria HiddenSelect markup (aria-hidden, nothing focusable) is recommended with no criterion and the note', async () => {
+  const hidden = '<div aria-hidden="true" style="clip: rect(0px, 0px, 0px, 0px); position: fixed; width: 1px; height: 1px; overflow: hidden"><label><select tabindex="-1"><option value="" label="&nbsp;">&nbsp;</option><option value="a">A</option></select></label></div>';
+  const out = await textContentOf(hidden);
+  assert.ok(out.length > 0);
+  for (const f of out) { assert.equal(f.severity, 'recommended'); assert.deepEqual(f.wcag, []); assert.ok(f.message.endsWith(HIDDEN_NOTE), f.message); }
+});
+
+/** html-validate's own elements of a snippet by id, to ask `inInertHidden` about. */
+async function nodesById(/** @type {string} */ body) {
+  const { HtmlValidate } = await import('html-validate');
+  /** @type {Record<string, any>} */
+  const byId = {};
+  await new HtmlValidate({ rules: {} }).validateString(`<!doctype html><html lang="en"><head><title>t</title></head><body>${body}</body></html>`, { processElement(node) { if (node.id) byId[node.id] = node; } });
+  return byId;
+}
+
+test('inInertHidden: inside an aria-hidden subtree with nothing focusable; outside, or with a focusable element anywhere in that subtree, it is not', async () => {
+  const n = await nodesById('<p id="out">x</p><div aria-hidden="true"><span id="in">x</span><select tabindex="-1"><option id="opt">a</option></select><input disabled><button disabled>b</button><a>x</a><input type="hidden"><div tabindex="-1"></div></div>'
+    + '<div aria-hidden="true"><b id="a1"></b><a href="/x">go</a></div><div aria-hidden="true"><b id="a2"></b><div tabindex="0"></div></div><div aria-hidden="true"><b id="a3"></b><input type="text"></div>'
+    + '<div aria-hidden="true"><b id="a4"></b><div contenteditable></div></div><div aria-hidden="true"><b id="a5"></b><button type="button">b</button></div><div aria-hidden="false"><b id="f"></b></div><div aria-hidden="true"><div aria-hidden="false"><b id="reopened"></b></div></div>'
+    + '<div aria-hidden="true"><div aria-hidden="true"><b id="nested"></b></div><button type="button">b</button></div><div id="self" aria-hidden="true"></div>');
+  assert.deepEqual(['out', 'in', 'opt', 'self', 'f', 'reopened'].map((id) => inInertHidden(n[id], new Set())), [false, true, true, true, false, true]);
+  assert.deepEqual(['a1', 'a2', 'a3', 'a4', 'a5', 'nested'].map((id) => inInertHidden(n[id], new Set())), [false, false, false, false, false, false]); // the outermost aria-hidden holds a focusable element
+});
+
+test('a hit inside inert aria-hidden content gets the note, a needs-human one does not, and the rules about aria-hidden itself are left as they are', async () => {
+  const [p] = await textContentOf('<p aria-hidden="true"><select tabindex="-1"><option value="" label="&nbsp;">&nbsp;</option></select></p>');
+  assert.deepEqual([p.severity, p.wcag, p.message.endsWith(HIDDEN_NOTE)], ['recommended', [], true]);
+  const [withLink] = await textContentOf('<div aria-hidden="true"><select><option value="" label="&nbsp;">&nbsp;</option></select><a href="/x">go</a></div>');
+  assert.equal(withLink.message.includes('aria-hidden'), false);
+  const h32 = await checkRenderedHtml('<!doctype html><html lang="en"><head><title>t</title></head><body><div aria-hidden="true"><form><label>Name <input type="text" tabindex="-1"></label></form></div></body></html>', { flow: 'f', checkpoint: 'c', width: 1280, url: 'http://x/' });
+  assert.deepEqual(h32.filter((f) => f.rule === 'wcag/h32').map((f) => [f.severity, f.message.includes('aria-hidden')]), [['needs-human', false]]);
+  const html = await checkRenderedHtml('<!doctype html><html lang="en" aria-hidden="true"><head><title>t</title></head><body><p>x</p></body></html>', { flow: 'f', checkpoint: 'c', width: 1280, url: 'http://x/' });
+  assert.deepEqual(html.filter((f) => f.rule === 'aria-hidden-html').map((f) => [f.severity, f.message.includes('inside aria-hidden')]), [['required', false]]);
+});
+
+const page = (/** @type {string} */ body) => `<!doctype html><html lang="en"><head><title>t</title></head><body>${body}</body></html>`;
+const rendered = (/** @type {string} */ body, /** @type {string} */ rule, /** @type {any} */ shadow = undefined) => checkRenderedHtml(page(body), { flow: 'f', checkpoint: 'c', width: 1280, url: 'http://x/' }, shadow).then((out) => out.filter((f) => f.rule === rule));
+
+test('inert aria-hidden: only rules about the hidden element\'s own markup are lowered; the others keep their severity and get no note', async () => {
+  assert.deepEqual(Object.isFrozen(HIDDEN_CONTENT_RULES), true);
+  // a hidden <label for> that also labels a visible control is a real problem for that control
+  const [multi] = await rendered('<div aria-hidden="true"><label for="email">Old <input type="text" tabindex="-1" aria-label="x"></label></div><label for="email">Email</label><input id="email" type="text">', 'multiple-labeled-controls');
+  assert.deepEqual([multi?.severity, multi?.message.includes('aria-hidden')], ['required', false]);
+  const [dup] = await rendered('<p id="a">x</p><div aria-hidden="true"><p id="a">y</p></div>', 'no-dup-id');
+  assert.ok(dup);
+  assert.equal(dup.message.includes('aria-hidden'), false);
+  const [listed] = await rendered('<div aria-hidden="true"><h2></h2></div>', 'empty-heading');
+  assert.deepEqual([listed.severity, listed.message.endsWith(HIDDEN_NOTE)], ['recommended', true]);
+});
+
+test('inert aria-hidden: a shadow host inside counts as focusable (any custom element when the hosts could not be lined up), so nothing is lowered', async () => {
+  const body = '<div aria-hidden="true"><my-button></my-button><select tabindex="-1"><option value="" label="&nbsp;">&nbsp;</option></select></div>';
+  // html 0, head 1, title 2, body 3, div 4, my-button 5, select 6, option 7
+  const aligned = { elements: 8, hosts: [{ index: 5, tag: 'my-button' }] };
+  assert.equal((await rendered(body, 'text-content', aligned))[0].message.includes('aria-hidden'), false);
+  assert.equal((await rendered(body, 'text-content', { elements: 9, hosts: [] }))[0].message.includes('aria-hidden'), false); // misaligned: any custom element
+  assert.ok((await rendered(body, 'text-content', { elements: 8, hosts: [] }))[0].message.endsWith(HIDDEN_NOTE)); // aligned, and my-button is no host
 });

@@ -289,3 +289,10 @@ test('an old page-walk keyboard-trap entry with no finding is retired (not claim
   assert.deepEqual(still.retired, []);
   assert.deepEqual(still.accepted.map((x) => x.id), ['a']);
 });
+
+test('an old required text-content entry whose finding is now recommended (no criterion) is downgraded, not stale', () => {
+  const entry = { ...k('a'), rule: 'text-content' };
+  const r = compare([f('a', 'recommended', { rule: 'text-content' })], [entry]);
+  assert.deepEqual(r.downgraded.map((x) => [x.id, x.severity]), [['a', 'recommended']]);
+  assert.deepEqual(r.stale, []);
+});

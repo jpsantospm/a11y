@@ -124,7 +124,7 @@ const HTML_VALIDATE = {
   'no-redundant-role': [],
   'prefer-native-element': [],
   'svg-focusable': [], // off in the preset
-  'text-content': ['4.1.2'], // validates <button> text by default: axe button-name
+  'text-content': ['4.1.2'], // only its "accessible text" case (an empty <button>: axe button-name); `htmlValidateCriteria` drops it for the other two cases
   'unique-landmark': [], // axe landmark-unique is a best practice
   'valid-autocomplete': ['1.3.5'], // axe autocomplete-valid; same as jsx-a11y autocomplete-valid
   'wcag/h30': ['2.4.4'],

@@ -1,6 +1,6 @@
 // html-validate on the rendered DOM of a scan (page.content()): its a11y preset plus heading-level.
 import { SOURCE, SEVERITY, severityFor, makeFinding } from '../findings.mjs';
-import { htmlValidateVerdict, H32_RULE } from '../html-validate-verdict.mjs';
+import { htmlValidateVerdict, htmlValidateCriteria, H32_RULE } from '../html-validate-verdict.mjs';
 import { wcagFor } from '../wcag-by-rule.mjs';
 import { stableSelector } from './checks.mjs';
 
@@ -60,6 +60,46 @@ const isUserField = (/** @type {any} */ el, /** @type {Set<any> | null} */ hosts
   return el.hasAttribute('contenteditable') && attr('contenteditable') !== 'false'; // a bare `contenteditable` has a null value
 };
 
+const FORM_CONTROLS = new Set(['button', 'input', 'select', 'textarea']);
+/** Can this element take keyboard focus? `tabindex` decides when it is a number (-1 is not focusable here); otherwise a native focusable that is not disabled, or contenteditable. @param {any} el */
+function isFocusable(el) {
+  const val = (/** @type {string} */ name) => el.getAttribute(name)?.value?.toString().toLowerCase();
+  if (FORM_CONTROLS.has(el.tagName) && el.hasAttribute('disabled')) return false;
+  if (el.is('input') && val('type') === 'hidden') return false;
+  const tabindex = Number.parseInt(val('tabindex') ?? '', 10);
+  if (!Number.isNaN(tabindex)) return tabindex >= 0;
+  if (el.hasAttribute('contenteditable') && val('contenteditable') !== 'false') return true;
+  if (FORM_CONTROLS.has(el.tagName) || el.is('summary') || el.is('iframe')) return true;
+  if ((el.is('a') || el.is('area')) && el.hasAttribute('href')) return true;
+  return (el.is('audio') || el.is('video')) && el.hasAttribute('controls');
+}
+
+/** The outermost `aria-hidden="true"` element at or above `el`, or undefined. @param {any} el */
+function ariaHiddenRoot(el) {
+  let root;
+  for (let cur = el; cur && !cur.isRootElement?.(); cur = cur.parent) if (cur.getAttribute?.('aria-hidden')?.value === 'true') root = cur;
+  return root;
+}
+
+/** Is the element inside an `aria-hidden="true"` subtree that holds nothing focusable? Then assistive tech never meets it and nobody can reach it by keyboard. A shadow host may hold a focusable element in its shadow root (`hosts`, as in `isUserField`; null: any custom element). @param {any} el @param {Set<any> | null} hosts */
+export const inInertHidden = (el, hosts) => { const root = ariaHiddenRoot(el); return !!root && ![root, ...root.querySelectorAll('*')].some((e) => isFocusable(e) || (hosts ? hosts.has(e) : String(e.tagName).includes('-'))); };
+
+/**
+ * The element a message is about: the one with the last start offset at or before the message's (an attribute or the tag itself lies between its element's start and the next one's), and only when its
+ * selector is the message's, so a message about text or anything else is never pinned on a neighbour.
+ * @param {{ node: any, offset: number }[]} all @param {{ offset?: number, selector?: string | null }} m
+ */
+function elementAt(all, m) {
+  if (m.offset === undefined) return undefined;
+  let best;
+  for (const e of all) if (e.offset <= m.offset && (!best || e.offset > best.offset)) best = e;
+  return best && (!m.selector || best.node.generateSelector() === m.selector) ? best.node : undefined;
+}
+
+/** The rules (all on in the rendered-HTML check) about the hidden element's own markup: inside inert `aria-hidden` content they cannot reach a person, so a hit is lowered and annotated. Any other rule, such as one that relates the element to markup elsewhere (`multiple-labeled-controls`, `no-dup-id`) or is about `aria-hidden` itself (`aria-hidden-html`), keeps its severity. */
+export const HIDDEN_CONTENT_RULES = Object.freeze(new Set(['text-content', 'heading-level', 'empty-heading', 'unique-landmark', 'aria-label-misuse', 'dialog-name', 'wcag/h63', 'wcag/h67', 'wcag/h71']));
+const HIDDEN_NOTE = ' (inside aria-hidden content: hidden from assistive tech; often library markup)';
+
 /**
  * The elements of the page that host a shadow root, found among html-validate's elements by their document-order index. The page counts elements the way the serialisation lists them,
  * so html-validate's elements are sorted by start offset (it reports each when it closes) and those inside `<noscript>` are left out (the page holds them as text). The page's count and each
@@ -112,12 +152,15 @@ export async function checkRenderedHtml(html, ctx, shadow, warnings = []) {
     const key = `${m.ruleId}|${stable}`;
     const n = seen.get(key) ?? 0;
     seen.set(key, n + 1);
-    const wcag = wcagFor(m.ruleId);
+    const wcag = htmlValidateCriteria(m.ruleId, m.context, wcagFor(m.ruleId));
     const verdict = htmlValidateVerdict(m.ruleId);
-    const h32 = m.ruleId === H32_RULE;
+    let severity = verdict?.severity ?? (m.severity >= 2 ? severityFor(wcag, ctx.target) : SEVERITY.RECOMMENDED);
+    let message = verdict?.message ?? m.message;
+    const el = severity !== SEVERITY.NEEDS_HUMAN && HIDDEN_CONTENT_RULES.has(m.ruleId) ? elementAt(all, m) : undefined;
+    if (el && inInertHidden(el, hosts)) { if (severity === SEVERITY.REQUIRED) severity = SEVERITY.RECOMMENDED; message += HIDDEN_NOTE; }
     out.push(makeFinding({ ...ctx, evidence: ctx.evidence ?? 'browser' }, {
       source: SOURCE.RENDERED_HTML, rule: m.ruleId, wcag,
-      severity: verdict?.severity ?? (m.severity >= 2 ? severityFor(wcag, ctx.target) : SEVERITY.RECOMMENDED), target, idTarget: n ? `${stable}#${n}` : stable, message: verdict?.message ?? m.message,
+      severity, target, idTarget: n ? `${stable}#${n}` : stable, message,
     }));
   }
   if (hidden.length) {
