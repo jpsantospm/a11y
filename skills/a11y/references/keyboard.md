@@ -32,7 +32,7 @@ Patterns follow the W3C ARIA Authoring Practices Guide (APG); check it for detai
 
 - Tab through the whole page forwards and backwards; the order matches the visual order.
 - Focus is always visible and never hidden behind sticky headers (2.4.11).
-- A skip link or landmarks let you bypass repeated blocks (2.4.1).
+- Repeated blocks can be bypassed (2.4.1): a skip link (G1), landmarks (ARIA11) or headings (H69) each satisfy it. The walk reports a missing skip link as `no-skip-link`, `recommended` (it cites no criterion), which is the right level when landmarks are good. When the page also has no landmarks or headings, record a separate finding citing 2.4.1, `required`.
 - No keystroke-only shortcuts that clash with assistive tech; single-character shortcuts can be turned off or remapped (2.1.4).
 
 ## Announced as

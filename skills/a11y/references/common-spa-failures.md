@@ -33,6 +33,9 @@
 | Low-contrast warning text (yellow, orange) | 1.4.3 | axe | ≥ 4.5:1 |
 | Faint radio ring or toggle track | 1.4.11 | script (heuristic) | ≥ 3:1, selected and unselected |
 | Time limit with no warning | 2.2.1 | code | Warn before it lapses; allow extending |
+| Loading or submitting button hides its label (`visibility:hidden` or `display:none` on the text, spinner not `aria-hidden`) | 4.1.2 | code, AT | Text hidden with `display:none` or `visibility:hidden` is left out of a name computed from content (still counted when `aria-labelledby` points to it), so mid-submit the button has no name or takes the spinner's. Keep the name (`aria-label` or visually hidden text, or keep the text and overlay the spinner); `aria-hidden` the spinner; announce progress in a status live region that exists beforehand |
+| Card wrapped in one `<a>` with buttons or links inside | 4.1.2 | axe `nested-interactive`, code | Don't nest interactive content: make the title the link, and keep other controls outside it |
+| Stretched-link card: `::after` positioned over the whole card | `required` only if it blocks a task, else `recommended` (no clear SC) | code, AT | The link's name is the title (fine). Controls nested in the card sit under the overlay: a pointer can't hit them, and a screen-reader double-tap (VoiceOver iOS, TalkBack activate at the focused element's centre) can land on the overlay. Lift nested controls above it (`position: relative` and a higher `z-index`) |
 | Live region created at the moment of the click | 4.1.3 | AT | The region must exist **before** its text changes. Screen readers are not guaranteed to announce a region created mid-flow (Guidepup gotchas, Example 1); the kit's own checks found that axe passes it |
 
 ## Notes

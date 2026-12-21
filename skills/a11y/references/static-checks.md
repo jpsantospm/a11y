@@ -13,7 +13,9 @@
 | Click handlers on elements a keyboard can't reach | Focus order and focus return after a dialog closes |
 | Positive `tabindex`, `autoFocus`, missing `lang` | Anything a design-system wrapper hides from the rules |
 
-Lint findings have `source: "lint"`, `evidence: "code"` and `flow: "static"`. Warning → `recommended`; error → `required` only when the rule's WCAG criteria in `scripts/wcag-by-rule.mjs` include one within the project's target, else `recommended` (`findings.md`).
+Lint does not read vendored or generated folders the gate-only config ignores (`stacks.md`), nor what a wrapper renders. `audit` reads that source by hand (`evidence: "code"`, a hand-read id per `findings.md`).
+
+Lint findings have `source: "lint"`, `evidence: "code"` and `flow: "static"`. Warning → `recommended`; error → `required` only when the rule's WCAG criteria in [`scripts/wcag-by-rule.mjs`](https://github.com/jpsantospm/a11y/blob/main/scripts/wcag-by-rule.mjs) include one within the project's target, else `recommended` (`findings.md`).
 
 **Sorting the lint output:**
 
