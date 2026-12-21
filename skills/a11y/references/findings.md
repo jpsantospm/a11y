@@ -13,7 +13,7 @@ The rule lives in one place, `severityFor` in [`scripts/findings.mjs`](https://g
 | **required** | Fails a WCAG A/AA criterion at the project's target, or blocks a task, or a law asks for it |
 | **recommended** | Best practice or AAA, a criterion above the target (for example a 2.2 rule when the target is 2.1), or makes the task noticeably harder |
 | **optional** | Nice to have |
-| **needs-human** | A check that cannot decide alone (never claim a contrast ratio from a screenshot) |
+| **needs-human** | A check that cannot decide alone (never claim a contrast ratio from a screenshot). Also a finding visible in source that only a running app can prove (focus after a route change, a loading button's name): keep it `needs-human`, note "required if confirmed" and name the walk step or check that would confirm it. The walk then makes it `required` or drops it |
 
 Axe impact (critical … minor) is input, not the verdict: judge by who is blocked from what. A walk check that cites no criterion (best practice) is never `required`; a lint rule that maps to none is never `required` either. Only `required` fails the gate (`failure-baseline-gate.md`).
 
@@ -35,7 +35,7 @@ Axe impact (critical … minor) is input, not the verdict: judge by who is block
 
 `measured` (optional) holds what a tool measured, so a person can tell a real failure from text caught mid-animation without a re-run. Today: axe `color-contrast` and `color-contrast-enhanced` (`fg`, `bg`, `ratio`, `expected`, `fontSize`, `fontWeight`; `reason` when axe could not decide, e.g. `bgImage`). It is not part of the id, so known-failures pairing is unchanged.
 
-Ids are stable: axe ids use a normalised target; lint ids are file + rule + occurrence. The same finding at several widths is one finding at the narrowest width.
+Ids are stable: axe ids use a normalised target; lint ids are file + rule + occurrence. Generated ids are 40-character sha1 hashes of `flow|checkpoint|rule|target` (`fingerprint` in `scripts/findings.mjs`); a lint finding feeds it `static`, the file, the rule and `#n` (n from 0). A finding read from source by hand (`evidence: code`) or entered by a person (`manual`) gets a readable label instead: file + rule-or-short-slug + occurrence from 1 (`src/ui/Button.tsx loading-name 1`). It is used in the audit and card text only and never written to `findings.json` or `known-failures.json`, so it cannot clash with a generated id. The same finding at several widths is one finding at the narrowest width.
 
 ## Criteria, not conventions
 

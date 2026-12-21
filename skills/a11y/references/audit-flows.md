@@ -23,7 +23,7 @@ Run by [`scripts/walk`](https://github.com/jpsantospm/a11y/blob/main/scripts/wal
 |---|---|---|
 | axe | rules, nodes, impact (includes `document-title`, 2.4.2) | many |
 | Rendered HTML | html-validate on the page as rendered (the `html-validate:a11y` preset, plus `heading-level` as a warning) | various |
-| Structure | one visible `h1`, no skipped heading levels, a `main` landmark, a skip link when there is navigation | 1.3.1, 2.4.1, 2.4.6 |
+| Structure | one visible `h1`, no skipped heading levels, a `main` landmark, a skip link when there is navigation (reported as `no-skip-link`, `recommended`, since it cites no criterion; landmarks or headings can satisfy 2.4.1. With no skip link, landmarks or headings on a page with repeated blocks, record a separate 2.4.1 finding, `required`; `keyboard.md`) | 1.3.1, 2.4.1, 2.4.6 |
 | Labels | fields with no accessible name, placeholder-only names, labels pointing nowhere | 1.3.1, 3.3.2, 4.1.2 |
 | Dialog (`"dialog": true`) | focus inside, Esc closes, focus returns (runs first at that scan) | 2.4.3; Esc: APG practice |
 | Tab walk | every stop shows a visible ring; CSS that reorders focusable content (needs a human) | 2.4.7, 2.4.3 |
