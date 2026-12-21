@@ -77,6 +77,7 @@ How a flow's `data.state` is turned into a running mock. Defined here once; the 
 - A state's `start` must not depend on a git-ignored file existing (a seed or fixture someone has to create by hand): generate it in the command if needed.
 - To preset a mock's runtime data, generate the data file in the state's (or mock's) `start` command (for example a `node -e` copy into the raw-output folder, one file per state name so states never share one) and point the mock at it.
 - The gate starts one stack per state (rule: https://github.com/jpsantospm/a11y/blob/main/scripts/gate/README.md, section "The stack").
+- The mock starts once per data state and is not restarted between widths or between flows that share the state, with `walk --stack` or the gate. A step that changes data (book, switch plan, cancel) leaves the mock changed for its other widths and for later flows with that state. Put such a step on one width with the step's `widths`, or give the flow its own data state.
 - A flow whose `data.state` has no entry: `walk` says so and asks; it never walks with the wrong data. `<a11y> validate` warns when a flow has `data.state` but there is no `mockBackend` or no `states`, or the state is missing.
 
 ## Flows
