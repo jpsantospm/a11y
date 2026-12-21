@@ -26,7 +26,7 @@ Run by [`scripts/walk`](https://github.com/jpsantospm/a11y/blob/main/scripts/wal
 | Structure | one visible `h1`, no skipped heading levels, a `main` landmark, a skip link when there is navigation (reported as `no-skip-link`, `recommended`, since it cites no criterion; landmarks or headings can satisfy 2.4.1. With no skip link, landmarks or headings on a page with repeated blocks, record a separate 2.4.1 finding, `required`; `keyboard.md`) | 1.3.1, 2.4.1, 2.4.6 |
 | Labels | fields with no accessible name, placeholder-only names, labels pointing nowhere | 1.3.1, 3.3.2, 4.1.2 |
 | Dialog (`"dialog": true`) | focus inside, Esc closes, focus returns (runs first at that scan) | 2.4.3; Esc: APG practice |
-| Tab walk | every stop shows a visible ring; CSS that reorders focusable content (needs a human) | 2.4.7, 2.4.3 |
+| Tab walk | every stop shows a visible ring; CSS that reorders focusable content (needs a human); focus that cycles and never leaves (a trap, `required`); stops Tab never reaches while focus still leaves for the browser (needs a human) | 2.4.7, 2.4.3, 2.1.2, 2.1.1 |
 | Non-text contrast | control borders and fills vs surround (heuristic; rated `needs-human`, a person confirms) | 1.4.11 |
 | Reflow | no horizontal scroll at 320 | 1.4.10 |
 | Zoom 200% | clipping or overlap | 1.4.4 |

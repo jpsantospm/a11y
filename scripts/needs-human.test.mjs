@@ -87,6 +87,13 @@ test('every rule the installed axe-core can leave incomplete has a short reason'
   for (const [rule, text] of Object.entries(RULE_REASONS)) assert.ok(text.split(' ').length <= 10, `${rule}: too long`);
 });
 
+test('every needs-human rule the walk checks name in checks.mjs has a short reason', () => {
+  const src = readFileSync(new URL('./walk/checks.mjs', import.meta.url), 'utf8');
+  const rules = [...src.split('\n').filter((l) => l.includes('SEVERITY.NEEDS_HUMAN')).flatMap((l) => [...l.matchAll(/(?:\bf\(|rule: )'([a-z0-9-]+)'/g)].map((m) => m[1]))];
+  assert.ok(rules.includes('tab-unreachable'));
+  for (const rule of new Set(rules)) assert.ok(RULE_REASONS[rule], `no reason for ${rule}`);
+});
+
 test('shortTarget: short selectors and quoted names stay; long ones keep their last steps, trimming class chains', () => {
   assert.equal(shortTarget('input[text]#nameInput "Your Name"'), 'input[text]#nameInput "Your Name"');
   const long = '.card-list-item.motion:nth-child(1) > .motion > .px-sm-5.card-item.position-relative > .card-wrapper-inner.flex-column.align-items-start > .h5';

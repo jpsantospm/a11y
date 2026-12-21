@@ -85,6 +85,7 @@ export function compare(findings, knownFailures) {
     if (e.flow === 'static') return undefined;
     if (hasNoscriptStep(e.target)) return NOSCRIPT_RULE; // a page walk's html-validate finding inside <noscript> is now one needs-human item
     if (e.rule === H32_RULE) return H32_RULE; // h32 is now needs-human, and none at all for a form with no field a person can change
+    if (e.rule === 'keyboard-trap') return 'tab-unreachable'; // a false trap (radios, a wrap through the browser) is now a needs-human item or nothing
     const axe = AXE_COVERED[e.rule]?.axe;
     return axe !== e.rule ? axe : undefined;
   };

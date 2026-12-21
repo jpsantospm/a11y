@@ -85,6 +85,25 @@ export async function tabWalk(page, max = 70) {
   try { return await tabWalkInner(page, max); } finally { await setScrollBehavior(page, false).catch(() => {}); } // a page that navigated or closed must not mask the real error
 }
 
+// Tab stops the page offers: a native radio group (same name, same form owner or none) is one stop, the browser tabs to its checked radio or else the first or last
+function countReachable(page) {
+  return page.evaluate(([sel, ov]) => {
+    const groups = new Map();
+    let n = 0;
+    for (const e of document.querySelectorAll(sel)) {
+      if (e.closest(ov) || e.tabIndex < 0 || e.disabled || !e.getClientRects().length || getComputedStyle(e).visibility === 'hidden') continue;
+      if (e.tagName === 'INPUT' && e.type === 'radio' && e.name) {
+        let byName = groups.get(e.form);
+        if (!byName) groups.set(e.form, (byName = new Set())); // keyed by the form element (null: no form)
+        if (byName.has(e.name)) continue;
+        byName.add(e.name);
+      }
+      n++;
+    }
+    return n;
+  }, [FOCUSABLE, DEV_OVERLAY_SELECTOR]);
+}
+
 async function tabWalkInner(page, max) {
   await page.evaluate(([sel, ov]) => {
     let i = 0;
@@ -136,12 +155,15 @@ async function tabWalkInner(page, max) {
       };
     }, [DEV_OVERLAY_SELECTOR, FOCUSABLE]);
     if (info.overlay) continue;
-    if (info.body) { stops.push({ el: 'body/browser-chrome' }); if (stops.filter((x) => x.el === 'body/browser-chrome').length > 1) break; continue; }
+    if (info.body) {
+      stops.push({ el: 'body/browser-chrome' });
+      if (stops.filter((x) => x.el === 'body/browser-chrome').length > 1) { stops.push({ wrap: true, reachable: (await countReachable(page)) + adhocSeen.size }); break; }
+      continue;
+    }
     const key = info.el + info.name + info.href;
     if (seen.has(info.id + key) && n > 3) {
-      const reachable = await page.evaluate(([sel, ov]) => [...document.querySelectorAll(sel)].filter((e) => !e.closest(ov) && e.tabIndex >= 0 && !e.disabled && e.getClientRects().length > 0 && getComputedStyle(e).visibility !== 'hidden').length, [FOCUSABLE, DEV_OVERLAY_SELECTOR]);
       // stops reached outside FOCUSABLE are reachable too: count them, so reaching them cannot make a full wrap look like a partial one
-      stops.push({ ...info, loop: true, reachable: reachable + adhocSeen.size });
+      stops.push({ ...info, loop: true, reachable: (await countReachable(page)) + adhocSeen.size });
       break;
     }
     seen.add(info.id + key);
@@ -386,11 +408,20 @@ export async function checkKeyboard(page, ctx, { maxTabs = 70, stops } = {}) {
     if (s.el && s.indicator === false) f('no-focus-indicator', ['2.4.7'], SEVERITY.NEEDS_HUMAN, where(s), 'Focus moves here but nothing visible changes (a heuristic: confirm by hand)');
     if (s.offscreen) f('focus-offscreen', ['2.4.7', '2.4.11'], SEVERITY.NEEDS_HUMAN, where(s), 'Focus lands outside the viewport or hidden: confirm it scrolls into view and is not covered');
   }
-  // keyboard trap: Tab cycles among some stops while others stay unreachable (a full wrap is normal), and not inside a dialog (the dialog check covers those)
-  const loop = stops.find((s) => s.loop);
+  // Tab cycles among some stops while others stay unreachable (a full wrap is normal), and not inside a dialog (the dialog check covers those).
+  // When the cycle goes through the browser, focus escaped: not a trap, but the unreached stops are for a person to confirm.
+  const end = stops.find((s) => s.loop || s.wrap);
   const distinct = new Set(stops.filter((s) => s.el && s.id !== undefined).map((s) => s.id)).size;
-  if (loop && !loop.inDialog && distinct < loop.reachable) {
-    f('keyboard-trap', ['2.1.2'], severityFor(['2.1.2'], ctx.target), where(loop), `Tab cycles through ${distinct} stops and never reaches the other ${loop.reachable - distinct}`);
+  if (end && !end.inDialog && distinct < end.reachable) {
+    const missed = end.reachable - distinct;
+    const isChrome = (s) => s.el === 'body/browser-chrome';
+    // only the cycle counts: a loop's stops from where it began; a wrap always went through the browser
+    const throughBrowser = end.wrap || stops.slice(Math.max(0, stops.findIndex((s) => s.id === end.id))).some(isChrome);
+    if (throughBrowser) {
+      f('tab-unreachable', ['2.1.1'], SEVERITY.NEEDS_HUMAN, 'page', `Tab reaches ${distinct} stops and wraps through the browser, but ${missed} focusable element${missed === 1 ? ' was' : 's were'} never reached: confirm they can be reached by keyboard`);
+    } else {
+      f('keyboard-trap', ['2.1.2'], severityFor(['2.1.2'], ctx.target), where(end), `Tab cycles through ${distinct} stops and never reaches the other ${missed}`);
+    }
   }
   // DOM order vs visual order
   const jumps = visualOrderJumps(stops);

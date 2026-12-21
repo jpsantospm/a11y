@@ -147,6 +147,65 @@ test('keyboard trap: a re-walked page still counts its scroll-focusable stops, s
   });
 });
 
+test('keyboard trap: a native radio group is one Tab stop, so a full walk is not a trap', async (t) => {
+  if (skip) return t.skip(skip);
+  const radios = (checked) => `<form><label><input type="radio" name="slot" value="1"${checked === 1 ? ' checked' : ''}> One</label><label><input type="radio" name="slot" value="2"> Two</label><label><input type="radio" name="slot" value="3"> Three</label></form>`;
+  const links = '<a href="#a">A</a> <a href="#b">B</a> <a href="#c">C</a> <a href="#d">D</a> <a href="#e">E</a>';
+  for (const checked of [0, 1]) {
+    const fs = await withPage(`<body>${links}${radios(checked)}<a href="#z">Z</a></body>`, (p) => checkKeyboard(p, ctx));
+    assert.equal(has(fs, 'keyboard-trap'), undefined, `checked=${checked}`);
+    assert.equal(has(fs, 'tab-unreachable'), undefined, `checked=${checked}`);
+  }
+});
+
+test('keyboard trap: a stop Tab cannot reach, while focus leaves for the browser, is needs-human tab-unreachable, not a trap', async (t) => {
+  if (skip) return t.skip(skip);
+  const html = '<body><a href="#a">A</a> <a href="#b">B</a> <a href="#c">C</a> <a href="#d">D</a> <a href="#e">E</a><div inert><button>Never</button></div></body>';
+  const fs = await withPage(html, (p) => checkKeyboard(p, ctx));
+  assert.equal(has(fs, 'keyboard-trap'), undefined);
+  const f = has(fs, 'tab-unreachable');
+  assert.ok(f);
+  assert.equal(f.severity, 'needs-human');
+  assert.deepEqual(f.wcag, ['2.1.1']);
+  assert.match(f.message, /wraps through the browser, but 1 focusable element was never reached/);
+});
+
+test('keyboard trap: radio groups with the same name in different forms, or joined by form=, are separate stops', async (t) => {
+  if (skip) return t.skip(skip);
+  const r = (attrs) => `<input type="radio" name="slot" ${attrs} aria-label="r">`;
+  const links = '<a href="#a">A</a> <a href="#b">B</a> <a href="#c">C</a> <a href="#d">D</a> <a href="#e">E</a>';
+  const html = `<body>${links}<form>${r('')}${r('')}</form><form id="f2">${r('')}${r('')}</form>${r('form="f2"')}${r('form="f2"')}</body>`;
+  // the form="f2" radios belong to the second form, so they join its group: two stops, not three
+  const stops = await withPage(html, (p) => tabWalk(p));
+  const end = stops.find((s) => s.wrap || s.loop);
+  assert.equal(end.reachable, 5 + 2);
+  const html2 = `<body>${links}<form>${r('')}${r('')}</form><form>${r('')}${r('')}</form></body>`;
+  const end2 = (await withPage(html2, (p) => tabWalk(p))).find((s) => s.wrap || s.loop);
+  assert.equal(end2.reachable, 5 + 2);
+});
+
+test('keyboard trap: a short page that ends through the browser with an unreachable element is tab-unreachable', async (t) => {
+  if (skip) return t.skip(skip);
+  const fs = await withPage('<body><a href="#a">A</a> <a href="#b">B</a><div inert><button>Never</button></div></body>', (p) => checkKeyboard(p, ctx));
+  assert.equal(has(fs, 'keyboard-trap'), undefined);
+  assert.ok(has(fs, 'tab-unreachable'));
+});
+
+test('keyboard trap: focus landing on the body once early does not hide a real trap later', async (t) => {
+  if (skip) return t.skip(skip);
+  const html = `<body><button id="gone">Gone</button><a href="#x">X</a><button id="a">A</button><button id="b">B</button><button id="c">C</button><script>
+    gone.addEventListener('focus',()=>{gone.remove()},{once:true});
+    a.addEventListener('keydown',e=>{if(e.key==='Tab'&&e.shiftKey){e.preventDefault();b.focus()}});
+    b.addEventListener('keydown',e=>{if(e.key==='Tab'&&!e.shiftKey){e.preventDefault();a.focus()}});
+  </script></body>`;
+  const stops = await withPage(html, (p) => tabWalk(p));
+  assert.ok(stops.some((s) => s.el === 'body/browser-chrome'), 'the walk must have landed on the body');
+  const fs = await withPage(html, (p) => checkKeyboard(p, ctx));
+  assert.ok(has(fs, 'keyboard-trap'));
+  assert.equal(has(fs, 'keyboard-trap').severity, 'required');
+  assert.equal(has(fs, 'tab-unreachable'), undefined);
+});
+
 test('DOM order vs visual order: CSS reorder of focusables goes to needs-human', async (t) => {
   if (skip) return t.skip(skip);
   const fs = await withPage('<body><div style="display:flex;flex-direction:row-reverse"><button>One</button><button>Two</button></div></body>', (p) => checkKeyboard(p, ctx));

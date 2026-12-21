@@ -85,6 +85,7 @@ export const RULE_REASONS = Object.freeze({
   'dom-visual-order': MOVED, 'css-reorders-focusables': MOVED,
   'non-text-contrast-unknown': 'no border found: check control contrast by hand',
   'non-text-contrast': 'is the control edge contrast at least 3:1',
+  'tab-unreachable': 'can the keyboard reach every control',
   'no-focus-indicator': 'is a visible focus indicator shown',
   'focus-offscreen': 'does focus scroll into view, uncovered',
   'clipped-text-zoom200': 'is any text lost at 200% zoom',
