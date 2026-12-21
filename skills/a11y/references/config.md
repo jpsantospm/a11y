@@ -74,8 +74,18 @@ How a flow's `data.state` is turned into a running mock. Defined here once; the 
 - `mockBackend.start` is required and is the default start command.
 - A state's `start` **replaces** `mockBackend.start` for that state.
 - A state's `env` is **merged over** `mockBackend.env` (the state wins on a clash) and is the environment the app is started with. The full order is: process env, `stack.app.env`, `mockBackend.env`, the state's `env` (later wins).
+- When the kit starts the mock for a state (the gate, `walk --stack`), the mock's process gets `A11Y_DATA_STATE=<state name>`, whether it runs `mockBackend.start` or the state's own `start`. If you set `A11Y_DATA_STATE` yourself, the kit's value wins: it names the state being started. A flow with no `data.state` starts the base mock (`mockBackend.start`) and the kit sets nothing, so the variable is whatever your own environment has (usually unset). Only the mock gets it, not the app or `stack.app.setup`; put a name the app needs in `env`. With `--no-stack` or a plain `walk`, you start the mock yourself and set it yourself.
 - A state's `start` must not depend on a git-ignored file existing (a seed or fixture someone has to create by hand): generate it in the command if needed.
 - To preset a mock's runtime data, generate the data file in the state's (or mock's) `start` command (for example a `node -e` copy into the raw-output folder, one file per state name so states never share one) and point the mock at it.
+- One command for every state: set `mockBackend.start` to `node mock/start.mjs` and leave `states` with only `notes` (or `env`). The committed script picks its data from the variable:
+
+  ```js
+  // mock/start.mjs: reads the committed data/<state>.json, so nothing git-ignored is needed
+  const state = process.env.A11Y_DATA_STATE ?? 'default';
+  const data = new URL(`./data/${state}.json`, import.meta.url).pathname;
+  // ...start the mock on `data` (for Mockoon: spawn `npx @mockoon/cli start --data ${data}`)
+  ```
+
 - The gate starts one stack per state (rule: https://github.com/jpsantospm/a11y/blob/main/scripts/gate/README.md, section "The stack").
 - The mock starts once per data state and is not restarted between widths or between flows that share the state, with `walk --stack` or the gate. A step that changes data (book, switch plan, cancel) leaves the mock changed for its other widths and for later flows with that state. Put such a step on one width with the step's `widths`, or give the flow its own data state.
 - A flow whose `data.state` has no entry: `walk` says so and asks; it never walks with the wrong data. `<a11y> validate` warns when a flow has `data.state` but there is no `mockBackend` or no `states`, or the state is missing.

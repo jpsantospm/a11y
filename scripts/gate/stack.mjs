@@ -51,6 +51,12 @@ export function stackFor(config, state) {
   return { mockStart: s.start ?? mock.start, appEnv: { ...app, ...mock.env, ...s.env } };
 }
 
+/** Env var the mock is started with: the name of the data state being started (not set for the base mock). */
+export const DATA_STATE_ENV = 'A11Y_DATA_STATE';
+
+/** The mock's env: the clock, and for a state `A11Y_DATA_STATE=<state>`, which wins over one the user set. The app does not get it. */
+export const mockEnvFor = (state, clock) => ({ ...clockEnv(clock), ...(state === null ? {} : { [DATA_STATE_ENV]: state }) });
+
 /**
  * Progress callback shared by runSetup, withStack and walkPerState: `onEvent({ step, status, state?, url?, log?, ms? })`.
  * step is a STACK_STEP, status a STACK_STATUS. This module never prints.
@@ -156,7 +162,7 @@ async function runStack(config, state, label, fn, { logDir, timeoutMs = STACK_TI
         } catch (e) { done(STACK_STATUS.fail); throw new Error(`the ${what} did not come up: ${e.message}; log: ${log}. ${hintFor(e.kind, what)}`); }
       };
       const clock = config.stack.clock;
-      if (mockStart) await up(STACK_STEP.mock, mockStart, clockEnv(clock), ready);
+      if (mockStart) await up(STACK_STEP.mock, mockStart, mockEnvFor(state, clock), ready);
       await up(STACK_STEP.app, config.stack.app.start, { ...appEnv, ...clockEnv(clock, { ...process.env, ...appEnv }) }, baseUrl);
       onEvent({ step: STACK_STEP.ready, status: STACK_STATUS.ok, state: label });
       return await fn();

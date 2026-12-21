@@ -5,7 +5,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { spawn } from 'node:child_process';
 import { portPool, reap } from './stack-fixture.test-helper.mjs';
-import { managedStack, groupByState, stackFor, waitForUrl, walkPerState, runSetup, STACK_STEP, STACK_STATUS } from './stack.mjs';
+import { managedStack, groupByState, stackFor, waitForUrl, walkPerState, mockEnvFor, runSetup, STACK_STEP, STACK_STATUS } from './stack.mjs';
 
 const freePort = portPool(20000, 25000);
 const up = async (url) => { try { await fetch(url, { signal: AbortSignal.timeout(1000) }); return true; } catch { return false; } };
@@ -112,6 +112,26 @@ test('each state is walked against its own mock and app, then everything is stop
   assert.deepEqual(results.map((r) => [r.flow, r.title]), [['one', 'a'], ['four', 'a'], ['two', 'base'], ['three', 'b']]);
   for (const u of urls) assert.equal(await up(u), false, `${u} still answers`);
   assert.ok(existsSync(join(dir, 'logs', 'a-app.log')) && existsSync(join(dir, 'logs', 'base-mock.log')));
+});
+
+test('the mock gets A11Y_DATA_STATE=<state>, from mockBackend.start and from a state\'s own start; the user\'s own value loses, except for a flow with no data state', async (t) => {
+  const { dir, config } = await setup(t);
+  const echo = (cmd) => cmd.replace(/ (base|a)$/, ' "${A11Y_DATA_STATE-unset}"');
+  config.stack.mockBackend.start = echo(config.stack.mockBackend.start);
+  config.stack.mockBackend.states.a.start = echo(config.stack.mockBackend.states.a.start); // its own start
+  delete config.stack.mockBackend.states.b.start; // falls back to mockBackend.start
+  const saved = process.env.A11Y_DATA_STATE;
+  process.env.A11Y_DATA_STATE = 'from-user';
+  t.after(() => { if (saved === undefined) delete process.env.A11Y_DATA_STATE; else process.env.A11Y_DATA_STATE = saved; });
+  const titles = [];
+  const walk = async (flows) => { titles.push(/<title>(.*)<\/title>/.exec(await (await fetch(config.stack.app.baseUrl)).text())[1]); return flows.map((f) => ({ flow: f.id })); };
+  await walkOk(config, [flow('one', 'a'), flow('three'), flow('two', 'b')], walk, { logDir: join(dir, 'logs'), timeoutMs: 15000 });
+  assert.deepEqual(titles, ['a', 'from-user', 'b']); // a flow with no data state: the user's own value passes through
+});
+
+test('mockEnvFor: the state name for a state, nothing for the base mock', () => {
+  assert.deepEqual(mockEnvFor(null), {});
+  assert.deepEqual(mockEnvFor('x'), { A11Y_DATA_STATE: 'x' });
 });
 
 test('an app that never answers: the group gets an error naming the state and the log, and the mock is stopped', async (t) => {
