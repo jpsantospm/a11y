@@ -363,7 +363,7 @@
             "start": {
               "type": "string",
               "minLength": 1,
-              "description": "Default command that starts the mock; a state's start replaces it. See references/config.md \u00a7 mockBackend.states."
+              "description": "Default command that starts the mock; a state's start replaces it. For a flow's data state the kit sets A11Y_DATA_STATE=<state> (this command or the state's start); nothing for flows with no data.state. See references/config.md \u00a7 mockBackend.states."
             },
             "notes": {
               "type": "string"
@@ -390,7 +390,7 @@
                   "start": {
                     "type": "string",
                     "minLength": 1,
-                    "description": "Start command for this state; replaces mockBackend.start. See references/config.md \u00a7 mockBackend.states."
+                    "description": "Start command for this state; replaces mockBackend.start. The kit sets A11Y_DATA_STATE=<this state> for it; nothing is set for flows with no data.state. See references/config.md \u00a7 mockBackend.states."
                   },
                   "env": {
                     "type": "object",
