@@ -1,6 +1,7 @@
 // Turns config steps (see schema/a11y.config.schema.json) into Playwright actions.
 import { waitForUrl } from '../http.mjs';
 import { UNSTABLE_ID } from '../findings.mjs';
+import { fenced } from '../needs-human.mjs';
 import { DEV_OVERLAY_SELECTOR } from './dev-overlays.mjs';
 
 const LOCATOR_KEYS = ['role', 'label', 'text', 'testId', 'css'];
@@ -77,6 +78,46 @@ export function describeStep(step) {
   if (action === 'fill') return { action, text: `fill ${JSON.stringify(arg)} with ${step.valueEnv ? `$${step.valueEnv}` : 'a value'}` };
   if (action === 'select') return { action, text: `select ${JSON.stringify(arg)} option ${JSON.stringify(step.option)}` };
   return { action, text: `${action} ${typeof arg === 'string' ? arg : JSON.stringify(arg)}` };
+}
+
+/** The most `waitFor` waits for the page's `load` and its element together: Playwright's default action timeout. */
+const WAIT_FOR_MS = 30000;
+/** The most of a matched element's markup kept in a failure line; the `aka <locator>` part that tells the elements apart is kept whole. */
+const PREVIEW_MAX = 100;
+const STRICT = /strict mode violation/;
+
+/**
+ * `waitFor`: the page's `load` first, then the element. Right after a redirect the page is still loading with no stylesheets, so a link that CSS hides at this width
+ * (side rail and top bar) matches twice and Playwright throws at once. A click does not wait for the navigation it starts, so `load` can be the previous page's.
+ * A strict-mode error while the document is not `complete` (or cannot be read: mid-navigation) therefore waits for `load` again and retries, within one `WAIT_FOR_MS`.
+ * Once the document is complete, two matches are a real duplicate and fail at once (after one last try, in case it completed between the error and the check).
+ */
+async function waitForElement(page, locator) {
+  const deadline = Date.now() + WAIT_FOR_MS;
+  const left = () => Math.max(1, deadline - Date.now());
+  for (let last = false; ; ) {
+    await page.waitForLoadState('load', { timeout: left() });
+    try { return await locator.waitFor({ timeout: left() }); } catch (e) {
+      if (last || !STRICT.test(String(e.message))) throw e;
+      const complete = await page.evaluate(() => document.readyState === 'complete').catch(() => false);
+      if (complete) last = true;
+      else if (Date.now() >= deadline) throw e;
+      else await new Promise((r) => setTimeout(r, GAP_MS));
+    }
+  }
+}
+
+/** Why a step failed, for the log, `summary.md` and the gate: the first line of the error. A strict-mode violation (a locator that matches several elements) keeps Playwright's list of matched elements too, up to 5 lines, each with its markup clipped to `PREVIEW_MAX` characters and its `aka` locator whole, since the list says which elements to tell apart. */
+export function failureReason(e) {
+  const lines = String(e.message).split('\n');
+  if (!STRICT.test(lines[0])) return lines[0];
+  const clip = (l) => { const at = l.indexOf(' aka '); const head = at < 0 ? l : l.slice(0, at); return head.length > PREVIEW_MAX && at >= 0 ? `${head.slice(0, PREVIEW_MAX)}…${l.slice(at)}` : l; };
+  return [lines[0], ...lines.slice(1).filter((l) => /^\s*\d+\) /.test(l)).slice(0, 5).map(clip)].join('\n');
+}
+
+/** A reason as the walk prints it (log line, `summary.md`, gate problem list): fenced, because page markup can be in it; a list of matched elements gets 700 characters, anything else 300. */
+export function failureText(reason) {
+  return fenced(reason, String(reason).includes('\n') ? 700 : 300);
 }
 
 /** A Playwright failure of a form step, restated with the step first: `check {"label":"X"}: Not a checkbox or radio button`. */
@@ -200,7 +241,7 @@ export function stepperFor(page, { baseUrl = '', env = process.env, errorText = 
     const arg = step[action];
     if (action === 'goto') await gotoWithRetry(page, new URL(arg, baseUrl || undefined).toString(), { baseUrl, expectStatus: step.expectStatus, log, waitForServer });
     else if (action === 'press') await page.keyboard.press(arg);
-    else if (action === 'waitFor') await resolveLocator(page, arg).waitFor();
+    else if (action === 'waitFor') await waitForElement(page, resolveLocator(page, arg));
     else if (action === 'click') { const l = resolveLocator(page, arg); await l.click(); lastClick = l; }
     else if (action === 'check') await setChecked(resolveLocator(page, arg), true).catch((e) => { throw namedError(step, e); });
     else if (action === 'uncheck') await setChecked(resolveLocator(page, arg), false).catch((e) => { throw namedError(step, e); });

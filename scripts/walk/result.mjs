@@ -1,5 +1,6 @@
 // @ts-check
 // The walk's result contract: how a walk's return value is read, and when it is valid.
+import { failureText } from './steps.mjs';
 
 /**
  * @typedef {{ flow: string, findings: import('../findings.mjs').Finding[], checkpoints: string[], errors?: string[], snapshots?: import('./snapshot.mjs').SnapshotResult[], orphans?: string[], html?: { name: string, content: string }[] }} FlowResult
@@ -24,7 +25,7 @@ export function walkProblems({ results, groups }, { flows } = {}) {
   for (const r of results) {
     const alsoLocales = r.flow.includes('@') ? '' : ` (it also walks the locale runs \`${r.flow}\` lists, if any; the plain run cannot be selected alone)`;
     const look = `run \`a11y walk --flow ${r.flow}\`${alsoLocales} and open its summary.md in the evidence folder to see the step`;
-    if (r.errors?.length) problems.push(...r.errors.map((e, i) => `${r.flow}: ${e}${i ? '' : `\n    ${look}`}`));
+    if (r.errors?.length) problems.push(...r.errors.map((e, i) => `${r.flow}: ${failureText(e)}${i ? '' : `\n    ${look}`}`));
     else if (!Array.isArray(r.findings)) problems.push(`the walk of "${r.flow}" returned no findings list`);
     else if (!r.checkpoints?.length) problems.push(`the walk of "${r.flow}" reached no scan checkpoint: ${look}`);
   }

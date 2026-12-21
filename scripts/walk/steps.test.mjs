@@ -2,7 +2,7 @@ import test, { before, after } from 'node:test';
 import assert from 'node:assert/strict';
 import http from 'node:http';
 import { chromium } from '@playwright/test';
-import { stepperFor, describeStep } from './steps.mjs';
+import { stepperFor, describeStep, failureReason, failureText } from './steps.mjs';
 
 let server, base, browser, skip = false;
 const html = (title, body) => `<html lang="en"><head><title>${title}</title></head><body><main>${body}</main></body></html>`;
@@ -28,6 +28,9 @@ const PAGES = {
   '/srstate': html('s', '<style>label{display:block;padding:4px}.sr{position:absolute;width:1px;height:1px;margin:-1px;padding:0;overflow:hidden;clip:rect(0,0,0,0);white-space:nowrap;border:0}</style><h1>Sr</h1><label><input class="sr" type="checkbox" id="on" checked> On</label><label><input class="sr" type="checkbox" id="off"> Off</label><label><input class="sr" type="radio" name="r" id="r" checked> Pick</label><label><input class="sr" type="checkbox" id="dis" disabled> Locked</label>'),
   '/selnav': html('s', '<h1>Sel</h1><label for="c">Next</label><select id="c" onchange="location = this.value"><option value="">Pick</option><option value="/slow200">Fine</option><option value="/slow500">Broken</option></select>'),
   '/fade': html('f', '<style>p{color:#767676;animation:f 900ms linear both}@keyframes f{from{opacity:0}to{opacity:1}}</style><h1>Fade</h1><p>Grey text that fades in</p>'),
+  '/css-hidden-twin': html('t', '<link rel="stylesheet" href="/late.css" media="print" onload="this.media=\'all\'"><nav><a href="#a">Home</a></nav><header><a href="#b">Home</a></header>'),
+  '/hop': html('h', '<h1>Provider</h1><button onclick="setTimeout(() => { location = \'/slowbounce\'; }, 50)">Continue</button>'),
+  '/real-twice': html('t', '<nav><a href="#a">Home</a></nav><header><a href="#b">Home</a></header>'),
   '/snap': html('s', '<h1>Home</h1><div class="wide" style="display:none"><p>x</p></div><nav aria-label="Main"><button>A</button><button>B</button></nav>'),
 };
 before(async () => {
@@ -35,7 +38,9 @@ before(async () => {
   server = http.createServer((req, res) => {
     const body = PAGES[req.url];
     const send = () => { res.writeHead(req.url === '/dev504' ? 504 : req.url === '/boom' || req.url === '/slow500' ? 500 : body ? 200 : 404, { 'content-type': 'text/html' }); res.end(body ?? 'no'); };
-    if (req.url.startsWith('/slow')) setTimeout(send, 400); else send();
+    if (req.url === '/slowbounce') setTimeout(() => { res.writeHead(302, { location: '/css-hidden-twin' }); res.end(); }, 200); // a form post answered by a redirect back to the app
+    else if (req.url === '/late.css') setTimeout(() => { res.writeHead(200, { 'content-type': 'text/css' }); res.end('header{display:none}'); }, 500);
+    else if (req.url.startsWith('/slow')) setTimeout(send, 400); else send();
   });
   await new Promise((r) => server.listen(0, '127.0.0.1', r));
   base = `http://127.0.0.1:${server.address().port}`;
@@ -571,4 +576,60 @@ test('a shadow-root animation that document.getAnimations() also returns (as ano
     await stepper.run({ goto: '/twice' });
     assert.deepEqual((await stepper.run({ scan: 't' })).running.map((r) => r.path), ['#w >>> #x']);
   });
+});
+
+test('waitFor waits for the page to load first: a link that a slow stylesheet hides in one of two places is one match by then', async (t) => {
+  if (skip) return t.skip(skip);
+  await withStepper({}, async (stepper, page) => {
+    await page.goto(`${base}/css-hidden-twin`, { waitUntil: 'commit' }); // like the page right after an identity-provider redirect: still loading, no stylesheet yet
+    assert.deepEqual(await stepper.run({ waitFor: { role: 'link', name: 'Home' } }), { kind: 'none' });
+  });
+});
+
+test('waitFor after a click that navigates through a redirect: the old page is still the main frame, so the wait for load must be retried', async (t) => {
+  if (skip) return t.skip(skip);
+  await withStepper({}, async (stepper, page) => {
+    await page.goto(`${base}/hop`);
+    await stepper.run({ click: { role: 'button', name: 'Continue' } }); // returns before the navigation has started: the main frame is still the loaded page
+    assert.deepEqual(await stepper.run({ waitFor: { role: 'link', name: 'Home' } }), { kind: 'none' });
+  });
+});
+
+test('waitFor on a real duplicate fails at once and keeps the list of matched elements', async (t) => {
+  if (skip) return t.skip(skip);
+  await withStepper({}, async (stepper, page) => {
+    await page.goto(`${base}/real-twice`);
+    const started = Date.now();
+    await assert.rejects(stepper.run({ waitFor: { role: 'link', name: 'Home' } }), (e) => {
+      assert.match(e.message, /strict mode violation/);
+      assert.match(e.message, /\n.*1\) <a href="#a">Home<\/a>/);
+      assert.match(e.message, /\n.*2\) <a href="#b">Home<\/a>/);
+      return true;
+    });
+    assert.ok(Date.now() - started < 5000, 'no 30 s wait');
+  });
+});
+
+test('failureReason keeps the matched-elements list of a strict-mode violation and the first line of any other error', () => {
+  const strict = new Error(['locator.waitFor: Error: strict mode violation: getByRole(\'link\') resolved to 7 elements:', ...[1, 2, 3, 4, 5, 6, 7].map((n) => `    ${n}) <a>x</a> aka y`), 'Call log:', '  - waiting'].join('\n'));
+  const lines = failureReason(strict).split('\n');
+  assert.equal(lines.length, 6);
+  assert.match(lines[0], /resolved to 7 elements:$/);
+  assert.match(lines[5], /5\) /);
+  assert.equal(failureReason(new Error('boom\nCall log:\n  - x')), 'boom');
+});
+
+test('failureReason clips each element preview to 100 characters and keeps the whole aka locator', () => {
+  const long = `<a class="${'x'.repeat(400)}" href="#a">Home</a>`;
+  const e = new Error(`locator.waitFor: Error: strict mode violation: getByRole('link') resolved to 2 elements:\n    1) ${long} aka getByRole('navigation').getByRole('link')\n    2) <a href="#b">Home</a> aka locator('header').getByRole('link')`);
+  const [, one, two] = failureReason(e).split('\n');
+  assert.ok(one.startsWith('    1) <a class="xxx') && one.endsWith(` aka getByRole('navigation').getByRole('link')`));
+  assert.ok(one.length < 200, one.length);
+  assert.equal(two, `    2) <a href="#b">Home</a> aka locator('header').getByRole('link')`);
+});
+
+test('failureText fences a reason: 700 characters for a matched-elements list, 300 for anything else; markup is data', () => {
+  assert.ok(failureText('a'.repeat(400)).length <= 302);
+  assert.ok(failureText(`x\n${'b'.repeat(500)}`).length > 302);
+  assert.ok(!failureText('<a href="#">x</a>').includes('<'));
 });

@@ -164,7 +164,7 @@ test('a failed flow exits 2 and names it, but the other flows are in the result'
   const walk = async () => [{ flow: 'a', findings: [f('x')], checkpoints: ['cp'], errors: ['320px: timeout'] }, { flow: 'b', findings: [], checkpoints: ['cp'], errors: [] }];
   const r = await runGate({ walk, knownFailures: [] });
   assert.equal(r.code, 2);
-  assert.match(r.output, /a: 320px: timeout/);
+  assert.match(r.output, /a: `320px: timeout`/);
   assert.equal(r.findings.length, 1);
 });
 
@@ -238,7 +238,7 @@ test('a lint fatal and a walk error are both reported, exit 2', async () => {
   const r = await runGate({ walk, lint: lintProblems('Help.jsx: Parsing error (the file could not be linted)'), knownFailures: [] });
   assert.equal(r.code, 2);
   assert.match(r.output, /Gate could not finish: 2 problems/);
-  assert.match(r.output, /^ {2}- help: locator\.click timeout$/m);
+  assert.match(r.output, /^ {2}- help: `locator\.click timeout`$/m);
   assert.match(r.output, /^ {2}- Help\.jsx: Parsing error \(the file could not be linted\)$/m);
 });
 

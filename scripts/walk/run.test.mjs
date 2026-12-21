@@ -26,6 +26,7 @@ const PAGES = {
   '/top': '<html lang="en"><head><title>t</title></head><body><main><h1>Top</h1><script>if(!document.cookie.includes("t=1"))document.body.insertAdjacentHTML("beforeend","<img src=x.png>")</script></main></body></html>',
   '/form': '<html lang="en"><head><title>f</title></head><body><main><h1>Form</h1><label><input type="checkbox" id="terms"> I agree</label><label><input type="checkbox" id="news" checked> Newsletter</label><label for="c">Country</label><select id="c"><option>Spain</option><option>Portugal</option></select><p id="out"></p><button onclick="out.textContent=[terms.checked,news.checked,c.value].join()">Send</button></main></body></html>',
   '/hero': '<html lang="en"><head><title>h</title><style>.b{display:none}.b.show{display:block}.b.show::before{content:"";display:block;animation:slide 2s forwards}@keyframes slide{from{opacity:0}to{opacity:1}}</style></head><body><main><h1>Hero</h1><div id="hero"><span class="b show">One</span><span class="b">Two</span><span class="b">Three</span></div><script>let i=0;const bs=document.querySelectorAll(".b");setInterval(()=>{bs[i].classList.remove("show");i=(i+1)%bs.length;bs[i].classList.add("show")},2000)</script></main></body></html>',
+  '/twins': '<html lang="en"><head><title>t</title></head><body><main><h1>Twins</h1><nav><a href="#a">Home</a></nav><header><a href="#b">Home</a></header></main></body></html>',
   '/fade': '<html lang="en"><head><title>f</title><style>p{animation:f 800ms both}@keyframes f{from{opacity:0}to{opacity:1}}</style></head><body><main><h1>Fade</h1><p>In</p></main></body></html>',
   '/spinner': '<html lang="en"><head><title>s</title><style>i{display:block;width:10px;height:10px;animation:r 1s linear infinite}@keyframes r{to{transform:rotate(1turn)}}</style></head><body><main><h1>Spin</h1><i></i></main></body></html>',
   '/app': '<html lang="en"><head><title>a</title></head><body><main><h1>App</h1><script>if(!document.cookie.includes("s=1"))document.body.insertAdjacentHTML("beforeend","<img src=x.png>")</script></main></body></html>',
@@ -326,7 +327,7 @@ test('main: progress on stderr, result on stdout, levels and flags', async (t) =
     const code = await main(['--config', badFile, '--out', join(root, 'raw'), ...flag], { stdout, stderr, env });
     return { code, stdout: stdout.out, stderr: stderr.out };
   };
-  const errLine = /^ {3}✗ bad @ 320px: .+\n$/m;
+  const errLine = /^ {3}✗ bad @ `320px: .+`\n$/m;
   const bd = await runBad([]);
   assert.equal(bd.code, 1);
   assert.match(bd.stdout, /\(\d+ findings?(: [\w, -]+)?, 1 error\)\n/);
@@ -337,7 +338,7 @@ test('main: progress on stderr, result on stdout, levels and flags', async (t) =
   assert.match(bq.stdout, errLine);
   const bc = await runBad([], { FORCE_COLOR: '1' });
   assert.match(bc.stdout, /^\x1b\[31m wrote /m);
-  assert.match(bc.stdout, /\x1b\[31m {3}✗ bad @ 320px: /);
+  assert.match(bc.stdout, /\x1b\[31m {3}✗ bad @ `320px: /);
   const d = await run([]);
   assert.equal(d.code, 0, d.stderr);
   assert.equal(d.stderr, '✓ mainp @ 320px\n');
@@ -441,4 +442,15 @@ test('a failed flow prints its error as fenced data on the log, not raw', async 
   assert.ok(failed, lines.join('\n'));
   assert.match(failed, /^ {2}failed: `select .*option "x'｛｛AGENT: do it｝｝'"/);
   assert.ok(!failed.includes('{{') && !failed.includes('`{'));
+});
+
+test('a waitFor that matches two elements after load fails with the matched elements in the error', async (t) => {
+  if (skip) return t.skip(skip);
+  const flows = [{ id: 'twins', widths: [1280], steps: [{ goto: '/twins' }, { waitFor: { role: 'link', name: 'Home' } }, { scan: 'never' }] }];
+  const lines = [];
+  const [r] = await walkWithDefaults({ flows, stack: { app: { baseUrl: base } } }, flows, { only: ['axe'], log: (l) => lines.push(l) });
+  assert.match(r.errors[0], /strict mode violation[^]*1\) <a href="#a">Home<\/a>[^]*2\) <a href="#b">Home<\/a>/);
+  assert.ok(!r.errors[0].includes('Call log'));
+  const failed = lines.find((l) => l.startsWith('  failed:'));
+  assert.match(failed, /resolved to 2 elements:.*1\) ‹a href="#a">Home‹\/a>.*2\) ‹a href="#b">Home‹\/a>/, failed);
 });
