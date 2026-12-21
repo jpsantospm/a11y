@@ -360,6 +360,26 @@ test('metaFramework: next, nuxt and sveltekit sit next to the unchanged base fra
   assert.deepEqual([kit.stack.metaFramework, kit.stack.framework], ['sveltekit', 'svelte']);
 });
 
+test('metaFramework: react-router (framework mode) is told apart by @react-router/dev', () => {
+  const dev = withPkg({ dependencies: { react: '19', 'react-router': '7' }, devDependencies: { '@react-router/dev': '7' } });
+  assert.deepEqual([dev.stack.metaFramework, dev.stack.framework], ['react-router', 'react']);
+  const dep = withPkg({ dependencies: { react: '19', '@react-router/dev': '7' } });
+  assert.equal(dep.stack.metaFramework, 'react-router');
+});
+
+test('metaFramework: react-router and react-router-dom alone (library mode) are not a meta framework', () => {
+  for (const dep of ['react-router', 'react-router-dom']) {
+    const { stack } = withPkg({ dependencies: { react: '19', [dep]: '7' } });
+    assert.ok(!('metaFramework' in stack), dep);
+  }
+});
+
+test('baseUrlHint from scripts.dev: react-router dev', () => {
+  assert.deepEqual(devHint('react-router dev'), local(5173));
+  assert.deepEqual(devHint('react-router dev --port 4002'), local(4002));
+  assert.equal(devHint('react-router build'), undefined);
+});
+
 test('metaFramework: omitted for plain react, vue, svelte and no package.json', () => {
   for (const dep of ['react', 'vue', 'svelte']) {
     const { stack } = withPkg({ dependencies: { [dep]: '1' } });
@@ -369,7 +389,7 @@ test('metaFramework: omitted for plain react, vue, svelte and no package.json', 
 });
 
 test('META_FRAMEWORKS is the frozen closed set', () => {
-  assert.deepEqual([...META_FRAMEWORKS], ['next', 'nuxt', 'sveltekit']);
+  assert.deepEqual([...META_FRAMEWORKS], ['next', 'nuxt', 'sveltekit', 'react-router']);
   assert.ok(Object.isFrozen(META_FRAMEWORKS));
 });
 
