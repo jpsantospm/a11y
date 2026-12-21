@@ -278,3 +278,13 @@ test('a page-walk wcag/h32 entry with no finding is retired, not stale; a static
   assert.deepEqual(r.retired.map((x) => [x.id, x.axe]), [['a', 'wcag/h32']]);
   assert.deepEqual(r.stale.map((x) => x.id), ['b']);
 });
+
+test('an old page-walk keyboard-trap entry with no finding is retired to tab-unreachable; a static one is stale; a trap still found stays matched', () => {
+  const trap = (id, over = {}) => ({ ...k(id), rule: 'keyboard-trap', ...over });
+  const r = compare([], [trap('a'), trap('b', { flow: 'static' })]);
+  assert.deepEqual(r.retired.map((x) => [x.id, x.axe]), [['a', 'tab-unreachable']]);
+  assert.deepEqual(r.stale.map((x) => x.id), ['b']);
+  const still = compare([f('a', 'required', { rule: 'keyboard-trap' })], [trap('a')]);
+  assert.deepEqual(still.retired, []);
+  assert.deepEqual(still.accepted.map((x) => x.id), ['a']);
+});
