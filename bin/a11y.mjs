@@ -18,7 +18,7 @@ export const COMMANDS = {
   gate: { script: 'scripts/gate/gate.mjs', help: 'The CI gate: walk + lint against the known failures (--lint, --flows, --no-stack, --quiet, --verbose)' },
   cards: { script: 'scripts/cards.mjs', help: 'Print tracker card drafts (Markdown) from a walk run and/or lint reports: cards [--config, --run <date folder YYYY-MM-DD, not a path; exit 2 if it has no walk output>, --flow, --dir <run folder>, --lint <report>..., --json]; with no walk output it uses the configured lint report' },
   detect: { script: 'scripts/static/detect-stack.mjs', help: 'Detect the project stack: detect [project-dir]' },
-  validate: { script: 'scripts/static/validate.mjs', help: 'Validate a11y.config.json: validate [path]' },
+  validate: { script: 'scripts/static/validate.mjs', help: 'Validate a11y.config.json: validate [path] | validate --config <path>' },
   triage: { script: 'scripts/static/triage.mjs', help: 'Work out the track from the triage answers' },
   ci: { script: 'scripts/gate/ci/fill.mjs', help: 'Fill the GitHub Actions workflow, or with --script a shell script for any other CI, from the config (--write to save)' },
   start: { script: 'scripts/proc/start.mjs', help: 'Start the app or mock in its own process group' },

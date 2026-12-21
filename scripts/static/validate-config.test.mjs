@@ -5,10 +5,11 @@ import { spawnSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
 import { mkdtempSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
-import { join } from 'node:path';
+import { dirname, join } from 'node:path';
 import { validateConfig, configWarnings, looksLikeSecretName } from './validate-config.mjs';
 import { exampleConfig } from '../config.test-helper.mjs';
 
+const VALIDATE = fileURLToPath(new URL('./validate.mjs', import.meta.url));
 const exampleUrl = new URL('../../schema/a11y.config.example.json', import.meta.url);
 const REAL = 'a'.repeat(40); // the example files hold an all-zero placeholder, which validate rejects
 const withCommit = (c) => ({ ...c, kit: { commit: REAL } });
@@ -91,7 +92,7 @@ test('WCAG 2.1 AA meets the EU minimum', () => {
 });
 
 test('CLI exits 1 with readable errors on a bad file, 0 on the example', () => {
-  const script = fileURLToPath(new URL('./validate.mjs', import.meta.url));
+  const script = VALIDATE;
   const file = join(mkdtempSync(join(tmpdir(), 'a11y-vc-')), 'a11y.config.json');
   writeFileSync(file, JSON.stringify(exampleConfig()));
   const ok = spawnSync('node', [script, file], { encoding: 'utf8' });
@@ -212,7 +213,7 @@ test('CLI prints warnings and still exits 0', () => {
   const dir = mkdtempSync(join(tmpdir(), 'a11y-cfg-'));
   const c = exampleConfig(); c.stack.lint.command = 'npx eslint .';
   const f = join(dir, 'a11y.config.json'); writeFileSync(f, JSON.stringify(c));
-  const r = spawnSync('node', [fileURLToPath(new URL('./validate.mjs', import.meta.url)), f], { encoding: 'utf8' });
+  const r = spawnSync('node', [VALIDATE, f], { encoding: 'utf8' });
   assert.equal(r.status, 0);
   assert.match(r.stderr + r.stdout, /warning/i);
 });
@@ -508,4 +509,72 @@ test('docs.statementRequired: a boolean, or absent; anything else is rejected wi
   const b = exampleConfig(); b.docs = { ...b.docs, statementRequired: 'yes' };
   has(validateConfig(b), '/docs/statementRequired');
   assert.equal(validateConfig(exampleConfig()).length, 0);
+});
+
+const validateCli = (...args) => spawnSync('node', [VALIDATE, ...args], { encoding: 'utf8' });
+const writeValid = () => {
+  const f = join(mkdtempSync(join(tmpdir(), 'a11y-cfg-')), 'a11y.config.json');
+  writeFileSync(f, JSON.stringify(exampleConfig()));
+  return f;
+};
+
+test('validate --config <path> checks that file, like the positional path', () => {
+  const f = writeValid();
+  const r = validateCli('--config', f);
+  assert.equal(r.status, 0, r.stderr);
+  assert.match(r.stdout, /is valid/);
+  assert.equal(validateCli('--config=' + f).status, 0);
+});
+
+test('validate --config with a missing file exits 1 naming that file, not the flag', () => {
+  const r = validateCli('--config', '/nonexistent/a11y.config.json');
+  assert.equal(r.status, 1);
+  assert.match(r.stderr, /nonexistent\/a11y\.config\.json/);
+  assert.ok(!r.stderr.includes('--config'));
+});
+
+test('validate with an unknown option exits 2 with "unknown option" and the usage line', () => {
+  const r = validateCli('--bogus');
+  assert.equal(r.status, 2);
+  assert.match(r.stderr, /unknown option/i);
+  assert.match(r.stderr, /usage: a11y validate/i);
+  assert.ok(!r.stderr.includes('ENOENT'));
+});
+
+test('validate with both a path and --config exits 2 asking for one', () => {
+  const f = writeValid();
+  const r = validateCli(f, '--config', f);
+  assert.equal(r.status, 2);
+  assert.match(r.stderr, /either a path or --config, not both/);
+});
+
+test('validate --config with an empty value or no value exits 2 with the usage line', () => {
+  for (const args of [['--config='], ['--config', ''], ['--config']]) {
+    const r = validateCli(...args);
+    assert.equal(r.status, 2, args.join(' '));
+    assert.match(r.stderr, /a11y validate: --config needs a path/, args.join(' '));
+    assert.match(r.stderr, /usage: a11y validate/i);
+  }
+});
+
+test('validate with two paths exits 2 with "give one path"', () => {
+  const r = validateCli('a.json', 'b.json');
+  assert.equal(r.status, 2);
+  assert.match(r.stderr, /give one path/);
+  assert.ok(!r.stderr.includes('not both'));
+});
+
+test('validate with no arguments reads ./a11y.config.json', () => {
+  const f = writeValid();
+  const r = spawnSync('node', [VALIDATE], { encoding: 'utf8', cwd: dirname(f) });
+  assert.equal(r.status, 0, r.stderr);
+  assert.match(r.stdout, /a11y\.config\.json is valid/);
+});
+
+test('validate reads a path after `--` even if it starts with a dash', () => {
+  const dir = mkdtempSync(join(tmpdir(), 'a11y-cfg-'));
+  writeFileSync(join(dir, '-file.json'), JSON.stringify(exampleConfig()));
+  const r = spawnSync('node', [VALIDATE, '--', '-file.json'], { encoding: 'utf8', cwd: dir });
+  assert.equal(r.status, 0, r.stderr);
+  assert.match(r.stdout, /-file\.json is valid/);
 });
