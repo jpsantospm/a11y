@@ -25,6 +25,9 @@ const PAGES = {
   '/srlink': html('s', '<style>label{display:block;padding:4px}.sr{position:absolute;width:1px;height:1px;margin:-1px;padding:0;overflow:hidden;clip:rect(0,0,0,0);white-space:nowrap;border:0}</style><h1>Sr</h1><label style="display:inline-block"><input class="sr" type="checkbox" id="c"> <a href="/slow200">I accept the terms</a></label>'),
   '/srstuck': html('s', '<style>label{display:block;padding:4px}.sr{position:absolute;width:1px;height:1px;margin:-1px;padding:0;overflow:hidden;clip:rect(0,0,0,0);white-space:nowrap;border:0}</style><h1>Sr</h1><label onclick="event.preventDefault()"><input class="sr" type="checkbox" id="c"> Agree</label>'),
   '/overlay': html('s', '<h1>Ov</h1><label><input type="checkbox" id="c"> Agree</label><div style="position:fixed;inset:0;background:#ccc">Cookie banner</div>'),
+  '/srfade': html('s', '<style>label{display:block;padding:4px}.sr{position:absolute;width:1px;height:1px;margin:-1px;padding:0;overflow:hidden;clip:rect(0,0,0,0);white-space:nowrap;border:0}#sheet{position:fixed;inset:0;background:#ccc;transition:opacity 400ms}</style><h1>Sr</h1><label><input class="sr" type="radio" name="r" id="a"> Option A</label><div id="sheet">Side sheet</div><script>setTimeout(() => { sheet.style.opacity = 0; setTimeout(() => sheet.remove(), 400); }, 200)</script>'),
+  '/srcover': html('s', '<style>label{display:block;padding:4px}.sr{position:absolute;width:1px;height:1px;margin:-1px;padding:0;overflow:hidden;clip:rect(0,0,0,0);white-space:nowrap;border:0}</style><h1>Sr</h1><label><input class="sr" type="radio" name="r" id="a"> Option A</label><div style="position:fixed;inset:0;background:#ccc">Side sheet</div>'),
+  '/srcheckedcover': html('s', '<style>label{display:block;padding:4px}.sr{position:absolute;width:1px;height:1px;margin:-1px;padding:0;overflow:hidden;clip:rect(0,0,0,0);white-space:nowrap;border:0}</style><h1>Sr</h1><label><input class="sr" type="radio" name="r" id="a" checked> Option A</label><div style="position:fixed;inset:0;background:#ccc">Side sheet</div>'),
   '/srstate': html('s', '<style>label{display:block;padding:4px}.sr{position:absolute;width:1px;height:1px;margin:-1px;padding:0;overflow:hidden;clip:rect(0,0,0,0);white-space:nowrap;border:0}</style><h1>Sr</h1><label><input class="sr" type="checkbox" id="on" checked> On</label><label><input class="sr" type="checkbox" id="off"> Off</label><label><input class="sr" type="radio" name="r" id="r" checked> Pick</label><label><input class="sr" type="checkbox" id="dis" disabled> Locked</label>'),
   '/selnav': html('s', '<h1>Sel</h1><label for="c">Next</label><select id="c" onchange="location = this.value"><option value="">Pick</option><option value="/slow200">Fine</option><option value="/slow500">Broken</option></select>'),
   '/fade': html('f', '<style>p{color:#767676;animation:f 900ms linear both}@keyframes f{from{opacity:0}to{opacity:1}}</style><h1>Fade</h1><p>Grey text that fades in</p>'),
@@ -407,12 +410,40 @@ test('check on a hidden input: a label link is not followed, a label that cannot
     await stepper.run({ goto: '/srstuck' });
     await assert.rejects(stepper.run({ check: { role: 'checkbox', name: 'Agree' } }), /^Error: check \{"role":"checkbox","name":"Agree"\}: .*through its label.*not checked/);
   });
-  await withStepper({}, async (stepper, page) => {
+  await withStepper({ actionMs: 300 }, async (stepper, page) => {
     await stepper.run({ goto: '/overlay' });
-    page.setDefaultTimeout(300);
+    page.setDefaultTimeout(300); // the page timeout and actionMs change together: a step has one budget
     const t0 = Date.now();
     await assert.rejects(stepper.run({ check: { label: 'Agree' } }), /Cookie banner.*intercepts pointer events|intercepts pointer events/s);
     assert.ok(Date.now() - t0 < 1500, 'keeps the normal timeout, no probe');
+  });
+});
+
+test('check on a hidden input waits for a fading overlay to go away, then clicks the label; an overlay that stays fails with what intercepts, within the timeout', async (t) => {
+  if (skip) return t.skip(skip);
+  await withStepper({ actionMs: 3000 }, async (stepper, page) => {
+    await stepper.run({ goto: '/srfade' });
+    page.setDefaultTimeout(1500);
+    await stepper.run({ check: { role: 'radio', name: 'Option A', exact: true } });
+    assert.equal(await page.locator('#a').isChecked(), true);
+  });
+  await withStepper({ actionMs: 3000 }, async (stepper, page) => {
+    await stepper.run({ goto: '/srcover' });
+    page.setDefaultTimeout(3000);
+    const t0 = Date.now();
+    await assert.rejects(stepper.run({ check: { role: 'radio', name: 'Option A', exact: true } }), /intercepts pointer events/);
+    assert.ok(Date.now() - t0 < 5000, `took ${Date.now() - t0} ms`);
+  });
+});
+
+test('check on an input already in the wanted state returns at once, even under an overlay that stays', async (t) => {
+  if (skip) return t.skip(skip);
+  await withStepper({ actionMs: 3000 }, async (stepper, page) => {
+    await stepper.run({ goto: '/srcheckedcover' });
+    page.setDefaultTimeout(3000);
+    const t0 = Date.now();
+    await stepper.run({ check: { role: 'radio', name: 'Option A', exact: true } });
+    assert.ok(Date.now() - t0 < 1500, `took ${Date.now() - t0} ms`);
   });
 });
 

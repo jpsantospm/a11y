@@ -80,6 +80,8 @@ export function describeStep(step) {
   return { action, text: `${action} ${typeof arg === 'string' ? arg : JSON.stringify(arg)}` };
 }
 
+/** Playwright's library default action timeout; `run.mjs` sets none. */
+const ACTION_MS = 30000;
 /** The most `waitFor` waits for the page's `load` and its element together: Playwright's default action timeout. */
 const WAIT_FOR_MS = 30000;
 /** The most of a matched element's markup kept in a failure line; the `aka <locator>` part that tells the elements apart is kept whole. */
@@ -126,6 +128,8 @@ function namedError(step, e) {
 }
 
 const LABEL_MS = 2000;
+/** How often the hit test is repeated while something covers a hidden input. */
+const COVER_POLL_MS = 50;
 
 /**
  * `check` / `uncheck` of a control. A visually hidden native input inside (or tied to) its `<label>`, such as the screen-reader-only
@@ -134,9 +138,30 @@ const LABEL_MS = 2000;
  * the step clicks the label there, as a person does, and waits up to LABEL_MS for the state. Otherwise (an overlay, a banner, a
  * plain control) it is Playwright's own `setChecked` with the normal timeout and error. Never `force`.
  */
-async function setChecked(locator, checked) {
-  await locator.waitFor({ state: 'attached' });
-  const hit = await locator.evaluate((el) => {
+async function setChecked(locator, checked, actionMs) {
+  // One budget for the whole step (waiting for the element, every probe, the fallback, the label click and the state wait).
+  const deadline = Date.now() + actionMs, left = () => Math.max(1, deadline - Date.now());
+  await locator.waitFor({ state: 'attached', timeout: left() });
+  // What Playwright itself reports or skips stays its job: an input already in the wanted state is left alone, a radio cannot be unchecked and a disabled input is waited for.
+  const { native, disabled, radio, on } = await locator.evaluate((el) => ({ native: el instanceof HTMLInputElement && ['checkbox', 'radio'].includes(el.type), disabled: el.disabled, radio: el.type === 'radio', on: el.checked }), undefined, { timeout: left() });
+  if (native && on === checked) return;
+  if (native && (disabled || (radio && !checked))) return locator.setChecked(checked, { timeout: left() });
+  // Something else covering the input (a side sheet or modal still fading out after a Close) may be gone in a moment: the hit test is repeated
+  // until the input or its label is hit. If it never clears, Playwright's `setChecked` reports what intercepts, with the last part of the budget.
+  const lastMs = Math.min(1000, actionMs / 2), coverDeadline = deadline - lastMs;
+  let hit;
+  for (;;) {
+    hit = await probe(locator, left());
+    if (!hit?.covering || Date.now() >= coverDeadline) break;
+    await new Promise((r) => setTimeout(r, COVER_POLL_MS));
+  }
+  if (!hit || hit.covering) return locator.setChecked(checked, { timeout: left() });
+  await clickThroughLabel(locator, checked, hit, deadline);
+}
+
+/** One hit test at a hidden input's own position. `null`: no label, or the input itself is hit (Playwright's `setChecked` handles it); `{ covering: true }`: another element is on top of it; else the label to click and where. */
+function probe(locator, timeout) {
+  return locator.evaluate((el) => {
     const labels = [...(el.labels ?? [])];
     if (!labels.length) return null;
     el.scrollIntoView({ block: 'center', inline: 'center' });
@@ -145,7 +170,7 @@ async function setChecked(locator, checked) {
     const x = r.left + r.width / 2, y = r.top + r.height / 2;
     const top = document.elementFromPoint(x, y);
     const index = labels.findIndex((l) => top && top !== el && l.contains(top));
-    if (index < 0) return null;
+    if (index < 0) return top && top !== el ? { covering: true } : null;
     const label = labels[index], box = label.getBoundingClientRect();
     // A click that would activate something else inside the label (a link: "I accept the <a>terms</a>") is no click on the label.
     const plain = (px, py) => {
@@ -156,24 +181,24 @@ async function setChecked(locator, checked) {
     for (const fy of [0.5, 0, 0.25, 0.75, 1]) for (const fx of [0, 0.5, 1, 0.25, 0.75]) spots.push([box.left + 1 + fx * Math.max(box.width - 2, 0), box.top + 1 + fy * Math.max(box.height - 2, 0)]);
     const spot = spots.find(([px, py]) => plain(px, py));
     return spot ? { index, point: { x: spot[0] - box.left, y: spot[1] - box.top } } : { index, point: undefined, covered: true };
-  });
-  if (!hit) return locator.setChecked(checked);
-  // What Playwright itself reports or skips stays its job: a radio cannot be unchecked, a disabled input is waited for, and an input already in the wanted state is left alone.
-  const { disabled, radio } = await locator.evaluate((el) => ({ disabled: el.disabled, radio: el.type === 'radio' }));
-  if (disabled || (radio && !checked)) return locator.setChecked(checked);
-  if (await locator.isChecked() === checked) return;
+  }, undefined, { timeout });
+}
+
+/** Clicks the label `hit` names and waits for the state, all within `deadline` (the step's budget, ms since epoch). */
+async function clickThroughLabel(locator, checked, hit, deadline) {
+  const left = () => Math.max(1, deadline - Date.now());
   const what = `${checked ? 'check' : 'uncheck'} the visually hidden input through its label`;
   if (hit.covered) throw new Error(`could not ${what}: every spot of the label is a link or a control`);
   const handle = await locator.evaluateHandle((el, i) => el.labels[i], hit.index);
   try {
     // The input's own position, so a link inside the label ("I accept the <a>terms</a>") is not followed; the label's centre only when the input has no box.
-    await handle.asElement().click({ timeout: LABEL_MS, ...(hit.point ? { position: hit.point } : {}) });
+    await handle.asElement().click({ timeout: Math.min(LABEL_MS, left()), ...(hit.point ? { position: hit.point } : {}) });
   } catch (e) {
     throw new Error(`could not ${what}: ${String(e.message).replace(/^\w+\.\w+: /, '').split('\n')[0]}`, { cause: e });
   } finally { await handle.dispose(); }
-  const deadline = Date.now() + LABEL_MS;
-  while (await locator.isChecked() !== checked) {
-    if (Date.now() > deadline) throw new Error(`could not ${what}: clicked the label but the input is still ${checked ? 'not checked' : 'checked'}`);
+  const stateDeadline = Math.min(Date.now() + LABEL_MS, deadline);
+  while (await locator.isChecked({ timeout: left() }) !== checked) {
+    if (Date.now() > stateDeadline) throw new Error(`could not ${what}: clicked the label but the input is still ${checked ? 'not checked' : 'checked'}`);
     await new Promise((r) => setTimeout(r, 50));
   }
 }
@@ -217,7 +242,7 @@ async function optionLabels(locator, wanted) {
  * URL the last `goto` asked for, `opener` the last clicked locator, `running` the finite animations still running or restarting at the settle's 5 s bound, a restarted one flagged `restarted: true`), `{ kind: 'snapshot', name, target, actual, url }`
  * or `{ kind: 'none' }`. A step that fails throws.
  */
-export function stepperFor(page, { baseUrl = '', env = process.env, errorText = [], log = () => {}, waitForServer = waitForApp } = {}) {
+export function stepperFor(page, { baseUrl = '', env = process.env, errorText = [], log = () => {}, waitForServer = waitForApp, actionMs = ACTION_MS } = {}) {
   let response, expectStatus, requested, lastClick;
   // The app's own error page can look fine to a waitFor (it has an h1): a main document answered ≥ 400 is an error.
   // The listener is async, so the check runs after the page has settled. A client-side route change has no HTTP status.
@@ -243,8 +268,8 @@ export function stepperFor(page, { baseUrl = '', env = process.env, errorText = 
     else if (action === 'press') await page.keyboard.press(arg);
     else if (action === 'waitFor') await waitForElement(page, resolveLocator(page, arg));
     else if (action === 'click') { const l = resolveLocator(page, arg); await l.click(); lastClick = l; }
-    else if (action === 'check') await setChecked(resolveLocator(page, arg), true).catch((e) => { throw namedError(step, e); });
-    else if (action === 'uncheck') await setChecked(resolveLocator(page, arg), false).catch((e) => { throw namedError(step, e); });
+    else if (action === 'check') await setChecked(resolveLocator(page, arg), true, actionMs).catch((e) => { throw namedError(step, e); });
+    else if (action === 'uncheck') await setChecked(resolveLocator(page, arg), false, actionMs).catch((e) => { throw namedError(step, e); });
     else if (action === 'select') {
       if (typeof step.option !== 'string' || step.option === '') throw new Error('select needs a non-empty `option` (the visible label of the option)');
       const l = resolveLocator(page, arg);
