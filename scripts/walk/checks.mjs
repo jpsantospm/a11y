@@ -1,7 +1,7 @@
 // Walk checks. Each `check*` returns findings in the shape described in references/findings.md (built by scripts/findings.mjs).
 // The measuring functions (runAxe, structure, tabWalk, nonTextContrast, reflow, zoom200, textSpacing)
 // are ported from the author's earlier walk prototype, cleaned of project specifics.
-import { DEV_OVERLAY_SELECTORS, DEV_OVERLAY_SELECTOR, contentWithoutOverlays, overlaysWithOpenDialog, overlayWarning } from './dev-overlays.mjs';
+import { SHADOW_HOST_ATTR, DEV_OVERLAY_SELECTORS, DEV_OVERLAY_SELECTOR, contentWithoutOverlays, overlaysWithOpenDialog, overlayWarning } from './dev-overlays.mjs';
 import { liveAnnouncerPlacement, announcerNote, ANNOUNCER_REASON, GONE_NOTE } from './live-announcers.mjs';
 import AxeBuilder from '@axe-core/playwright';
 import { SEVERITY, SOURCE, DEFAULT_TARGET, UNSTABLE_ID, severityFor, makeFinding } from '../findings.mjs';
@@ -322,7 +322,7 @@ function contrastMeasured(rule, node, { needsHuman }) {
 export async function checkAxe(page, ctx) {
   const { violations, incomplete } = await runAxe(page);
   const all = [...violations, ...incomplete].flatMap((v) => v.nodes);
-  const placed = all.length ? await liveAnnouncerPlacement(page, all.map((n) => n.ancestry)) : [];
+  const placed = all.length ? await liveAnnouncerPlacement(page, all.map((n) => ({ ancestry: n.ancestry, target: n.target }))) : [];
   const placement = new Map(all.map((n, i) => [n, placed[i]]));
   const out = [];
   const seen = new Map();
@@ -587,8 +587,9 @@ export async function runChecks(page, ctx, { dialog = false, opener, maxTabs = 7
     if (dialog && want('dialog')) await run('dialog', () => checkDialog(page, c, { opener }));
     if (want('axe')) await run('axe', () => checkAxe(page, c));
     if (want('rendered-html')) {
-      html = await contentWithoutOverlays(page); // like page.content(), minus the dev overlays (Nuxt's is in the light DOM)
-      await run('rendered-html', () => checkRenderedHtml(html, c));
+      const marked = await contentWithoutOverlays(page, { markShadowHosts: true }); // like page.content(), minus the dev overlays (Nuxt's is in the light DOM), plus a marker on shadow hosts for the h32 field test
+      html = marked.replaceAll(` ${SHADOW_HOST_ATTR}=""`, ''); // the marker is for html-validate only: the saved HTML (and its ids) stay as the page serialised it
+      await run('rendered-html', () => checkRenderedHtml(marked, c));
     }
     if (want('structure')) await run('structure', () => checkStructure(page, c));
     if (want('keyboard')) await run('keyboard', () => checkKeyboard(page, c, { maxTabs }));

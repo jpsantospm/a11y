@@ -565,6 +565,33 @@ test('reading the HTML without overlays cuts every top-level overlay, identical 
   });
 });
 
+test('reading the HTML marks open shadow hosts and form-associated custom elements only when asked, and leaves the live page as it was', async (t) => {
+  if (skip) return t.skip(skip);
+  const html = '<body><form><my-card id="plain"></my-card><my-host id="open"></my-host><my-field id="assoc"></my-field></form><nextjs-portal id="dev"></nextjs-portal>'
+    + '<script>customElements.define("my-field", class extends HTMLElement { static formAssociated = true; });'
+    + 'document.querySelector("#open").attachShadow({mode:"open"}).innerHTML = "<input>"; document.querySelector("#dev").attachShadow({mode:"open"});</script></body>';
+  await withPage(html, async (p) => {
+    const plain = await contentWithoutOverlays(p);
+    assert.equal(plain, await p.content().then((c) => c.replace('<nextjs-portal id="dev"></nextjs-portal>', '')));
+    const marked = await contentWithoutOverlays(p, { markShadowHosts: true });
+    assert.equal(marked.replaceAll(' data-a11y-shadow-host=""', ''), plain);
+    assert.match(marked, /<my-host id="open" data-a11y-shadow-host="">/);
+    assert.match(marked, /<my-field id="assoc" data-a11y-shadow-host="">/);
+    assert.match(marked, /<my-card id="plain"><\/my-card>/);
+    assert.equal(await p.evaluate(() => document.querySelectorAll('[data-a11y-shadow-host]').length), 0);
+  });
+});
+
+test('rendered-html: h32 for a form counts a custom element that hosts a shadow root, not one that is merely hyphenated; the marker is not in the returned HTML', async (t) => {
+  if (skip) return t.skip(skip);
+  const h32 = (form, script = '') => withPage(`<!doctype html><html lang="en"><head><title>t</title></head><body><main><h1>x</h1>${form}</main><script>${script}</script></body></html>`,
+    async (p) => { const r = await runChecks(p, { ...ctx, checkpoint: 'cp' }, { only: ['rendered-html'] }); return { h32: r.findings.filter((f) => f.rule === 'wcag/h32').map((f) => f.severity), html: r.html }; });
+  assert.deepEqual((await h32('<form><my-card></my-card></form>')).h32, []);
+  const shadow = await h32('<form><my-card id="c"></my-card></form>', 'document.querySelector("#c").attachShadow({mode:"open"}).innerHTML = "<input aria-label=x>";');
+  assert.deepEqual(shadow.h32, ['needs-human']);
+  assert.doesNotMatch(shadow.html, /data-a11y-shadow-host/);
+});
+
 test('reading the HTML without overlays writes the doctype like page.content()', async (t) => {
   if (skip) return t.skip(skip);
   for (const doctype of ['<!DOCTYPE html SYSTEM "about:legacy-compat">', '<!DOCTYPE html PUBLIC "-//W3C//DTD HTML 4.01//EN" "http://www.w3.org/TR/html4/strict.dtd">', '']) {

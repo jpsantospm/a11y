@@ -15,7 +15,7 @@ import { isSnapshotFinding } from '../walk/snapshot.mjs';
  * @typedef {{ kind: typeof VERDICT_KINDS.REFUSED, code: 2, findings: Finding[], file: string, entries: number }} Refused
  * @typedef {{ kind: typeof VERDICT_KINDS.CONFIRM_FAILED, code: 2, findings: Finding[], ids: string[], problems: string[] }} ConfirmFailed
  * @typedef {{ kind: typeof VERDICT_KINDS.SEED, code: 0, findings: Finding[], seedEntries: KnownFailure[], unstable: Unstable[], snapshotFails: Finding[] }} Seeded
- * @typedef {{ kind: typeof VERDICT_KINDS.JUDGED, code: 0 | 1, findings: Finding[], newFailures: Finding[], stale: KnownFailure[], downgraded: KnownFailure[], retired: (KnownFailure & { axe: string })[], snapshotFails: Finding[], unstable: Unstable[], confirmed: string[], skipped: KnownFailure[], judged: KnownFailure[], acceptedCount: number, ignoredCount: number }} Judged
+ * @typedef {{ kind: typeof VERDICT_KINDS.JUDGED, code: 0 | 1, findings: Finding[], newFailures: Finding[], stale: KnownFailure[], downgraded: KnownFailure[], retired: (KnownFailure & { why: string, axe: string })[], snapshotFails: Finding[], unstable: Unstable[], confirmed: string[], skipped: KnownFailure[], judged: KnownFailure[], acceptedCount: number, ignoredCount: number }} Judged
  * @typedef {{ kind: typeof VERDICT_KINDS.REPORT, code: 0 | 1, findings: Finding[], required: Finding[], others: Record<string, number>, snapshotFails: Finding[] }} Report
  * @typedef {Refused | ConfirmFailed | Seeded | Judged | Report} Verdict
  */

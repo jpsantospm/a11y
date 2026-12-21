@@ -12,21 +12,31 @@ export const announcerNote = (library) => `this node is in the UI library's live
 export const GONE_NOTE = 'this node was gone before the kit could check where it sat';
 
 /**
- * Where each axe node sits, read in the page, from the node's `ancestry` (axe's full `html > body > div:nth-child(2) > div` path, asked for with `ancestry: true`; its `target` is only the shortest unique selector, e.g. `div[role="img"]`, which says nothing once the node is gone). Per path: `{ library }` inside an announcer, `'gone'` when the node no longer
+ * Where each axe node sits, read in the page, from the node's `ancestry` (axe's full `html > body > div:nth-child(2) > div` path, asked for with `ancestry: true`; its `target` is only the shortest unique selector, e.g. `div[role="img"]`, which says nothing once the node is gone). Per node: `{ library }` inside an announcer, `'gone'` when the node no longer
  * exists and none of its ancestors (`a > b > c` tried as `a > b`, then `a`; the nearest one that still exists is used) sits inside one (react-aria removes
- * announcements after about 7 s, and axe has finished by then), `null` otherwise (or a target through an iframe, which is not resolved).
+ * announcements after about 7 s, and axe has finished by then) or when the path now names a different element (a sibling was added or removed since axe ran: the element at that position is not the one axe flagged, which `matches(target)` tells), `null` otherwise (or a node with no
+ * single-frame `ancestry` and `target` of the same depth, such as one through an iframe: not resolved, no downgrade).
  * A shadow step (`[['#host', '#x']]`) is read through `host.shadowRoot`; `closest` runs on every element met, because it does not cross a shadow boundary.
+ * The path is split on ` > `: axe writes each step as a tag and `:nth-child(n)` only, so no attribute value is in it.
  * @param {import('playwright').Page} page
- * @param {Array<Array<string | string[]>>} ancestries axe node ancestry paths
+ * @param {Array<{ ancestry?: unknown, target?: unknown }>} nodes axe nodes: `ancestry` and `target`, each `[string | string[]]` for one frame
  * @returns {Promise<Array<{ library: string } | 'gone' | null>>}
  */
-export function liveAnnouncerPlacement(page, ancestries) {
+export function liveAnnouncerPlacement(page, nodes) {
   return page.evaluate(([list, announcers]) => {
     /** @param {any} el */
     const libraryOf = (el) => announcers.find((a) => el.closest(a.selector))?.library;
-    return list.map((target) => {
-      if (target.length !== 1) return null;
-      const path = Array.isArray(target[0]) ? target[0] : [target[0]];
+    /** Does `el` match the flagged step? A selector the browser rejects cannot confirm it. @param {any} el @param {string} selector */
+    const isSame = (el, selector) => { try { return el.matches(selector); } catch { return false; } };
+    /** One frame as a list of steps, or null when it is not `[string | string[]]`. @param {any} frame */
+    const stepsOf = (frame) => {
+      if (!Array.isArray(frame) || frame.length !== 1) return null;
+      const steps = Array.isArray(frame[0]) ? frame[0] : [frame[0]];
+      return steps.length && steps.every((x) => typeof x === 'string') ? steps : null;
+    };
+    return list.map((node) => {
+      const path = stepsOf(node?.ancestry), flagged = stepsOf(node?.target);
+      if (!path || !flagged || flagged.length !== path.length) return null;
       /** @type {any} */
       let root = /** @type {any} */ (globalThis).document; // runs in the page, where the DOM exists; the repo's tsc has no DOM lib
       for (let i = 0; i < path.length; i++) {
@@ -35,6 +45,7 @@ export function liveAnnouncerPlacement(page, ancestries) {
         for (; kept >= 1 && !found; kept--) found = root?.querySelector(parts.slice(0, kept).join(' > '));
         kept++;
         if (!found) return 'gone';
+        if (kept === parts.length && !isSame(found, flagged[i])) return 'gone'; // the whole path resolves, to an element axe did not flag
         const library = libraryOf(found);
         if (library) return { library };
         if (kept < parts.length) return 'gone'; // only an ancestor resolves, and it is outside every announcer
@@ -43,5 +54,5 @@ export function liveAnnouncerPlacement(page, ancestries) {
       }
       return 'gone';
     });
-  }, /** @type {const} */ ([ancestries, LIVE_ANNOUNCERS]));
+  }, /** @type {const} */ ([nodes, LIVE_ANNOUNCERS]));
 }

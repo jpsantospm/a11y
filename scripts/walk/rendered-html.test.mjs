@@ -5,6 +5,7 @@ import { createRequire } from 'node:module';
 import { RENDERED_CONFIG, AXE_COVERED } from './rendered-html.mjs';
 import { checkRenderedHtml } from './rendered-html.mjs';
 import { AXE_TAGS } from './checks.mjs';
+import { SHADOW_HOST_ATTR } from './dev-overlays.mjs';
 
 const require = createRequire(import.meta.url);
 
@@ -102,8 +103,14 @@ test('wcag/h32: a field elsewhere that points to the form with form= makes it a 
   assert.deepEqual(await h32Of('<form id="f"><input type="hidden" name="intent"></form><input form="other" type="text" aria-label="Name">'), []);
 });
 
-test('wcag/h32: a custom element inside the form may hold a field (its shadow root is not serialised)', async () => {
-  assert.deepEqual((await h32Of('<form><sl-input label="Name"></sl-input></form>')).map((f) => f.severity), ['needs-human']);
+test('wcag/h32: only a custom element marked as a shadow host (or form-associated) may hold a field; a plain one is not a field', async () => {
+  assert.deepEqual(await h32Of('<form><my-card></my-card></form>'), []);
+  assert.deepEqual((await h32Of(`<form><my-card ${SHADOW_HOST_ATTR}></my-card></form>`)).map((f) => f.severity), ['needs-human']);
+});
+
+test('wcag/h32: a bare contenteditable attribute (no value) is a field; contenteditable=false is not', async () => {
+  assert.deepEqual((await h32Of('<form><div contenteditable></div></form>')).map((f) => f.severity), ['needs-human']);
+  assert.deepEqual(await h32Of('<form><div contenteditable="false"></div></form>'), []);
 });
 
 test('wcag/h32: a field role always counts; contenteditable=false only rules out elements with no field role', async () => {
