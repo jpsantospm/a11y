@@ -35,6 +35,7 @@ const GENERIC_REASON = 'the tool could not decide';
 /** What a person must judge, per rule: every axe rule that can report `incomplete` in the installed axe-core (a test checks it) and the kit's own needs-human rules. A rule missing here shows `GENERIC_REASON`. A sub-reason (`REASON_LABELS`) wins over it. */
 /** @type {Readonly<Record<string, string>>} */
 export const RULE_REASONS = Object.freeze({
+  'wcag/h32': 'does changing a field change the context',
   'area-alt': 'does the area have a text alternative',
   'aria-allowed-attr': 'is this ARIA attribute valid here',
   'aria-allowed-role': 'is this role right for the element',

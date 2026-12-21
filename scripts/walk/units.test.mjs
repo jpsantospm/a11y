@@ -160,7 +160,7 @@ test('rendered-html severity goes through severityFor: an error with no criterio
   const sev = async (rule, ctx = {}) => (await checkRenderedHtml(html, { flow: 'f', checkpoint: 'c', ...ctx })).find((f) => f.rule === rule)?.severity;
   assert.equal(await sev('no-redundant-role'), SEVERITY.RECOMMENDED); // maps to no criterion
   assert.equal(await sev('no-autoplay'), SEVERITY.RECOMMENDED); // no criterion: it cannot tell a muted video
-  assert.equal(await sev('wcag/h32'), SEVERITY.REQUIRED);
-  assert.equal(await sev('wcag/h32', { target: { wcag: '2.0', level: 'A' } }), SEVERITY.REQUIRED);
-  assert.equal(await sev('wcag/h32', { target: { wcag: '2.1', level: 'AAA' } }), SEVERITY.REQUIRED);
+  assert.equal(await sev('wcag/h32'), SEVERITY.NEEDS_HUMAN);
+  assert.equal(await sev('wcag/h32', { target: { wcag: '2.0', level: 'A' } }), SEVERITY.NEEDS_HUMAN);
+  assert.equal(await sev('wcag/h32', { target: { wcag: '2.1', level: 'AAA' } }), SEVERITY.NEEDS_HUMAN);
 });

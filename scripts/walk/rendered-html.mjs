@@ -1,5 +1,6 @@
 // html-validate on the rendered DOM of a scan (page.content()): its a11y preset plus heading-level.
 import { SOURCE, SEVERITY, severityFor, makeFinding } from '../findings.mjs';
+import { htmlValidateVerdict, H32_RULE } from '../html-validate-verdict.mjs';
 import { wcagFor } from '../wcag-by-rule.mjs';
 import { stableSelector } from './checks.mjs';
 
@@ -48,6 +49,18 @@ export const hasNoscriptStep = (/** @type {string | null | undefined} */ selecto
 
 const NOSCRIPT_EXAMPLES = 3;
 
+/** Roles of a field a person can change; a <form> holding none has nothing whose change could alter the context (3.2.2). */
+const FIELD_ROLES = new Set(['textbox', 'combobox', 'searchbox', 'listbox', 'slider', 'spinbutton', 'checkbox', 'radio', 'switch']);
+/** Could this element be a field a person changes? A custom element (a '-' in the tag) counts: its shadow root is not in the serialised HTML. */
+const isUserField = (/** @type {any} */ el) => {
+  const attr = (/** @type {string} */ name) => el.getAttribute(name)?.value?.toString().toLowerCase();
+  if (el.is('input')) return attr('type') !== 'hidden';
+  if (el.is('select') || el.is('textarea') || String(el.tagName).includes('-')) return true;
+  if (FIELD_ROLES.has(attr('role') ?? '')) return true; // a field role always counts
+  const editable = attr('contenteditable');
+  return editable !== undefined && editable !== 'false';
+};
+
 /** Findings for one HTML string. `ctx` = { flow, checkpoint, width, evidence, url }. Error → severityFor (required when a cited criterion is in the target, else recommended); warning → recommended. */
 export async function checkRenderedHtml(html, ctx) {
   // html-validate's parser, not a text scan, says what is a <noscript> element: `processElement` runs as each element closes, before any rule reports.
@@ -55,22 +68,34 @@ export async function checkRenderedHtml(html, ctx) {
   // A <noscript> with no end tag gives no range: what follows it is not known to be inside it, so those findings stay as they are.
   /** @type {[number, number][]} */
   const ranges = [];
-  const report = await (await getValidator()).validateString(html, { processElement(node) { if (node.is('noscript') && node.endTagLocation) ranges.push([node.location.offset, node.endTagLocation.offset]); } });
+  /** Forms by start offset, with their id and whether a field sits inside; ids that a field elsewhere points to with `form=`. */
+  const forms = new Map();
+  const ownedIds = new Set();
+  const report = await (await getValidator()).validateString(html, { processElement(node) {
+    if (node.is('form')) forms.set(node.location.offset, { id: node.id, inside: node.querySelectorAll('*').some(isUserField) });
+    const owner = node.getAttribute('form')?.value?.toString();
+    if (owner && isUserField(node)) ownedIds.add(owner);
+    if (node.is('noscript') && node.endTagLocation) ranges.push([node.location.offset, node.endTagLocation.offset]); } });
+  /** Start offsets of every <form> with no user-operable field: none inside, none elsewhere pointing to it with `form=`. */
+  const fieldless = new Set([...forms].filter(([, f]) => !f.inside && !(f.id && ownedIds.has(f.id))).map(([offset]) => offset));
   const out = [];
   const seen = new Map();
   const hidden = []; // findings inside <noscript>: the walk runs with JavaScript on, where the browser never renders them
   for (const m of report.results.flatMap((r) => r.messages)) {
     if (!m.ruleId) continue; // parse errors have no rule
     if (m.offset !== undefined && ranges.some(([from, to]) => m.offset >= from && m.offset < to)) { hidden.push(m); continue; }
+    if (m.ruleId === H32_RULE && m.offset !== undefined && fieldless.has(m.offset)) continue;
     const target = m.selector ?? `line ${m.line}:${m.column}`;
     const stable = m.selector ? stableSelector(m.selector) : 'document';
     const key = `${m.ruleId}|${stable}`;
     const n = seen.get(key) ?? 0;
     seen.set(key, n + 1);
     const wcag = wcagFor(m.ruleId);
+    const verdict = htmlValidateVerdict(m.ruleId);
+    const h32 = m.ruleId === H32_RULE;
     out.push(makeFinding({ ...ctx, evidence: ctx.evidence ?? 'browser' }, {
       source: SOURCE.RENDERED_HTML, rule: m.ruleId, wcag,
-      severity: m.severity >= 2 ? severityFor(wcag, ctx.target) : SEVERITY.RECOMMENDED, target, idTarget: n ? `${stable}#${n}` : stable, message: m.message,
+      severity: verdict?.severity ?? (m.severity >= 2 ? severityFor(wcag, ctx.target) : SEVERITY.RECOMMENDED), target, idTarget: n ? `${stable}#${n}` : stable, message: verdict?.message ?? m.message,
     }));
   }
   if (hidden.length) {

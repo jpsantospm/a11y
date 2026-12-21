@@ -74,3 +74,46 @@ test('"<noscript>" text that is not an element opens no range: the findings stay
     assert.equal(out.filter((f) => f.rule === 'noscript-content').length, 0, name);
   }
 });
+
+const formPage = (/** @type {string} */ form) => `<!doctype html><html lang="en"><head><title>t</title></head><body><main><h1>x</h1>${form}</main></body></html>`;
+const h32Of = async (/** @type {string} */ form) => (await checkRenderedHtml(formPage(form), { flow: 'f', checkpoint: 'c', width: 1280, url: 'http://x/' })).filter((f) => f.rule === 'wcag/h32');
+
+test('wcag/h32: a form with only a hidden input has no user-operable field, so no finding', async () => {
+  assert.deepEqual(await h32Of('<form><input type="hidden" name="intent" value="next"></form>'), []);
+});
+
+test('wcag/h32: a form with a field and no submit is needs-human (H32 is sufficient, not required), and says why', async () => {
+  const out = await h32Of('<form><label>Name <input type="text"></label></form>');
+  assert.equal(out.length, 1);
+  assert.equal(out[0]?.severity, 'needs-human');
+  assert.match(out[0]?.message ?? '', /does not change the context/);
+  assert.match(out[0]?.message ?? '', /form="<id>"/);
+  assert.match(out[0]?.message ?? '', /in this markup/);
+  assert.match(out[0]?.message ?? '', /ignore this/);
+});
+
+test('wcag/h32: a form with a submit button gives nothing', async () => {
+  assert.deepEqual(await h32Of('<form><label>Name <input type="text"></label><button type="submit">Send</button></form>'), []);
+});
+
+test('wcag/h32: a field elsewhere that points to the form with form= makes it a form with a field', async () => {
+  const out = await h32Of('<form id="f"><input type="hidden" name="intent"></form><input form="f" type="text" aria-label="Name">');
+  assert.deepEqual(out.map((f) => f.severity), ['needs-human']);
+  assert.deepEqual(await h32Of('<form id="f"><input type="hidden" name="intent"></form><input form="other" type="text" aria-label="Name">'), []);
+});
+
+test('wcag/h32: a custom element inside the form may hold a field (its shadow root is not serialised)', async () => {
+  assert.deepEqual((await h32Of('<form><sl-input label="Name"></sl-input></form>')).map((f) => f.severity), ['needs-human']);
+});
+
+test('wcag/h32: a field role always counts; contenteditable=false only rules out elements with no field role', async () => {
+  assert.deepEqual((await h32Of('<form><div role="checkbox" contenteditable="false" aria-checked="false" tabindex="0" aria-label="x"></div></form>')).map((f) => f.severity), ['needs-human']);
+  assert.deepEqual(await h32Of('<form><div contenteditable="false">fixed</div></form>'), []);
+  assert.deepEqual((await h32Of('<form><div contenteditable="true" role="textbox" aria-label="x"></div></form>')).map((f) => f.severity), ['needs-human']);
+});
+
+test('wcag/h32: of two forms on one page only the one with a field is reported', async () => {
+  const out = await h32Of('<form id="a"><input type="hidden" name="i"></form><form id="b"><label>Name <input type="text"></label></form>');
+  assert.equal(out.length, 1);
+  assert.match(out[0]?.target ?? '', /#b/);
+});

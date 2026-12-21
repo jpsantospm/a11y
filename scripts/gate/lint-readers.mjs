@@ -4,6 +4,7 @@
 // holds only accessibility rules. Each rule's WCAG criteria come from `scripts/wcag-by-rule.mjs`.
 import { readFileSync } from 'node:fs';
 import { relative, isAbsolute } from 'node:path';
+import { htmlValidateVerdict } from '../html-validate-verdict.mjs';
 import { SOURCE, SEVERITY, DEFAULT_TARGET, severityFor, makeFinding } from '../findings.mjs';
 import { wcagFor } from '../wcag-by-rule.mjs';
 
@@ -74,9 +75,10 @@ export function readLintReport(report, { cwd = process.cwd(), target = DEFAULT_T
       const n = counts.get(m.ruleId) ?? 0;
       counts.set(m.ruleId, n + 1);
       const wcag = wcagFor(m.ruleId, m.message);
+      const verdict = htmlValidateVerdict(m.ruleId);
       out.push(makeFinding(
         { flow: 'static', checkpoint: rel, width: null, evidence: 'code' },
-        { source: SOURCE.LINT, rule: m.ruleId, wcag, severity: m.severity >= 2 ? severityFor(wcag, target) : SEVERITY.RECOMMENDED, target: `${rel}:${m.line}:${m.column}`, idTarget: `#${n}`, message: m.message },
+        { source: SOURCE.LINT, rule: m.ruleId, wcag, severity: verdict?.severity ?? (m.severity >= 2 ? severityFor(wcag, target) : SEVERITY.RECOMMENDED), target: `${rel}:${m.line}:${m.column}`, idTarget: `#${n}`, message: verdict?.message ?? m.message },
       ));
     }
   }

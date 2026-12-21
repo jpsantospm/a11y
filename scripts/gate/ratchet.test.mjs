@@ -271,3 +271,10 @@ test('a page-walk entry inside <noscript> is retired to the needs-human item; a 
   assert.deepEqual(r.retired.map((x) => [x.id, x.axe]), [['a', 'noscript-content']]);
   assert.deepEqual(r.stale.map((x) => x.id), ['b', 'c', 'd']);
 });
+
+test('a page-walk wcag/h32 entry with no finding is retired, not stale; a static one is stale', () => {
+  const h32 = (id, over = {}) => ({ ...k(id), rule: 'wcag/h32', target: 'html > body > form', ...over });
+  const r = compare([], [h32('a'), h32('b', { flow: 'static' })]);
+  assert.deepEqual(r.retired.map((x) => [x.id, x.axe]), [['a', 'wcag/h32']]);
+  assert.deepEqual(r.stale.map((x) => x.id), ['b']);
+});
