@@ -35,6 +35,12 @@ test('an entry whose finding is now only optional is downgraded, not stale', () 
   assert.deepEqual(r.stale, []);
 });
 
+test('an entry whose finding is now needs-human is downgraded, not stale', () => {
+  const r = compare([f('a', 'needs-human')], [k('a')]);
+  assert.deepEqual(r.downgraded.map((x) => [x.id, x.severity]), [['a', 'needs-human']]);
+  assert.deepEqual(r.stale, []);
+});
+
 test('duplicate finding ids count once', () => {
   assert.equal(compare([f('a'), f('a')], []).newFailures.length, 1);
 });

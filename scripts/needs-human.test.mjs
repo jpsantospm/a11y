@@ -30,6 +30,13 @@ test('every color-contrast incomplete key of the installed axe-core has a label'
   }
 });
 
+test("the kit's own live-announcer reason has a label, and it is its own row apart from the rule's other findings", () => {
+  assert.match(REASON_LABELS['live-announcer'], /live announcer.*report upstream/);
+  const md = needsHumanSection([f('role-img-alt', '[data-live-announcer] > div', 'live-announcer'), f('role-img-alt', '#logo')]).join('\n');
+  assert.match(md, /\| role-img-alt \| UI library's live announcer, not the app: are announcements heard\? report upstream if broken \| 1 \| 1 \| `\[data-live-announcer\] > div` \|/);
+  assert.match(md, /\| role-img-alt \| does it have a fitting text alternative \| 1 \| 1 \|/);
+});
+
 test('section: a table row per group, pipes escaped; empty with nothing to decide', () => {
   assert.deepEqual(needsHumanSection([f('x', '.a', undefined, 'required')]), []);
   const md = needsHumanSection([f('color-contrast', 'a[href|="x"]', 'bgGradient')]).join('\n');
