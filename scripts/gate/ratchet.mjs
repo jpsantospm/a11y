@@ -1,5 +1,6 @@
 // Known-failures ratchet. Only `required` findings gate; the file should only shrink. Pure functions, no I/O.
 import { SEVERITY } from '../findings.mjs';
+import { H32_RULE } from '../html-validate-verdict.mjs';
 import { AXE_COVERED, NOSCRIPT_RULE, hasNoscriptStep } from '../walk/rendered-html.mjs';
 
 /** @typedef {{ id: string, flow: string, checkpoint: string, rule: string, target: string, severity: string, reason: string, addedOn: string, ticket: string }} KnownFailure */
@@ -83,6 +84,7 @@ export function compare(findings, knownFailures) {
   const retiredTo = (e) => {
     if (e.flow === 'static') return undefined;
     if (hasNoscriptStep(e.target)) return NOSCRIPT_RULE; // a page walk's html-validate finding inside <noscript> is now one needs-human item
+    if (e.rule === H32_RULE) return H32_RULE; // h32 is now needs-human, and none at all for a form with no field a person can change
     const axe = AXE_COVERED[e.rule]?.axe;
     return axe !== e.rule ? axe : undefined;
   };

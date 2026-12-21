@@ -257,7 +257,7 @@ test('rendered-html: html-validate on the page, a11y preset plus heading-level',
   assert.ok(!rules.includes('no-inline-style'));
   const h32 = r.findings.find((f) => f.rule === 'wcag/h32');
   assert.equal(h32.source, 'rendered-html');
-  assert.equal(h32.severity, 'required');
+  assert.equal(h32.severity, 'needs-human');
   assert.deepEqual(h32.wcag, ['3.2.2']);
   assert.ok(!rules.includes('wcag/h37')); // axe image-alt reports a missing alt
 });
@@ -287,7 +287,7 @@ test('rendered-html: rules that map to no WCAG criterion are recommended; criter
   const html = '<!DOCTYPE html><html lang="en"><head><title>t</title></head><body><main><h1>x</h1><button role="button">ok</button><form><input aria-label="q"></form></main></body></html>';
   const r = await withPage(html, (p) => runChecks(p, { flow: 'f', checkpoint: 'c' }, { only: ['rendered-html'] }));
   assert.equal(has(r.findings, 'no-redundant-role').severity, 'recommended');
-  assert.equal(has(r.findings, 'wcag/h32').severity, 'required');
+  assert.equal(has(r.findings, 'wcag/h32').severity, 'needs-human');
 });
 
 test('GATE_CHECKS lives in checks.mjs', () => {

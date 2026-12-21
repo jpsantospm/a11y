@@ -7,6 +7,7 @@ import { plural, ROLES, resultLine, section } from '../output.mjs';
 import { SNAPSHOT_STATUS, LISTED_SNAPSHOT_STATUSES, snapshotSummary, missingSnapshotsNote } from '../walk/snapshot.mjs';
 import { CHECK_NAMES, GATE_CHECKS } from '../walk/check-names.mjs';
 import { NOSCRIPT_RULE } from '../walk/rendered-html.mjs';
+import { H32_RULE } from '../html-validate-verdict.mjs';
 
 /**
  * @typedef {import('../findings.mjs').Finding} Finding
@@ -197,12 +198,16 @@ function judgedText({ code, newFailures, stale, downgraded, retired, snapshotFai
     ...snapshotLines(c.snapshots), ...orphanLines(c.snapshots.orphans));
   if (stale.length) out.push(...section([fail(`Stale entries (${stale.length}): no longer found. Remove them from known-failures.`), ...stale.map((f) => plain(line(f, true)))]));
   if (downgraded.length) out.push(...section([warn(`${downgraded.length === 1 ? '1 known failure is no longer required' : `${downgraded.length} known failures are no longer required`} (now needs a person, recommended or optional: the severity is on each line): ${downgraded.length === 1 ? 'it no longer gates' : 'they no longer gate'}; remove ${downgraded.length === 1 ? 'it' : 'them'} from ${c.knownFailuresPath}.`), ...downgraded.map((f) => plain(`${line(f, true)} (now ${f.severity})`))]));
-  const inNoscript = retired.filter((f) => f.axe === NOSCRIPT_RULE), toAxe = retired.filter((f) => f.axe !== NOSCRIPT_RULE);
+  const inNoscript = retired.filter((f) => f.axe === NOSCRIPT_RULE), inH32 = retired.filter((f) => f.axe === H32_RULE), toAxe = retired.filter((f) => f.axe !== NOSCRIPT_RULE && f.axe !== H32_RULE);
   /** `1 known failure is` / `3 known failures are`, and the `it` / `them` for removing. @param {unknown[]} list */
   const failures = (list) => ({ count: list.length === 1 ? '1 known failure is' : `${list.length} known failures are`, them: list.length === 1 ? 'it' : 'them' });
   if (toAxe.length) {
     const { count, them } = failures(toAxe);
     out.push(...section([warn(`${count} for ${toAxe.length === 1 ? 'a rendered-html rule' : 'rendered-html rules'} now left to axe (${[...new Set(toAxe.map((f) => `${f.rule} → ${f.axe}`))].join(', ')}): remove ${them} from ${c.knownFailuresPath}.`), ...toAxe.map((f) => plain(`${line(f, true)} (now axe ${f.axe})`))]));
+  }
+  if (inH32.length) {
+    const { count, them } = failures(inH32);
+    out.push(...section([warn(`${count} for ${H32_RULE} (a form with no submit button), which is now a needs-human item and none for a form with no field a person can change: remove ${them} from ${c.knownFailuresPath}.`), ...inH32.map((f) => plain(line(f, true)))]));
   }
   if (inNoscript.length) {
     const { count, them } = failures(inNoscript);

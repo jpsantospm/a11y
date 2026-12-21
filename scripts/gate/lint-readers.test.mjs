@@ -167,3 +167,13 @@ test('readLintReportFiles: problems are collected across a mix of good and bad f
   assert.ok(e.problems[1].startsWith(`${missing}: `));
   assert.ok(!e.problems.some((p) => p.includes(good)));
 });
+
+test('html-validate: wcag/h32 is needs-human, never required (H32 is a sufficient technique, not a failure)', () => {
+  const report = [{ filePath: 'form.html', messages: [{ ruleId: 'wcag/h32', severity: 2, message: '<form> element must have a submit button', line: 1, column: 1, selector: 'form', ruleUrl: 'u' }] }];
+  const [f] = readLintReport(report).findings;
+  assert.equal(f.severity, 'needs-human');
+  assert.deepEqual(f.wcag, ['3.2.2']);
+  assert.match(f.message, /does not change the context/);
+  assert.notEqual(f.message, '<form> element must have a submit button'); // the kit's wording, not html-validate's
+  assert.match(f.message, /in this markup/);
+});
