@@ -46,7 +46,7 @@ export const VERDICT_KINDS = Object.freeze({ REFUSED: 'refused', CONFIRM_FAILED:
  *   REFUSED         { file, entries }: seeding over a non-empty list without --force
  *   CONFIRM_FAILED  { ids, problems }: the second walk failed
  *   SEED            { seedEntries, unstable, snapshotFails }
- *   JUDGED          { newFailures, stale, downgraded (entries now not required: a warning, never failing), retired (entries for a rendered-html rule now left to axe, finding gone: a warning, never failing), snapshotFails, unstable, confirmed, skipped, judged, acceptedCount, ignoredCount }
+ *   JUDGED          { newFailures, stale, downgraded (entries now not required: a warning, never failing), retired (entries with no finding that the kit's checks no longer report as they did, a warning, never failing; `why` is one of `RETIRED` in ratchet.mjs: a page walk's html-validate finding inside <noscript>, a wcag/h32, an old keyboard-trap, or a rendered-html rule now left to axe), snapshotFails, unstable, confirmed, skipped, judged, acceptedCount, ignoredCount }
  *   REPORT          { required, others, snapshotFails }: no known-failures file (knownFailures null) and not seeding; nothing is compared,
  *                   there is no second walk. others: the count of each other severity. Code 1 when anything required was found.
  * @param {{ flows: FlowResult[], lintFindings?: Finding[], linted?: boolean, knownFailures?: KnownFailure[] | null, seed?: SeedOpts, confirm?: (ids: string[]) => Promise<FlowResult[]> }} input
