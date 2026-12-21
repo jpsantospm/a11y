@@ -3,7 +3,7 @@
 import { createHash } from 'node:crypto';
 
 /** @typedef {{ id: string, flow: string, checkpoint: string, width: number | null, source: string, rule: string, wcag: string[], severity: string, impact: string | null, target: string, message: string, evidence: string, url: string | null, measured?: Measured }} Finding */
-/** What the tool measured, for a person to judge it without a re-run. Colours as axe reports them; `reason` only when axe could not decide. @typedef {{ fg?: string, bg?: string, ratio?: number, expected?: number, fontSize?: string, fontWeight?: string, reason?: string }} Measured */
+/** What the tool measured, for a person to judge it without a re-run. Colours as axe reports them; `reason` when axe could not decide (its `messageKey`) or when the kit rates a finding by where it sits (`live-announcer`). @typedef {{ fg?: string, bg?: string, ratio?: number, expected?: number, fontSize?: string, fontWeight?: string, reason?: string }} Measured */
 
 export const SEVERITY = Object.freeze({ REQUIRED: 'required', RECOMMENDED: 'recommended', OPTIONAL: 'optional', NEEDS_HUMAN: 'needs-human' });
 export const SEVERITIES = Object.freeze(Object.values(SEVERITY)); // report order

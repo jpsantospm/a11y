@@ -2,7 +2,7 @@
 // Needs-human findings for people: one group per rule + axe reason instead of one row per finding. findings.json keeps every finding.
 import { SEVERITY } from './findings.mjs';
 
-/** Plain-English label for each `measured.reason` (axe's `messageKey` for an undecided color-contrast). `needs-human.test.mjs` checks it covers every key of the installed axe-core. */
+/** Plain-English label for each `measured.reason`: axe's `messageKey` for an undecided color-contrast (`needs-human.test.mjs` checks it covers every key of the installed axe-core), and the kit's own `live-announcer`. */
 /** @type {Readonly<Record<string, string>>} */
 export const REASON_LABELS = Object.freeze({
   default: 'contrast could not be measured',
@@ -21,6 +21,7 @@ export const REASON_LABELS = Object.freeze({
   nonBmp: 'only non-text characters',
   pseudoContent: 'text on a pseudo-element',
   colorParse: 'a colour axe could not parse',
+  'live-announcer': "UI library's live announcer, not the app: are announcements heard? report upstream if broken",
 });
 
 const NAME = 'does it have an accessible name';

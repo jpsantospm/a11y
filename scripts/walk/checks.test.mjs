@@ -35,6 +35,56 @@ test('axe findings use the findings shape and cite WCAG', async (t) => {
   assert.equal(f.evidence, 'browser');
 });
 
+const NODE = '<div role="img" aria-labelledby="gone"></div>';
+const withAnnouncer = (inner, outside = '') => `<html lang="en"><head><title>t</title></head><body><main><h1>x</h1>${outside}</main><div data-live-announcer>${inner}</div></body></html>`;
+const axeOf = (html, rule, fn = (p) => p) => withPage(html, async (p) => (await checkAxe(fn(p), ctx)).filter((f) => f.rule === rule));
+
+test('axe hits inside the UI library live announcer are needs-human with a note and a reason; the same node elsewhere stays required', async (t) => {
+  if (skip) return t.skip(skip);
+  const inside = await axeOf(withAnnouncer(NODE), 'role-img-alt');
+  assert.ok(inside.length);
+  for (const f of inside) {
+    assert.equal(f.severity, 'needs-human');
+    assert.match(f.message, /\(this node is in the UI library's live announcer \(react-aria\), not the app's markup: .*report upstream if broken\)$/);
+    assert.equal(f.measured.reason, 'live-announcer');
+  }
+  const outside = await axeOf(withAnnouncer('', NODE), 'role-img-alt');
+  assert.ok(outside.length);
+  assert.ok(outside.every((f) => f.severity === 'required' && !/announcer/.test(f.message) && !f.measured));
+});
+
+test('an axe incomplete hit inside the announcer (aria-valid-attr-value) says axe could not decide, then the note', async (t) => {
+  if (skip) return t.skip(skip);
+  const [f] = await axeOf(withAnnouncer(NODE), 'aria-valid-attr-value');
+  assert.equal(f.severity, 'needs-human');
+  assert.match(f.message, /^axe could not decide: .+ \(this node is in the UI library's live announcer \(react-aria\)/);
+  assert.equal(f.measured.reason, 'live-announcer');
+  const [o] = await axeOf(withAnnouncer('', NODE), 'aria-valid-attr-value');
+  assert.match(o.message, /^axe could not decide: [^(]+$/);
+});
+
+test('an announcement removed between axe and the placement check is still placed through its announcer ancestor', async (t) => {
+  if (skip) return t.skip(skip);
+  // react-aria removes announcements on a timer: drop the node as soon as the placement read starts
+  const dropAfterAxe = (p) => new Proxy(p, { get: (target, key) => (key === 'evaluate'
+    ? async (fn, arg) => { if (Array.isArray(arg) && Array.isArray(arg[0])) await target.evaluate(() => document.querySelector('[data-live-announcer]').replaceChildren()); return target.evaluate(fn, arg); }
+    : typeof target[key] === 'function' ? target[key].bind(target) : target[key]) });
+  const inside = await axeOf(withAnnouncer(NODE), 'role-img-alt', dropAfterAxe);
+  assert.ok(inside.length);
+  assert.ok(inside.every((f) => f.severity === 'needs-human' && f.measured.reason === 'live-announcer'));
+});
+
+test('a node gone before the check, with no announcer ancestor left, keeps axe\'s severity and says it was gone', async (t) => {
+  if (skip) return t.skip(skip);
+  const dropAfterAxe = (p) => new Proxy(p, { get: (target, key) => (key === 'evaluate'
+    ? async (fn, arg) => { if (Array.isArray(arg) && Array.isArray(arg[0])) await target.evaluate(() => document.querySelector('#flash').remove()); return target.evaluate(fn, arg); }
+    : typeof target[key] === 'function' ? target[key].bind(target) : target[key]) });
+  const [f] = await axeOf(withAnnouncer('', `<section><div id="flash">${NODE}</div></section>`), 'role-img-alt', dropAfterAxe);
+  assert.equal(f.severity, 'required');
+  assert.match(f.message, /\(this node was gone before the kit could check where it sat\)$/);
+  assert.equal(f.measured, undefined);
+});
+
 test('inputs with no accessible name are required; placeholder-only is recommended', async (t) => {
   if (skip) return t.skip(skip);
   const fs = await withPage('<body><input id="a"><input id="b" placeholder="Name"><label for="c">ok</label><input id="c"><label for="ghost">x</label></body>', (p) => checkLabels(p, ctx));

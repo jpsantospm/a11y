@@ -219,15 +219,21 @@ test('the checks line is not in the could-not-finish text', () => {
 
 test('JUDGED: entries no longer required are a warning that names the file, not a failure', () => {
   const lines = resultText(judged({ downgraded: [f('a'), f('b')] }), ctx());
-  assert.ok(lines.some((l) => l.role === ROLES.WARN && l.text === `2 known failures are no longer required (their findings have no WCAG criterion in your target): they no longer gate; remove them from ${ctx().knownFailuresPath}.`));
+  assert.ok(lines.some((l) => l.role === ROLES.WARN && l.text === `2 known failures are no longer required (now needs a person, recommended or optional: the severity is on each line): they no longer gate; remove them from ${ctx().knownFailuresPath}.`));
   assert.equal(last(lines).role, ROLES.PASS);
   assert.match(last(lines).text, /^PASSED: 0 new, 0 stale/);
 });
 
 test('JUDGED: the warning for one entry is singular and shows the current severity', () => {
   const lines = resultText(judged({ downgraded: [{ ...f('a'), severity: 'optional' }] }), ctx());
-  assert.ok(lines.some((l) => l.role === ROLES.WARN && l.text === `1 known failure is no longer required (its finding has no WCAG criterion in your target): it no longer gates; remove it from ${ctx().knownFailuresPath}.`));
+  assert.ok(lines.some((l) => l.role === ROLES.WARN && l.text === `1 known failure is no longer required (now needs a person, recommended or optional: the severity is on each line): it no longer gates; remove it from ${ctx().knownFailuresPath}.`));
   assert.ok(lines.some((l) => /\(now optional\)$/.test(l.text)));
+});
+
+test('JUDGED: an entry downgraded to needs-human is worded neutrally and shows the severity', () => {
+  const lines = resultText(judged({ downgraded: [{ ...f('a'), severity: 'needs-human' }] }), ctx());
+  assert.ok(lines.some((l) => l.role === ROLES.WARN && /^1 known failure is no longer required \(now needs a person/.test(l.text) && !/WCAG criterion/.test(l.text)));
+  assert.ok(lines.some((l) => /\(now needs-human\)$/.test(l.text)));
 });
 
 const ret = (id, rule, axe) => ({ ...f(id), rule, axe });

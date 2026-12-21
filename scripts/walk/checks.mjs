@@ -2,6 +2,7 @@
 // The measuring functions (runAxe, structure, tabWalk, nonTextContrast, reflow, zoom200, textSpacing)
 // are ported from the author's earlier walk prototype, cleaned of project specifics.
 import { DEV_OVERLAY_SELECTORS, DEV_OVERLAY_SELECTOR, contentWithoutOverlays, overlaysWithOpenDialog, overlayWarning } from './dev-overlays.mjs';
+import { liveAnnouncerPlacement, announcerNote, ANNOUNCER_REASON, GONE_NOTE } from './live-announcers.mjs';
 import AxeBuilder from '@axe-core/playwright';
 import { SEVERITY, SOURCE, DEFAULT_TARGET, UNSTABLE_ID, severityFor, makeFinding } from '../findings.mjs';
 import { checkRenderedHtml } from './rendered-html.mjs';
@@ -39,7 +40,7 @@ export const ensureVis = (page) => page.evaluate(VIS_SRC);
 export async function runAxe(page) {
   // label-content-name-mismatch (2.5.3) is tagged `experimental`, so axe leaves it off unless it is enabled by name.
   // One options() call: it replaces the whole option object, so withTags() before it would be lost.
-  const builder = new AxeBuilder({ page }).options({ runOnly: { type: 'tag', values: AXE_TAGS }, rules: { 'label-content-name-mismatch': { enabled: true } } });
+  const builder = new AxeBuilder({ page }).options({ runOnly: { type: 'tag', values: AXE_TAGS }, ancestry: true, rules: { 'label-content-name-mismatch': { enabled: true } } });
   for (const sel of DEV_OVERLAY_SELECTORS) builder.exclude(sel);
   const r = await builder.analyze();
   return { violations: r.violations, incomplete: r.incomplete };
@@ -298,19 +299,26 @@ function contrastMeasured(rule, node, { needsHuman }) {
 
 export async function checkAxe(page, ctx) {
   const { violations, incomplete } = await runAxe(page);
+  const all = [...violations, ...incomplete].flatMap((v) => v.nodes);
+  const placed = all.length ? await liveAnnouncerPlacement(page, all.map((n) => n.ancestry)) : [];
+  const placement = new Map(all.map((n, i) => [n, placed[i]]));
   const out = [];
   const seen = new Map();
   const add = (v, n, { needsHuman }) => {
     const stable = stableAxeTarget(n);
+    const where = placement.get(n);
+    const inAnnouncer = where && where !== 'gone' ? where : null;
+    const note = inAnnouncer ? announcerNote(inAnnouncer.library) : where === 'gone' ? GONE_NOTE : '';
+    const measured = contrastMeasured(v.id, n, { needsHuman });
     const key = `${v.id}|${needsHuman ? 'h' : 'v'}|${stable}`;
     const idx = seen.get(key) ?? 0;
     seen.set(key, idx + 1);
     out.push(makeFinding(ctx, {
       source: SOURCE.AXE, rule: v.id, wcag: wcagFromTags(v.tags), impact: v.impact, target: n.target.join(' '),
       idTarget: idx ? `${stable}#${idx}` : stable,
-      severity: needsHuman ? SEVERITY.NEEDS_HUMAN : severityFromAxe(v, { target: ctx.target }),
-      message: needsHuman ? `axe could not decide: ${v.help}` : v.help,
-      measured: contrastMeasured(v.id, n, { needsHuman }),
+      severity: needsHuman || inAnnouncer ? SEVERITY.NEEDS_HUMAN : severityFromAxe(v, { target: ctx.target }),
+      message: `${needsHuman ? `axe could not decide: ${v.help}` : v.help}${note ? ` (${note})` : ''}`,
+      measured: inAnnouncer ? { ...measured, reason: ANNOUNCER_REASON } : measured,
     }));
   };
   for (const v of violations) for (const n of v.nodes) add(v, n, { needsHuman: false });
