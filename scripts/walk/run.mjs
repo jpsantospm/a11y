@@ -10,7 +10,7 @@ import { runChecks, stripOrigin, checkTitles, planChecks, GATE_CHECKS, CHECK_NAM
 import { SEVERITIES, DEFAULT_TARGET, measuredText } from '../findings.mjs';
 import { needsHumanSection, fenced, plain, clip } from '../needs-human.mjs';
 import { withSetups, localeContext, localizedFlows } from '../flows.mjs';
-import { stepperFor } from './steps.mjs';
+import { stepperFor, failureReason, failureText } from './steps.mjs';
 import { compareSnapshot, snapshotFinding, snapshotPath, orphanSnapshots, snapshotFlagsRefusal, snapshotSummary, hasSnapshotFiles, missingSnapshotsNote, LISTED_SNAPSHOT_STATUSES, SNAPSHOT_STATUS } from './snapshot.mjs';
 import { plural, LEVEL_OPTIONS, openOutput, ROLES, resultLine } from '../output.mjs';
 import { writeFlowKit } from '../kit.mjs';
@@ -146,7 +146,7 @@ export function summarize(findings, { flow, date, widths, checkpoints = [], skip
     ...scanned.map((p) => `Scanned: "${p.checkpoint}" ${fenced(p.url)}${p.title ? ` (title: ${fenced(p.title)})` : ''}${p.from ? ` (redirected from ${fenced(p.from)})` : ''}${p.queryVaries ? ' (query varies)' : ''}`),
     '',
     ...(missingSnapshotsNote(snapshots) ? [missingSnapshotsNote(snapshots), ''] : []),
-    ...(errors.length ? ['## Errors', '', 'The flow did not finish. What was found before the error is kept below.', '', ...errors.map((e) => `- ${fenced(e, 300)}`), ''] : []),
+    ...(errors.length ? ['## Errors', '', 'The flow did not finish. What was found before the error is kept below.', '', ...errors.map((e) => `- ${failureText(e)}`), ''] : []),
     '## Counts',
     '',
     ...SEVERITIES.map((s) => `- ${s}: ${counts[s]}`),
@@ -261,10 +261,10 @@ export async function walkFlows(config, flows, { widths, baseUrl, evidence = 'br
           for (const p of r.scanned) progress?.verbose(`"${p.checkpoint}" ${p.url}`);
           progress?.pass();
         } catch (e) {
-          const reason = String(e.message).split('\n')[0];
+          const reason = failureReason(e);
           errors.push(`${width}px: ${reason}`);
           if (e.partial) merge(e.partial);
-          if (progress) { progress.verbose(`${Date.now() - started} ms`); progress.fail(`${label}: ${fenced(reason, 300)}`); } else log(`  failed: ${fenced(reason, 300)}`);
+          if (progress) { progress.verbose(`${Date.now() - started} ms`); progress.fail(`${label}: ${failureText(reason)}`); } else log(`  failed: ${failureText(reason)}`);
         } finally { await context?.close(); }
       }
       const orphans = orphanSnapshots(snapshotsDir, flow);
@@ -335,7 +335,7 @@ export async function main(argv = process.argv.slice(2), { stdout = process.stdo
     if (r.orphans.length) out(resultLine(ROLES.WARN, ` ${plural(r.orphans.length, 'orphan snapshot file')}, no step produces ${r.orphans.length === 1 ? 'it' : 'them'} (--update-snapshots --prune-snapshots deletes them):`), ...r.orphans.map((f) => resultLine(ROLES.DIM, `   ${f}`)));
     report.verbose(`evidence: ${dir}`);
     out(resultLine(r.errors.length ? ROLES.FAIL : ROLES.PASS, ` wrote ${dir} (${findingsCountText(r.findings)}${r.errors.length ? `, ${plural(r.errors.length, 'error')}` : ''})`),
-      ...r.errors.map((e) => resultLine(ROLES.FAIL, `   ✗ ${r.flow} @ ${e}`)));
+      ...r.errors.map((e) => resultLine(ROLES.FAIL, `   ✗ ${r.flow} @ ${failureText(e)}`)));
   }
   for (const e of stackErrors) out(resultLine(ROLES.FAIL, ` ✗ stack: ${e}`));
   const noBaseline = missingSnapshotsNote(results.flatMap((r) => r.snapshots)); // one line per run, not per flow
