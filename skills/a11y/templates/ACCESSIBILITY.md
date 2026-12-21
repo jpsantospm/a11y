@@ -6,6 +6,7 @@ Config fields: kit.source, kit.commit, project.name, project.languages.default, 
 Track: Full = all sections. Middle = drop § 9 (no statement on this track).
   Light = drop § 9; § 8 may point to an internal channel and adds the staff-accommodation note.
 Section layout adapted from mgifford/ACCESSIBILITY.md (MIT, 1dec2d3); wording is ours.
+Conditional text: `{{With <config field and value>: "text". Otherwise: "text"}}`, `{{With …: "text". Without one: "text"}}` and `{{if …: text. Otherwise: "none".}}` all work the same way: keep the one branch that applies, drop the rest and the braces, and fill any placeholders inside the kept text (`{{kit.source}}` and the like).
 Search the finished file for "{{" before committing.
 -->
 # Accessibility: {{project.name}}
@@ -45,7 +46,7 @@ Automated checks find only part of the problem (see `references/findings.md`). "
 - Gate: {{what runs, where; "no CI yet" is a normal state}}. {{With a known-failures file (`gate.knownFailures`): it fails on a new required finding and on a stale entry in that file. Without one (a normal state): "no known-failures file; the gate reports its findings and fails on any required finding".}} Recommended findings never fail it.
 - ARIA snapshots, optional: {{if the project has them (`docs.snapshots`, default `docs/accessibility/snapshots`): they pin the accessibility tree of key regions. After an intended change run the gate with `--update-snapshots` locally (never in CI) and commit the changed files; they are reviewed in the PR diff. Otherwise: "none".}}
 - Definition of done for any UI change: [dod.md]({{relative path from the file `docs.accessibilityMd` to `<docs.dir>/dod.md`}}) (written by `gate`; the link works once it has run).
-- How to run the checks locally: `npx -y {{kit.source}}#{{kit.commit}} a11y gate --config a11y.config.json --flows main --lint <report>` (`setup` fills in the real commit and `kit.source`, default `github:jpsantospm/a11y`). The kit is not installed in this project; the pin is `kit.commit` in `a11y.config.json`, and the CI workflow reads the same number. To bump it: change `kit.commit` and re-run `npx -y {{kit.source}}#<new commit> a11y ci --write --force`.
+- How to run the checks locally: `npx -y {{kit.source}}#{{kit.commit}} a11y gate --config a11y.config.json {{--flows main, or on the Light track --lint-only}} {{--lint <report path>}}` (`setup` fills in the real commit and `kit.source`, default `github:jpsantospm/a11y`; the report path is the file the `-o` or `json=` part of `stack.lint.command` writes, for example `.a11y/eslint-report.json`; with no lint gate for the stack, drop the `--lint` part). The kit is not installed in this project; the pin is `kit.commit` in `a11y.config.json`. {{With `gate.ci` true and a workflow: "The CI workflow reads the same number. To bump it: change `kit.commit` and re-run `npx -y {{kit.source}}#<new commit> a11y ci --write --force`." With `gate.ci` true and `a11y-gate.sh`: "The CI script reads the same number. To bump it: change `kit.commit` and re-run `npx -y {{kit.source}}#<new commit> a11y ci --script --write --force`." Otherwise (`gate.ci` false or unset): "To bump it: change `kit.commit`."}}
 
 ## 5. What contributors and coding agents check
 
