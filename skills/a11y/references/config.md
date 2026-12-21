@@ -1,6 +1,6 @@
 # The config file: `a11y.config.json`
 
-One file at the project root. It never holds secrets, only the names of environment variables. Check a file with `<a11y> validate [path]`.
+One file at the project root. It never holds secrets, only the names of environment variables. Check a file with `<a11y> validate [path]` (or `validate --config <path>`).
 
 **The shape is owned elsewhere.** Fields, allowed values, defaults and what is optional by track: [`schema/a11y.config.schema.json`](https://github.com/jpsantospm/a11y/blob/main/schema/a11y.config.schema.json) and [`schema/a11y.config.example.json`](https://github.com/jpsantospm/a11y/blob/main/schema/a11y.config.example.json). Tracks and the setup questions: [triage.md](triage.md). This file says only, per field, how it gets filled: **detected** (setup reads it from the project and asks only if it can't), **asked** (in setup's one batch), **deferred** (a later mode asks), **derived** or **set by the kit**.
 
