@@ -177,3 +177,15 @@ test('html-validate: wcag/h32 is needs-human, never required (H32 is a sufficien
   assert.notEqual(f.message, '<form> element must have a submit button'); // the kit's wording, not html-validate's
   assert.match(f.message, /in this markup/);
 });
+
+test('html-validate: text-content cites 4.1.2 only for "must have accessible text"; the other cases are recommended with no criterion', () => {
+  const msg = (textContent, message) => ({ ruleId: 'text-content', severity: 2, message, line: 1, column: 1, selector: 'x', ruleUrl: 'u', context: { tagName: 'x', textContent } });
+  const report = [{ filePath: 'a.html', messages: [msg('accessible', '<button> must have accessible text'), msg('none', '<option> must not have text content'), msg('required', '<h1> must have text content')] }];
+  const out = readLintReport(report).findings;
+  assert.deepEqual(out.map((f) => [f.severity, f.wcag]), [['required', ['4.1.2']], ['recommended', []], ['recommended', []]]);
+});
+
+test('html-validate: text-content with no context in the report keeps the rule\'s criterion, so it stays required', () => {
+  const report = [{ filePath: 'a.html', messages: [{ ruleId: 'text-content', severity: 2, message: '<button> must have accessible text', line: 1, column: 1, selector: 'x', ruleUrl: 'u' }] }];
+  assert.deepEqual(readLintReport(report).findings.map((f) => [f.severity, f.wcag]), [['required', ['4.1.2']]]);
+});

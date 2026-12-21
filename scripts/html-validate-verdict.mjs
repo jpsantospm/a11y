@@ -13,3 +13,13 @@ const H32_MESSAGE = 'No submit button was found for this <form> in this markup. 
 export function htmlValidateVerdict(ruleId) {
   return ruleId === H32_RULE ? { severity: SEVERITY.NEEDS_HUMAN, message: H32_MESSAGE } : undefined;
 }
+
+/**
+ * The WCAG criteria an html-validate message cites. `text-content` is three checks in one rule (`context.textContent`): only "accessible" (an element with no accessible text, e.g. an empty
+ * `<button>`) is 4.1.2; "none" (an `<option>` with a label and text) and "required" (a custom element whose metadata asks for text; no built-in element does) are HTML validity, which no criterion covers (4.1.1 Parsing is obsolete in WCAG 2.2).
+ * With no `context` (a report that does not carry it) the rule's own criteria stand.
+ * @param {string} ruleId @param {{ textContent?: string } | undefined} context @param {readonly string[]} criteria @returns {readonly string[]}
+ */
+export function htmlValidateCriteria(ruleId, context, criteria) {
+  return ruleId === 'text-content' && context?.textContent && context.textContent !== 'accessible' ? [] : criteria;
+}
