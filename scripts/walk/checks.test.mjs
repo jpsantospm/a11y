@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { chromium } from '@playwright/test';
 import { checkAxe, checkZoom, checkLabels, checkKeyboard, checkReflow, checkDialog, checkContrastNonText, checkSpacing, checkStructure, checkMotion, runChecks, tabWalk, reflow, zoom200, textSpacing, GATE_CHECKS } from './checks.mjs';
 import { RENDERED_CONFIG } from './rendered-html.mjs';
-import { contentWithoutOverlays } from './dev-overlays.mjs';
+import { contentWithoutOverlays, pageForHtmlCheck } from './dev-overlays.mjs';
 import { makeFinding, measuredText } from '../findings.mjs';
 
 let browser, skip = false;
@@ -565,31 +565,41 @@ test('reading the HTML without overlays cuts every top-level overlay, identical 
   });
 });
 
-test('reading the HTML marks open shadow hosts and form-associated custom elements only when asked, and leaves the live page as it was', async (t) => {
+test('reading the page reports shadow hosts by document-order index and changes nothing in the live page', async (t) => {
   if (skip) return t.skip(skip);
-  const html = '<body><form><my-card id="plain"></my-card><my-host id="open"></my-host><my-field id="assoc"></my-field></form><nextjs-portal id="dev"></nextjs-portal>'
+  const html = '<!doctype html><html lang="en"><head><title>t</title></head><body><nextjs-portal id="dev"></nextjs-portal><form><my-card id="plain"></my-card><my-host id="open"></my-host><my-field id="assoc"></my-field></form>'
     + '<script>customElements.define("my-field", class extends HTMLElement { static formAssociated = true; });'
-    + 'document.querySelector("#open").attachShadow({mode:"open"}).innerHTML = "<input>"; document.querySelector("#dev").attachShadow({mode:"open"});</script></body>';
+    + 'document.querySelector("#open").attachShadow({mode:"open"}).innerHTML = "<input>"; document.querySelector("#dev").attachShadow({mode:"open"});'
+    + 'window.mutations = 0; new MutationObserver((m) => { window.mutations += m.length; }).observe(document, { attributes: true, childList: true, subtree: true });</script></body></html>';
   await withPage(html, async (p) => {
-    const plain = await contentWithoutOverlays(p);
-    assert.equal(plain, await p.content().then((c) => c.replace('<nextjs-portal id="dev"></nextjs-portal>', '')));
-    const marked = await contentWithoutOverlays(p, { markShadowHosts: true });
-    assert.equal(marked.replaceAll(' data-a11y-shadow-host=""', ''), plain);
-    assert.match(marked, /<my-host id="open" data-a11y-shadow-host="">/);
-    assert.match(marked, /<my-field id="assoc" data-a11y-shadow-host="">/);
-    assert.match(marked, /<my-card id="plain"><\/my-card>/);
-    assert.equal(await p.evaluate(() => document.querySelectorAll('[data-a11y-shadow-host]').length), 0);
+    const before = await p.content();
+    const { html: read, shadow } = await pageForHtmlCheck(p);
+    assert.equal(read, before.replace('<nextjs-portal id="dev"></nextjs-portal>', ''));
+    // html 0, head 1, title 2, body 3, (nextjs-portal skipped), form 4, my-card 5, my-host 6, my-field 7, script 8
+    assert.deepEqual(shadow, { elements: 9, hosts: [{ index: 6, tag: 'my-host' }, { index: 7, tag: 'my-field' }] });
+    assert.equal(await p.evaluate(() => window.mutations), 0);
+    assert.equal(await p.content(), before);
   });
 });
 
-test('rendered-html: h32 for a form counts a custom element that hosts a shadow root, not one that is merely hyphenated; the marker is not in the returned HTML', async (t) => {
+test('rendered-html: h32 counts a custom element that hosts a shadow root or is form-associated, not one that is merely hyphenated; indexes stay aligned past tbody, template, noscript, an overlay host and the saved HTML is the plain one', async (t) => {
   if (skip) return t.skip(skip);
-  const h32 = (form, script = '') => withPage(`<!doctype html><html lang="en"><head><title>t</title></head><body><main><h1>x</h1>${form}</main><script>${script}</script></body></html>`,
-    async (p) => { const r = await runChecks(p, { ...ctx, checkpoint: 'cp' }, { only: ['rendered-html'] }); return { h32: r.findings.filter((f) => f.rule === 'wcag/h32').map((f) => f.severity), html: r.html }; });
-  assert.deepEqual((await h32('<form><my-card></my-card></form>')).h32, []);
-  const shadow = await h32('<form><my-card id="c"></my-card></form>', 'document.querySelector("#c").attachShadow({mode:"open"}).innerHTML = "<input aria-label=x>";');
-  assert.deepEqual(shadow.h32, ['needs-human']);
-  assert.doesNotMatch(shadow.html, /data-a11y-shadow-host/);
+  const field = 'customElements.define("my-field", class extends HTMLElement { static formAssociated = true; });';
+  const h32 = (before, form, script = '') => withPage(`<!doctype html><html lang="en"><head><title>t</title></head><body>${before}<main><h1>x</h1>${form}</main><script>${field}${script}</script></body></html>`,
+    async (p) => { const r = await runChecks(p, { ...ctx, checkpoint: 'cp' }, { only: ['rendered-html'] }); assert.equal(r.html, await p.content().then((c) => c.replace(/<nextjs-portal[^>]*><\/nextjs-portal>/g, ''))); return r.findings.filter((f) => f.rule === 'wcag/h32').map((f) => f.severity); });
+  const open = 'document.querySelector("#c").attachShadow({mode:"open"}).innerHTML = "<input aria-label=x>";';
+  assert.deepEqual(await h32('', '<form><my-card></my-card></form>'), []);
+  assert.deepEqual(await h32('', '<form><my-card id="c"></my-card></form>', open), ['needs-human']);
+  assert.deepEqual(await h32('', '<form><my-field></my-field></form>'), ['needs-human']);
+  // an overlay's own shadow host is not counted and does not shift the later ones
+  assert.deepEqual(await h32('<nextjs-portal id="o"></nextjs-portal>', '<form><my-card id="c"></my-card></form>', `document.querySelector("#o").attachShadow({mode:"open"}); ${open}`), ['needs-human']);
+  assert.deepEqual(await h32('<nextjs-portal id="o"></nextjs-portal>', '<form><my-card id="c"></my-card></form>', 'document.querySelector("#o").attachShadow({mode:"open"});'), []);
+  // the parser adds <tbody>; a <template> holds elements the DOM does not list; <noscript> holds text for the DOM and elements for html-validate
+  assert.deepEqual(await h32('<table><tr><td>a</td></tr></table>', '<form><my-card id="c"></my-card></form>', open), ['needs-human']);
+  assert.deepEqual(await h32('<template><div><b>t</b></div></template>', '<form><my-card id="c"></my-card></form>', open), ['needs-human']);
+  assert.deepEqual(await h32('<noscript><p>a</p><img src=x></noscript>', '<form><my-card id="c"></my-card></form>', open), ['needs-human']);
+  assert.deepEqual(await h32('<svg><title>t</title><g><title>u</title><circle r="1"/></g><desc>d</desc></svg><math><mi>x</mi></math>', '<form><my-card id="c"></my-card></form>', open), ['needs-human']);
+  assert.deepEqual(await h32('<noscript><p>a</p></noscript><textarea><i></i></textarea><pre>\n<b>x</b></pre><svg><path d="M0"/></svg><select><option>a</option></select>', '<form><my-card></my-card></form>'), []);
 });
 
 test('reading the HTML without overlays writes the doctype like page.content()', async (t) => {

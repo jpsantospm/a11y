@@ -192,7 +192,7 @@ function reportText({ code, required, others, snapshotFails }, c) {
 const failures = (list) => ({ count: list.length === 1 ? '1 known failure is' : `${list.length} known failures are`, them: list.length === 1 ? 'it' : 'them' });
 
 /** The warning for each group of retired entries (`RETIRED` in ratchet.mjs): `head` is the headline for the group and the file, `row` an optional tail on each entry's line. */
-/** @type {Readonly<Record<string, { head: (list: any[], path: string) => string, row?: (f: any) => string }>>} */
+/** @type {Readonly<{ [K in (typeof RETIRED)[keyof typeof RETIRED]]: { head: (list: any[], path: string) => string, row?: (f: any) => string } }>} */
 const RETIRED_TEXT = Object.freeze({
   [RETIRED.AXE]: Object.freeze({
     head: (/** @type {{ rule: string, axe: string }[]} */ list, /** @type {string} */ path) => { const { count, them } = failures(list); return `${count} for ${list.length === 1 ? 'a rendered-html rule' : 'rendered-html rules'} now left to axe (${[...new Set(list.map((f) => `${f.rule} → ${f.axe}`))].join(', ')}): remove ${them} from ${path}.`; },

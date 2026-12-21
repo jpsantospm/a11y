@@ -50,11 +50,24 @@ test('a sibling inserted before the announcer, after axe, never downgrades a rea
   const html = '<h1>x</h1><div id="app"><span id="bad"></span></div><div data-live-announcer><span id="n"></span></div>';
   const move = (p) => p.evaluate(() => document.querySelector('h1').remove()); // #app is now child 1 and the announcer child 2: the ancestry for #app now names the announcer
   const node = { ancestry: [['html > body > div:nth-child(2) > span']], target: [['#bad']] };
-  assert.deepEqual(await where(html, [node], move), ['gone']);
+  assert.deepEqual(await where(html, [node], move), [null]); // the full path now names the announcer, but #bad still exists and is found by its target
   assert.deepEqual(await where(html, [node]), [null]);
   const inside = { ancestry: [['html > body > div:nth-child(3) > span']], target: [['#n']] };
   assert.deepEqual(await where(html, [inside]), [{ library: 'react-aria' }]);
-  assert.deepEqual(await where(html, [inside], move), ['gone']);
+  assert.deepEqual(await where(html, [inside], move), [{ library: 'react-aria' }]);
+});
+
+test('a node that moved is found by its target: one match is used, several are gone, none falls back to the ancestors', async (t) => {
+  if (skip) return t.skip(skip);
+  const html = '<h1>x</h1><div id="app"><p><i id="bad"></i></p></div><div data-live-announcer><span id="n"></span></div>';
+  const move = (p) => p.evaluate(() => document.querySelector('h1').remove()); // body > div:nth-child(2) is now the announcer and has no p > i
+  const app = { ancestry: [['html > body > div:nth-child(2) > p > i']], target: [['#bad']] };
+  assert.deepEqual(await where(html, [app], move), [null]);
+  const twice = (p) => p.evaluate(() => { document.querySelector('h1').remove(); document.querySelector('p').append(document.createElement('i')); });
+  assert.deepEqual(await where(html, [{ ancestry: app.ancestry, target: [['p > i']] }], twice), ['gone']);
+  assert.deepEqual(await where(html, [{ ancestry: [['html > body > div:nth-child(2) > span']], target: [['#n']] }], move), [{ library: 'react-aria' }]);
+  const none = (p) => p.evaluate(() => { document.querySelector('h1').remove(); document.querySelector('#n').remove(); });
+  assert.deepEqual(await where(html, [{ ancestry: [['html > body > div:nth-child(2) > span']], target: [['#n']] }], none), [{ library: 'react-aria' }]); // gone: ancestor fallback
 });
 
 test('a node with no ancestry or target, or a multi-frame one, is null and never throws', async (t) => {

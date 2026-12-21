@@ -5,7 +5,6 @@ import { createRequire } from 'node:module';
 import { RENDERED_CONFIG, AXE_COVERED } from './rendered-html.mjs';
 import { checkRenderedHtml } from './rendered-html.mjs';
 import { AXE_TAGS } from './checks.mjs';
-import { SHADOW_HOST_ATTR } from './dev-overlays.mjs';
 
 const require = createRequire(import.meta.url);
 
@@ -103,9 +102,26 @@ test('wcag/h32: a field elsewhere that points to the form with form= makes it a 
   assert.deepEqual(await h32Of('<form id="f"><input type="hidden" name="intent"></form><input form="other" type="text" aria-label="Name">'), []);
 });
 
-test('wcag/h32: only a custom element marked as a shadow host (or form-associated) may hold a field; a plain one is not a field', async () => {
-  assert.deepEqual(await h32Of('<form><my-card></my-card></form>'), []);
-  assert.deepEqual((await h32Of(`<form><my-card ${SHADOW_HOST_ATTR}></my-card></form>`)).map((f) => f.severity), ['needs-human']);
+// formPage: html 0, head 1, title 2, body 3, main 4, h1 5, form 6, then the form's children from 7
+test('wcag/h32: only a custom element the page reported as a shadow host may hold a field; a plain one is not a field', async () => {
+  const withHost = (/** @type {string} */ form, /** @type {number} */ elements, hosts = /** @type {{ index: number, tag: string }[]} */ ([])) =>
+    checkRenderedHtml(formPage(form), { flow: 'f', checkpoint: 'c', width: 1280, url: 'http://x/' }, { elements, hosts }).then((out) => out.filter((f) => f.rule === 'wcag/h32'));
+  assert.deepEqual(await withHost('<form><my-card></my-card></form>', 8), []);
+  assert.deepEqual((await withHost('<form><my-card></my-card></form>', 8, [{ index: 7, tag: 'my-card' }])).map((f) => f.severity), ['needs-human']);
+});
+
+test('shadow host indexes that do not line up with the HTML are an error, never a guess', async () => {
+  const page = formPage('<form><my-card></my-card></form>');
+  const run = (/** @type {number} */ elements, /** @type {{ index: number, tag: string }[]} */ hosts) => checkRenderedHtml(page, { flow: 'f', checkpoint: 'c', width: 1280, url: 'http://x/' }, { elements, hosts });
+  await assert.rejects(run(9, []), /do not line up/);
+  await assert.rejects(run(8, [{ index: 7, tag: 'other-el' }]), /do not line up/);
+});
+
+test('elements inside <noscript> are not counted when lining up shadow host indexes (the page holds them as text)', async () => {
+  const html = '<!doctype html><html lang="en"><head><title>t</title></head><body><noscript><p>a</p><p>b</p></noscript><form><my-card></my-card></form></body></html>';
+  // html 0, head 1, title 2, body 3, noscript 4, form 5, my-card 6
+  const out = await checkRenderedHtml(html, { flow: 'f', checkpoint: 'c', width: 1280, url: 'http://x/' }, { elements: 7, hosts: [{ index: 6, tag: 'my-card' }] });
+  assert.deepEqual(out.filter((f) => f.rule === 'wcag/h32').map((f) => f.severity), ['needs-human']);
 });
 
 test('wcag/h32: a bare contenteditable attribute (no value) is a field; contenteditable=false is not', async () => {

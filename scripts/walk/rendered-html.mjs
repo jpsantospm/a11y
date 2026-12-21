@@ -1,6 +1,5 @@
 // html-validate on the rendered DOM of a scan (page.content()): its a11y preset plus heading-level.
 import { SOURCE, SEVERITY, severityFor, makeFinding } from '../findings.mjs';
-import { SHADOW_HOST_ATTR } from './dev-overlays.mjs';
 import { htmlValidateVerdict, H32_RULE } from '../html-validate-verdict.mjs';
 import { wcagFor } from '../wcag-by-rule.mjs';
 import { stableSelector } from './checks.mjs';
@@ -52,32 +51,52 @@ const NOSCRIPT_EXAMPLES = 3;
 
 /** Roles of a field a person can change; a <form> holding none has nothing whose change could alter the context (3.2.2). */
 const FIELD_ROLES = new Set(['textbox', 'combobox', 'searchbox', 'listbox', 'slider', 'spinbutton', 'checkbox', 'radio', 'switch']);
-/** Could this element be a field a person changes? A custom element counts only when the walk marked it (`SHADOW_HOST_ATTR`: it hosts an open shadow root, or is form-associated): the shadow root is not in the serialised HTML. */
-const isUserField = (/** @type {any} */ el) => {
+/** Could this element be a field a person changes? A custom element counts only when it is a shadow host (`hosts`: it hosts an open shadow root or is form-associated; the shadow root is not in the serialised HTML). */
+const isUserField = (/** @type {any} */ el, /** @type {Set<any>} */ hosts) => {
   const attr = (/** @type {string} */ name) => el.getAttribute(name)?.value?.toString().toLowerCase();
   if (el.is('input')) return attr('type') !== 'hidden';
-  if (el.is('select') || el.is('textarea') || el.hasAttribute(SHADOW_HOST_ATTR)) return true;
+  if (el.is('select') || el.is('textarea') || hosts.has(el)) return true;
   if (FIELD_ROLES.has(attr('role') ?? '')) return true; // a field role always counts
   return el.hasAttribute('contenteditable') && attr('contenteditable') !== 'false'; // a bare `contenteditable` has a null value
 };
 
-/** Findings for one HTML string. `ctx` = { flow, checkpoint, width, evidence, url }. Error → severityFor (required when a cited criterion is in the target, else recommended); warning → recommended. */
-export async function checkRenderedHtml(html, ctx) {
+/**
+ * The elements of the page that host a shadow root, found among html-validate's elements by their document-order index. The page counts elements the way the serialisation lists them,
+ * so html-validate's elements are sorted by start offset (it reports each when it closes) and those inside `<noscript>` are left out (the page holds them as text). The page's count and each
+ * host's tag must agree with that, or the indexes are not about these elements and it throws instead of guessing.
+ * @param {{ node: any, offset: number }[]} all @param {[number, number][]} noscripts
+ * @param {{ elements: number, hosts: { index: number, tag: string }[] }} shadow
+ */
+function shadowHostNodes(all, noscripts, shadow) {
+  const ordered = all.filter(({ offset }) => !noscripts.some(([from, to]) => offset > from && offset < to)).sort((a, b) => a.offset - b.offset);
+  const lined = ordered.length === shadow.elements && shadow.hosts.every((h) => String(ordered[h.index]?.node.tagName).toLowerCase() === h.tag);
+  if (!lined) throw new Error(`shadow host indexes do not line up with the HTML (the page counted ${shadow.elements} elements, html-validate ${ordered.length}); the h32 field test cannot tell shadow hosts`);
+  return new Set(shadow.hosts.map((h) => ordered[h.index].node));
+}
+
+/**
+ * Findings for one HTML string. `ctx` = { flow, checkpoint, width, evidence, url }. Error → severityFor (required when a cited criterion is in the target, else recommended); warning → recommended.
+ * `shadow` (from `pageForHtmlCheck`; none for a bare HTML string) says which elements host a shadow root, for the h32 field test.
+ * @param {string} html @param {any} ctx @param {{ elements: number, hosts: { index: number, tag: string }[] }} [shadow]
+ */
+export async function checkRenderedHtml(html, ctx, shadow) {
   // html-validate's parser, not a text scan, says what is a <noscript> element: `processElement` runs as each element closes, before any rule reports.
   // The selector of a finding stops at the nearest ancestor with an id (`#nojs > a`), so the element's source offsets (the same basis as a message's `offset`) decide.
   // A <noscript> with no end tag gives no range: what follows it is not known to be inside it, so those findings stay as they are.
   /** @type {[number, number][]} */
   const ranges = [];
-  /** Forms by start offset, with their id and whether a field sits inside; ids that a field elsewhere points to with `form=`. */
-  const forms = new Map();
-  const ownedIds = new Set();
+  /** @type {{ node: any, offset: number }[]} */
+  const all = [];
   const report = await (await getValidator()).validateString(html, { processElement(node) {
-    if (node.is('form')) forms.set(node.location.offset, { id: node.id, inside: node.querySelectorAll('*').some(isUserField) });
-    const owner = node.getAttribute('form')?.value?.toString();
-    if (owner && isUserField(node)) ownedIds.add(owner);
+    all.push({ node, offset: node.location.offset });
     if (node.is('noscript') && node.endTagLocation) ranges.push([node.location.offset, node.endTagLocation.offset]); } });
+  const hosts = shadow ? shadowHostNodes(all, ranges, shadow) : new Set();
   /** Start offsets of every <form> with no user-operable field: none inside, none elsewhere pointing to it with `form=`. */
-  const fieldless = new Set([...forms].filter(([, f]) => !f.inside && !(f.id && ownedIds.has(f.id))).map(([offset]) => offset));
+  const fieldless = new Set(all.filter(({ node }) => node.is('form')).filter(({ node }) => {
+    if (node.querySelectorAll('*').some((/** @type {any} */ el) => isUserField(el, hosts))) return false;
+    const id = node.id;
+    return !(id && all.some(({ node: el }) => el.getAttribute('form')?.value?.toString() === id && isUserField(el, hosts)));
+  }).map(({ offset }) => offset));
   const out = [];
   const seen = new Map();
   const hidden = []; // findings inside <noscript>: the walk runs with JavaScript on, where the browser never renders them
