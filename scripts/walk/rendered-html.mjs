@@ -1,5 +1,6 @@
 // html-validate on the rendered DOM of a scan (page.content()): its a11y preset plus heading-level.
 import { SOURCE, SEVERITY, severityFor, makeFinding } from '../findings.mjs';
+import { SHADOW_HOST_ATTR } from './dev-overlays.mjs';
 import { htmlValidateVerdict, H32_RULE } from '../html-validate-verdict.mjs';
 import { wcagFor } from '../wcag-by-rule.mjs';
 import { stableSelector } from './checks.mjs';
@@ -51,14 +52,13 @@ const NOSCRIPT_EXAMPLES = 3;
 
 /** Roles of a field a person can change; a <form> holding none has nothing whose change could alter the context (3.2.2). */
 const FIELD_ROLES = new Set(['textbox', 'combobox', 'searchbox', 'listbox', 'slider', 'spinbutton', 'checkbox', 'radio', 'switch']);
-/** Could this element be a field a person changes? A custom element (a '-' in the tag) counts: its shadow root is not in the serialised HTML. */
+/** Could this element be a field a person changes? A custom element counts only when the walk marked it (`SHADOW_HOST_ATTR`: it hosts an open shadow root, or is form-associated): the shadow root is not in the serialised HTML. */
 const isUserField = (/** @type {any} */ el) => {
   const attr = (/** @type {string} */ name) => el.getAttribute(name)?.value?.toString().toLowerCase();
   if (el.is('input')) return attr('type') !== 'hidden';
-  if (el.is('select') || el.is('textarea') || String(el.tagName).includes('-')) return true;
+  if (el.is('select') || el.is('textarea') || el.hasAttribute(SHADOW_HOST_ATTR)) return true;
   if (FIELD_ROLES.has(attr('role') ?? '')) return true; // a field role always counts
-  const editable = attr('contenteditable');
-  return editable !== undefined && editable !== 'false';
+  return el.hasAttribute('contenteditable') && attr('contenteditable') !== 'false'; // a bare `contenteditable` has a null value
 };
 
 /** Findings for one HTML string. `ctx` = { flow, checkpoint, width, evidence, url }. Error → severityFor (required when a cited criterion is in the target, else recommended); warning → recommended. */

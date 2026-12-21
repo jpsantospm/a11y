@@ -5,6 +5,9 @@ import { AXE_COVERED, NOSCRIPT_RULE, hasNoscriptStep } from '../walk/rendered-ht
 
 /** @typedef {{ id: string, flow: string, checkpoint: string, rule: string, target: string, severity: string, reason: string, addedOn: string, ticket: string }} KnownFailure */
 
+/** Why a known-failures entry with no finding is retired instead of stale; result-text words each group. */
+export const RETIRED = Object.freeze({ NOSCRIPT: 'noscript', H32: 'h32', KEYBOARD_TRAP: 'keyboard-trap', AXE: 'axe' });
+
 export const FAILING = [SEVERITY.REQUIRED];
 
 /** Attributes whose value follows the date or the UI state ("today" moves, a tab is selected): never part of a match. */
@@ -55,12 +58,12 @@ export function pairUp(items, pool) {
 
 /**
  * @param {import('../findings.mjs').Finding[]} findings @param {KnownFailure[]} knownFailures
- * @returns {{ newFailures: import('../findings.mjs').Finding[], stale: KnownFailure[], downgraded: KnownFailure[], retired: (KnownFailure & { axe: string })[], accepted: import('../findings.mjs').Finding[], ignored: import('../findings.mjs').Finding[] }}
+ * @returns {{ newFailures: import('../findings.mjs').Finding[], stale: KnownFailure[], downgraded: KnownFailure[], retired: (KnownFailure & { why: string, axe: string })[], accepted: import('../findings.mjs').Finding[], ignored: import('../findings.mjs').Finding[] }}
  * newFailures: required findings not in the file. stale: file entries whose finding is gone.
  * downgraded: file entries whose finding (same id) is still there but no longer `required`: they no longer gate, and are not stale.
- * retired: file entries, with no finding, for a rule `rendered-html` now leaves to axe (`AXE_COVERED`): not stale, never failing. An entry has no source, so only a rule
+ * retired: (each with `why`, one of `RETIRED`, and `axe`: the rule that now covers it, or its own rule for h32 and keyboard-trap) file entries, with no finding, for a rule `rendered-html` now leaves to axe (`AXE_COVERED`): not stale, never failing. An entry has no source, so only a rule
  * whose axe twin has another name counts (`wcag/h37` → `image-alt`), and never a `static` (lint on source) entry or a same-named one (`area-alt`: it may be axe's own): those stay stale.
- * An entry whose target has a `noscript` element step (page walks only) is retired too, with `axe` = `noscript-content`: that finding is now a needs-human item. An old selector rooted at an id (`#nojs > a`) cannot be told.
+ * An entry whose target has a `noscript` element step (page walks only) is retired too, with `why` `noscript` and `axe` = `noscript-content`: that finding is now a needs-human item. An old selector rooted at an id (`#nojs > a`) cannot be told.
  * accepted: findings the file covers. ignored: recommended, optional and needs-human (never fail).
  */
 export function compare(findings, knownFailures) {
@@ -83,13 +86,13 @@ export function compare(findings, knownFailures) {
   // (`wcag/h37` → `image-alt`). A same-named rule (`area-alt`) can be axe's own entry, so it is never retired.
   const retiredTo = (e) => {
     if (e.flow === 'static') return undefined;
-    if (hasNoscriptStep(e.target)) return NOSCRIPT_RULE; // a page walk's html-validate finding inside <noscript> is now one needs-human item
-    if (e.rule === H32_RULE) return H32_RULE; // h32 is now needs-human, and none at all for a form with no field a person can change
-    if (e.rule === 'keyboard-trap') return 'tab-unreachable'; // a false trap (radios, a wrap through the browser) is now a needs-human item or nothing
+    if (hasNoscriptStep(e.target)) return { why: RETIRED.NOSCRIPT, axe: NOSCRIPT_RULE }; // a page walk's html-validate finding inside <noscript> is now one needs-human item
+    if (e.rule === H32_RULE) return { why: RETIRED.H32, axe: H32_RULE }; // h32 is now needs-human, and none at all for a form with no field a person can change
+    if (e.rule === 'keyboard-trap') return { why: RETIRED.KEYBOARD_TRAP, axe: e.rule }; // the check changed (radio groups, a wrap through the browser): the old trap may be nothing now, or something else; not said which
     const axe = AXE_COVERED[e.rule]?.axe;
-    return axe !== e.rule ? axe : undefined;
+    return axe && axe !== e.rule ? { why: RETIRED.AXE, axe } : undefined;
   };
-  const retired = gone.flatMap((e) => (retiredTo(e) ? [{ ...e, axe: retiredTo(e) }] : []));
+  const retired = gone.flatMap((e) => { const to = retiredTo(e); return to ? [{ ...e, ...to }] : []; });
   const stale = gone.filter((e) => !retiredTo(e));
   return { newFailures, stale, downgraded, retired, accepted, ignored };
 }

@@ -1,12 +1,11 @@
 // @ts-check
 // The gate's result as text: one place turns a verdict (verdict.mjs, plain data) into result lines. No I/O.
-import { addedSince, volatileEntries } from './ratchet.mjs';
+import { addedSince, volatileEntries, RETIRED } from './ratchet.mjs';
 import { VERDICT_KINDS, gatedOf } from './verdict.mjs';
 import { fenced, clip, inert } from '../needs-human.mjs';
 import { plural, ROLES, resultLine, section } from '../output.mjs';
 import { SNAPSHOT_STATUS, LISTED_SNAPSHOT_STATUSES, snapshotSummary, missingSnapshotsNote } from '../walk/snapshot.mjs';
 import { CHECK_NAMES, GATE_CHECKS } from '../walk/check-names.mjs';
-import { NOSCRIPT_RULE } from '../walk/rendered-html.mjs';
 import { H32_RULE } from '../html-validate-verdict.mjs';
 
 /**
@@ -189,6 +188,27 @@ function reportText({ code, required, others, snapshotFails }, c) {
   return [...out, ...closing(code, `FOUND: ${tally}.`)];
 }
 
+/** `1 known failure is` / `3 known failures are`, and the `it` / `them` for removing. @param {unknown[]} list */
+const failures = (list) => ({ count: list.length === 1 ? '1 known failure is' : `${list.length} known failures are`, them: list.length === 1 ? 'it' : 'them' });
+
+/** The warning for each group of retired entries (`RETIRED` in ratchet.mjs): `head` is the headline for the group and the file, `row` an optional tail on each entry's line. */
+/** @type {Readonly<Record<string, { head: (list: any[], path: string) => string, row?: (f: any) => string }>>} */
+const RETIRED_TEXT = Object.freeze({
+  [RETIRED.AXE]: Object.freeze({
+    head: (/** @type {{ rule: string, axe: string }[]} */ list, /** @type {string} */ path) => { const { count, them } = failures(list); return `${count} for ${list.length === 1 ? 'a rendered-html rule' : 'rendered-html rules'} now left to axe (${[...new Set(list.map((f) => `${f.rule} → ${f.axe}`))].join(', ')}): remove ${them} from ${path}.`; },
+    row: (/** @type {{ axe: string }} */ f) => ` (now axe ${f.axe})`,
+  }),
+  [RETIRED.H32]: Object.freeze({
+    head: (/** @type {unknown[]} */ list, /** @type {string} */ path) => { const { count, them } = failures(list); return `${count} for ${H32_RULE} (a form with no submit button), which is now a needs-human item and none for a form with no field a person can change: remove ${them} from ${path}.`; },
+  }),
+  [RETIRED.KEYBOARD_TRAP]: Object.freeze({
+    head: (/** @type {unknown[]} */ list, /** @type {string} */ path) => { const { count, them } = failures(list); return `${count} for keyboard-trap no longer found; the keyboard-trap check changed (radio groups count once, focus that reaches the browser is no trap): remove ${them} from ${path}.`; },
+  }),
+  [RETIRED.NOSCRIPT]: Object.freeze({
+    head: (/** @type {unknown[]} */ list, /** @type {string} */ path) => { const { count, them } = failures(list); return `${count} for content inside <noscript>, now one needs-human item per page: remove ${them} from ${path}.`; },
+  }),
+});
+
 /** @param {import('./verdict.mjs').Judged} v @param {Context} c @returns {ResultLine[]} */
 function judgedText({ code, newFailures, stale, downgraded, retired, snapshotFails, unstable, confirmed, skipped, judged, acceptedCount, ignoredCount }, c) {
   const out = [...groupSection(c.groups, c.flows)];
@@ -198,20 +218,9 @@ function judgedText({ code, newFailures, stale, downgraded, retired, snapshotFai
     ...snapshotLines(c.snapshots), ...orphanLines(c.snapshots.orphans));
   if (stale.length) out.push(...section([fail(`Stale entries (${stale.length}): no longer found. Remove them from known-failures.`), ...stale.map((f) => plain(line(f, true)))]));
   if (downgraded.length) out.push(...section([warn(`${downgraded.length === 1 ? '1 known failure is no longer required' : `${downgraded.length} known failures are no longer required`} (now needs a person, recommended or optional: the severity is on each line): ${downgraded.length === 1 ? 'it no longer gates' : 'they no longer gate'}; remove ${downgraded.length === 1 ? 'it' : 'them'} from ${c.knownFailuresPath}.`), ...downgraded.map((f) => plain(`${line(f, true)} (now ${f.severity})`))]));
-  const inNoscript = retired.filter((f) => f.axe === NOSCRIPT_RULE), inH32 = retired.filter((f) => f.axe === H32_RULE), toAxe = retired.filter((f) => f.axe !== NOSCRIPT_RULE && f.axe !== H32_RULE);
-  /** `1 known failure is` / `3 known failures are`, and the `it` / `them` for removing. @param {unknown[]} list */
-  const failures = (list) => ({ count: list.length === 1 ? '1 known failure is' : `${list.length} known failures are`, them: list.length === 1 ? 'it' : 'them' });
-  if (toAxe.length) {
-    const { count, them } = failures(toAxe);
-    out.push(...section([warn(`${count} for ${toAxe.length === 1 ? 'a rendered-html rule' : 'rendered-html rules'} now left to axe (${[...new Set(toAxe.map((f) => `${f.rule} → ${f.axe}`))].join(', ')}): remove ${them} from ${c.knownFailuresPath}.`), ...toAxe.map((f) => plain(`${line(f, true)} (now axe ${f.axe})`))]));
-  }
-  if (inH32.length) {
-    const { count, them } = failures(inH32);
-    out.push(...section([warn(`${count} for ${H32_RULE} (a form with no submit button), which is now a needs-human item and none for a form with no field a person can change: remove ${them} from ${c.knownFailuresPath}.`), ...inH32.map((f) => plain(line(f, true)))]));
-  }
-  if (inNoscript.length) {
-    const { count, them } = failures(inNoscript);
-    out.push(...section([warn(`${count} for content inside <noscript>, now one needs-human item per page: remove ${them} from ${c.knownFailuresPath}.`), ...inNoscript.map((f) => plain(line(f, true)))]));
+  for (const why of Object.values(RETIRED)) {
+    const group = retired.filter((f) => f.why === why);
+    if (group.length) out.push(...section([warn(RETIRED_TEXT[why].head(group, c.knownFailuresPath)), ...group.map((f) => plain(`${line(f, true)}${RETIRED_TEXT[why].row?.(f) ?? ''}`))]));
   }
   out.push(...unstableLines(unstable), ...volatileLines(judged));
   if (skipped.length) {

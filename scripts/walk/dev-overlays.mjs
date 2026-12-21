@@ -14,6 +14,9 @@ export const DEV_OVERLAY_SELECTORS = Object.freeze(['nextjs-portal', 'vite-error
 /** The same list as one selector, to pass into page.evaluate() for `el.closest(selector)`. */
 export const DEV_OVERLAY_SELECTOR = DEV_OVERLAY_SELECTORS.join(',');
 
+/** Set on a custom element that hosts an open shadow root or is form-associated, in the HTML handed to rendered-html only (see `contentWithoutOverlays`): the serialisation has no shadow roots, so rendered-html cannot tell such a host from a plain `<my-card>`. */
+export const SHADOW_HOST_ATTR = 'data-a11y-shadow-host';
+
 /**
  * The page's HTML (doctype included, like page.content()) with every dev overlay cut out, so html-validate never reads one.
  * It starts from the live `documentElement.outerHTML`, so everything else is byte for byte what page.content() returns (a re-parse
@@ -21,14 +24,27 @@ export const DEV_OVERLAY_SELECTOR = DEV_OVERLAY_SELECTORS.join(',');
  * overlay (one not inside another) is cut out by its own `outerHTML`, found in document order after the previous cut: the serialisation
  * lists elements in document order, so identical overlays are cut one by one, by position. Nothing is cloned or re-parsed: no
  * custom-element constructor runs.
+ * With `markShadowHosts`, every element outside the overlays that hosts an open shadow root, and every defined form-associated custom element, carries `SHADOW_HOST_ATTR` in the returned
+ * string (set just before reading `outerHTML`, removed right after, so the live page is unchanged); a closed shadow root cannot be seen. Without it the string is byte for byte page.content().
+ * Elements inside a shadow root are not serialised, so they are not walked.
  * @param {import('playwright').Page} page
+ * @param {{ markShadowHosts?: boolean }} [options]
  * @returns {Promise<string>}
  */
-export function contentWithoutOverlays(page) {
-  return page.evaluate((/** @type {string} */ sel) => {
+export function contentWithoutOverlays(page, { markShadowHosts = false } = {}) {
+  return page.evaluate(([sel, attr, mark]) => {
     const g = /** @type {any} */ (globalThis); // runs in the page, where the DOM exists; the repo's tsc has no DOM lib
     const doctype = g.document.doctype ? new g.XMLSerializer().serializeToString(g.document.doctype) : '';
-    const html = g.document.documentElement.outerHTML;
+    /** @type {any[]} */
+    const marked = [];
+    if (mark) {
+      for (const el of /** @type {any[]} */ ([...g.document.querySelectorAll('*')])) {
+        if (el.closest(sel)) continue;
+        if (el.shadowRoot || (el.localName.includes('-') && g.customElements.get(el.localName)?.formAssociated)) { el.setAttribute(attr, ''); marked.push(el); }
+      }
+    }
+    let html;
+    try { html = g.document.documentElement.outerHTML; } finally { for (const el of marked) el.removeAttribute(attr); }
     let out = '', pos = 0;
     for (const o of /** @type {any[]} */ ([...g.document.querySelectorAll(sel)]).filter((e) => !e.parentElement?.closest(sel))) {
       const mine = o.outerHTML;
@@ -38,7 +54,7 @@ export function contentWithoutOverlays(page) {
       pos = at + mine.length;
     }
     return doctype + out + html.slice(pos);
-  }, DEV_OVERLAY_SELECTOR);
+  }, /** @type {const} */ ([DEV_OVERLAY_SELECTOR, SHADOW_HOST_ATTR, markShadowHosts]));
 }
 
 /**
