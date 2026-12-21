@@ -567,7 +567,7 @@ export function checkMotion(running, ctx) {
  * Run the checks that apply at this width, in this order: dialog first (it presses Esc and re-opens, so it must run
  * before anything else looks at the page), then the rest. `only` (array of CHECK_NAMES) limits what runs. `plan` (from
  * planChecks over the widths of the flow) says where reflow and zoom/spacing run; without it the plan is made from
- * this one width. `moving` is what the settle left animating at a scan (see `checkMotion`). Focus and scroll are restored afterwards. Returns { findings, ran, skipped, html, warnings } (warnings: one line when a dev overlay is open at this checkpoint).
+ * this one width. `moving` is what the settle left animating at a scan (see `checkMotion`). Focus and scroll are restored afterwards. Returns { findings, ran, skipped, html, warnings } (warnings: one line when a dev overlay is open at this checkpoint, one when rendered-html could not line up the shadow hosts).
  */
 export async function runChecks(page, ctx, { dialog = false, opener, maxTabs = 70, plan, only, moving = [] } = {}) {
   const width = ctx.width ?? page.viewportSize()?.width;
@@ -575,6 +575,7 @@ export async function runChecks(page, ctx, { dialog = false, opener, maxTabs = 7
   const want = (name) => !only || only.includes(name);
   const ran = [], skipped = [], findings = [];
   const overlays = new Set();
+  const warnings = [];
   let html;
   const run = async (name, fn) => { findings.push(...await fn()); ran.push(name); };
   // Read the URL now: the page is already settled (the stepper does it), so a redirect has landed. The requested one is kept only when it differs.
@@ -589,7 +590,7 @@ export async function runChecks(page, ctx, { dialog = false, opener, maxTabs = 7
     if (want('rendered-html')) {
       const read = await pageForHtmlCheck(page); // like page.content(), minus the dev overlays (Nuxt's is in the light DOM), and where the shadow hosts are
       html = read.html;
-      await run('rendered-html', () => checkRenderedHtml(html, c, read.shadow));
+      await run('rendered-html', () => checkRenderedHtml(html, c, read.shadow, warnings));
     }
     if (want('structure')) await run('structure', () => checkStructure(page, c));
     if (want('keyboard')) await run('keyboard', () => checkKeyboard(page, c, { maxTabs }));
@@ -605,7 +606,7 @@ export async function runChecks(page, ctx, { dialog = false, opener, maxTabs = 7
   } finally { await restoreFocus(page, before); }
   const warning = overlayWarning(c.checkpoint, [...overlays]);
   const requested = requestedUrl && requestedUrl !== finalUrl ? requestedUrl : undefined;
-  return { findings: requested ? findings.map((f) => ({ ...f, requestedUrl: requested })) : findings, ran, skipped, html, warnings: warning ? [warning] : [] };
+  return { findings: requested ? findings.map((f) => ({ ...f, requestedUrl: requested })) : findings, ran, skipped, html, warnings: warning ? [warning, ...warnings] : warnings };
 }
 
 async function saveFocus(page) {

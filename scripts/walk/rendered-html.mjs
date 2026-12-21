@@ -52,10 +52,10 @@ const NOSCRIPT_EXAMPLES = 3;
 /** Roles of a field a person can change; a <form> holding none has nothing whose change could alter the context (3.2.2). */
 const FIELD_ROLES = new Set(['textbox', 'combobox', 'searchbox', 'listbox', 'slider', 'spinbutton', 'checkbox', 'radio', 'switch']);
 /** Could this element be a field a person changes? A custom element counts only when it is a shadow host (`hosts`: it hosts an open shadow root or is form-associated; the shadow root is not in the serialised HTML). */
-const isUserField = (/** @type {any} */ el, /** @type {Set<any>} */ hosts) => {
+const isUserField = (/** @type {any} */ el, /** @type {Set<any> | null} */ hosts) => {
   const attr = (/** @type {string} */ name) => el.getAttribute(name)?.value?.toString().toLowerCase();
   if (el.is('input')) return attr('type') !== 'hidden';
-  if (el.is('select') || el.is('textarea') || hosts.has(el)) return true;
+  if (el.is('select') || el.is('textarea') || (hosts ? hosts.has(el) : String(el.tagName).includes('-'))) return true; // no hosts (null): the page could not be lined up, so any custom element may be a field
   if (FIELD_ROLES.has(attr('role') ?? '')) return true; // a field role always counts
   return el.hasAttribute('contenteditable') && attr('contenteditable') !== 'false'; // a bare `contenteditable` has a null value
 };
@@ -63,23 +63,25 @@ const isUserField = (/** @type {any} */ el, /** @type {Set<any>} */ hosts) => {
 /**
  * The elements of the page that host a shadow root, found among html-validate's elements by their document-order index. The page counts elements the way the serialisation lists them,
  * so html-validate's elements are sorted by start offset (it reports each when it closes) and those inside `<noscript>` are left out (the page holds them as text). The page's count and each
- * host's tag must agree with that, or the indexes are not about these elements and it throws instead of guessing.
+ * host's tag must agree with that (an `<iframe>` or `<noembed>` whose fallback holds markup breaks it), or the indexes are not about these elements: it returns null and the caller falls back to any custom element.
  * @param {{ node: any, offset: number }[]} all @param {[number, number][]} noscripts
  * @param {{ elements: number, hosts: { index: number, tag: string }[] }} shadow
+ * @returns {Set<any> | null}
  */
 function shadowHostNodes(all, noscripts, shadow) {
   const ordered = all.filter(({ offset }) => !noscripts.some(([from, to]) => offset > from && offset < to)).sort((a, b) => a.offset - b.offset);
   const lined = ordered.length === shadow.elements && shadow.hosts.every((h) => String(ordered[h.index]?.node.tagName).toLowerCase() === h.tag);
-  if (!lined) throw new Error(`shadow host indexes do not line up with the HTML (the page counted ${shadow.elements} elements, html-validate ${ordered.length}); the h32 field test cannot tell shadow hosts`);
+  if (!lined) return null;
   return new Set(shadow.hosts.map((h) => ordered[h.index].node));
 }
 
 /**
  * Findings for one HTML string. `ctx` = { flow, checkpoint, width, evidence, url }. Error → severityFor (required when a cited criterion is in the target, else recommended); warning → recommended.
  * `shadow` (from `pageForHtmlCheck`; none for a bare HTML string) says which elements host a shadow root, for the h32 field test.
- * @param {string} html @param {any} ctx @param {{ elements: number, hosts: { index: number, tag: string }[] }} [shadow]
+ * `warnings` gets one `warning:` line when the shadow hosts cannot be lined up with the HTML.
+ * @param {string} html @param {any} ctx @param {{ elements: number, hosts: { index: number, tag: string }[] }} [shadow] @param {string[]} [warnings]
  */
-export async function checkRenderedHtml(html, ctx, shadow) {
+export async function checkRenderedHtml(html, ctx, shadow, warnings = []) {
   // html-validate's parser, not a text scan, says what is a <noscript> element: `processElement` runs as each element closes, before any rule reports.
   // The selector of a finding stops at the nearest ancestor with an id (`#nojs > a`), so the element's source offsets (the same basis as a message's `offset`) decide.
   // A <noscript> with no end tag gives no range: what follows it is not known to be inside it, so those findings stay as they are.
@@ -91,6 +93,7 @@ export async function checkRenderedHtml(html, ctx, shadow) {
     all.push({ node, offset: node.location.offset });
     if (node.is('noscript') && node.endTagLocation) ranges.push([node.location.offset, node.endTagLocation.offset]); } });
   const hosts = shadow ? shadowHostNodes(all, ranges, shadow) : new Set();
+  if (!hosts) warnings.push(`warning: the shadow hosts could not be lined up with the rendered HTML at ${ctx.checkpoint}${ctx.width ? ` (${ctx.width}px)` : ''}; the h32 check treats every custom element as a possible field`);
   /** Start offsets of every <form> with no user-operable field: none inside, none elsewhere pointing to it with `form=`. */
   const fieldless = new Set(all.filter(({ node }) => node.is('form')).filter(({ node }) => {
     if (node.querySelectorAll('*').some((/** @type {any} */ el) => isUserField(el, hosts))) return false;
