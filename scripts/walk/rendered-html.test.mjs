@@ -110,11 +110,19 @@ test('wcag/h32: only a custom element the page reported as a shadow host may hol
   assert.deepEqual((await withHost('<form><my-card></my-card></form>', 8, [{ index: 7, tag: 'my-card' }])).map((f) => f.severity), ['needs-human']);
 });
 
-test('shadow host indexes that do not line up with the HTML are an error, never a guess', async () => {
+test('shadow host indexes that do not line up with the HTML never fail the check: every custom element counts as a possible field, and one warning says so', async () => {
   const page = formPage('<form><my-card></my-card></form>');
-  const run = (/** @type {number} */ elements, /** @type {{ index: number, tag: string }[]} */ hosts) => checkRenderedHtml(page, { flow: 'f', checkpoint: 'c', width: 1280, url: 'http://x/' }, { elements, hosts });
-  await assert.rejects(run(9, []), /do not line up/);
-  await assert.rejects(run(8, [{ index: 7, tag: 'other-el' }]), /do not line up/);
+  const run = async (/** @type {number} */ elements, /** @type {{ index: number, tag: string }[]} */ hosts) => {
+    const warnings = /** @type {string[]} */ ([]);
+    const out = await checkRenderedHtml(page, { flow: 'f', checkpoint: 'c', width: 1280, url: 'http://x/' }, { elements, hosts }, warnings);
+    return { h32: out.filter((f) => f.rule === 'wcag/h32').map((f) => f.severity), warnings };
+  };
+  for (const bad of [await run(9, []), await run(8, [{ index: 7, tag: 'other-el' }])]) {
+    assert.deepEqual(bad.h32, ['needs-human']);
+    assert.equal(bad.warnings.length, 1);
+    assert.match(bad.warnings[0], /^warning: .*c.*custom element/);
+  }
+  assert.deepEqual((await run(8, [])).warnings, []); // aligned: no warning, and a plain <my-card> is no field
 });
 
 test('elements inside <noscript> are not counted when lining up shadow host indexes (the page holds them as text)', async () => {

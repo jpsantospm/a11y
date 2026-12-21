@@ -602,6 +602,18 @@ test('rendered-html: h32 counts a custom element that hosts a shadow root or is 
   assert.deepEqual(await h32('<noscript><p>a</p></noscript><textarea><i></i></textarea><pre>\n<b>x</b></pre><svg><path d="M0"/></svg><select><option>a</option></select>', '<form><my-card></my-card></form>'), []);
 });
 
+test('rendered-html: an <iframe> or <noembed> whose fallback holds markup misaligns the shadow host indexes: the walk goes on, h32 falls back to any custom element, one warning', async (t) => {
+  if (skip) return t.skip(skip);
+  for (const fallback of ['<iframe srcdoc="x">hello <b>bold</b> <img src=x></iframe>', '<noembed><p>plain <i>text</i></p></noembed>']) {
+    await withPage(`<!doctype html><html lang="en"><head><title>t</title></head><body>${fallback}<main><h1>x</h1><form><my-card></my-card></form></main></body></html>`, async (p) => {
+      const r = await runChecks(p, { ...ctx, checkpoint: 'cp' }, { only: ['rendered-html'] });
+      assert.deepEqual(r.findings.filter((f) => f.rule === 'wcag/h32').map((f) => f.severity), ['needs-human'], fallback);
+      assert.equal(r.warnings.length, 1, fallback);
+      assert.match(r.warnings[0], /^warning: .*cp/);
+    });
+  }
+});
+
 test('reading the HTML without overlays writes the doctype like page.content()', async (t) => {
   if (skip) return t.skip(skip);
   for (const doctype of ['<!DOCTYPE html SYSTEM "about:legacy-compat">', '<!DOCTYPE html PUBLIC "-//W3C//DTD HTML 4.01//EN" "http://www.w3.org/TR/html4/strict.dtd">', '']) {
