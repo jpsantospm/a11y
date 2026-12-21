@@ -84,6 +84,59 @@ function namedError(step, e) {
   return new Error(`${describeStep(step).text}: ${String(e.message).replace(/^locator\.\w+: (Error: )?/, '')}`, { cause: e });
 }
 
+const LABEL_MS = 2000;
+
+/**
+ * `check` / `uncheck` of a control. A visually hidden native input inside (or tied to) its `<label>`, such as the screen-reader-only
+ * radio or checkbox react-aria draws, makes Playwright's click fail until the timeout with "label intercepts pointer events",
+ * because the label covers the 1px input. When, at the input's own position, the element hit is that input's label (or inside it),
+ * the step clicks the label there, as a person does, and waits up to LABEL_MS for the state. Otherwise (an overlay, a banner, a
+ * plain control) it is Playwright's own `setChecked` with the normal timeout and error. Never `force`.
+ */
+async function setChecked(locator, checked) {
+  await locator.waitFor({ state: 'attached' });
+  const hit = await locator.evaluate((el) => {
+    const labels = [...(el.labels ?? [])];
+    if (!labels.length) return null;
+    el.scrollIntoView({ block: 'center', inline: 'center' });
+    const r = el.getBoundingClientRect();
+    if (!r.width && !r.height) return { index: 0, point: null }; // no box at all: only the label can be clicked
+    const x = r.left + r.width / 2, y = r.top + r.height / 2;
+    const top = document.elementFromPoint(x, y);
+    const index = labels.findIndex((l) => top && top !== el && l.contains(top));
+    if (index < 0) return null;
+    const label = labels[index], box = label.getBoundingClientRect();
+    // A click that would activate something else inside the label (a link: "I accept the <a>terms</a>") is no click on the label.
+    const plain = (px, py) => {
+      const t = document.elementFromPoint(px, py), other = t?.closest('a[href], button, select, textarea, input, summary, [role="link"], [role="button"]');
+      return t && label.contains(t) && !(other && label.contains(other) && other !== label && other !== el);
+    };
+    const spots = [[x, y]];
+    for (const fy of [0.5, 0, 0.25, 0.75, 1]) for (const fx of [0, 0.5, 1, 0.25, 0.75]) spots.push([box.left + 1 + fx * Math.max(box.width - 2, 0), box.top + 1 + fy * Math.max(box.height - 2, 0)]);
+    const spot = spots.find(([px, py]) => plain(px, py));
+    return spot ? { index, point: { x: spot[0] - box.left, y: spot[1] - box.top } } : { index, point: undefined, covered: true };
+  });
+  if (!hit) return locator.setChecked(checked);
+  // What Playwright itself reports or skips stays its job: a radio cannot be unchecked, a disabled input is waited for, and an input already in the wanted state is left alone.
+  const { disabled, radio } = await locator.evaluate((el) => ({ disabled: el.disabled, radio: el.type === 'radio' }));
+  if (disabled || (radio && !checked)) return locator.setChecked(checked);
+  if (await locator.isChecked() === checked) return;
+  const what = `${checked ? 'check' : 'uncheck'} the visually hidden input through its label`;
+  if (hit.covered) throw new Error(`could not ${what}: every spot of the label is a link or a control`);
+  const handle = await locator.evaluateHandle((el, i) => el.labels[i], hit.index);
+  try {
+    // The input's own position, so a link inside the label ("I accept the <a>terms</a>") is not followed; the label's centre only when the input has no box.
+    await handle.asElement().click({ timeout: LABEL_MS, ...(hit.point ? { position: hit.point } : {}) });
+  } catch (e) {
+    throw new Error(`could not ${what}: ${String(e.message).replace(/^\w+\.\w+: /, '').split('\n')[0]}`, { cause: e });
+  } finally { await handle.dispose(); }
+  const deadline = Date.now() + LABEL_MS;
+  while (await locator.isChecked() !== checked) {
+    if (Date.now() > deadline) throw new Error(`could not ${what}: clicked the label but the input is still ${checked ? 'not checked' : 'checked'}`);
+    await new Promise((r) => setTimeout(r, 50));
+  }
+}
+
 /**
  * Runs `act`, then lets the answer to a main-frame navigation it started arrive. A click needs no such wait, because Playwright's
  * click already waits for the navigations it starts; `selectOption` does not, so a select that submits on change would return
@@ -149,8 +202,8 @@ export function stepperFor(page, { baseUrl = '', env = process.env, errorText = 
     else if (action === 'press') await page.keyboard.press(arg);
     else if (action === 'waitFor') await resolveLocator(page, arg).waitFor();
     else if (action === 'click') { const l = resolveLocator(page, arg); await l.click(); lastClick = l; }
-    else if (action === 'check') await resolveLocator(page, arg).check().catch((e) => { throw namedError(step, e); });
-    else if (action === 'uncheck') await resolveLocator(page, arg).uncheck().catch((e) => { throw namedError(step, e); });
+    else if (action === 'check') await setChecked(resolveLocator(page, arg), true).catch((e) => { throw namedError(step, e); });
+    else if (action === 'uncheck') await setChecked(resolveLocator(page, arg), false).catch((e) => { throw namedError(step, e); });
     else if (action === 'select') {
       if (typeof step.option !== 'string' || step.option === '') throw new Error('select needs a non-empty `option` (the visible label of the option)');
       const l = resolveLocator(page, arg);

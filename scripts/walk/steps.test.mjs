@@ -20,6 +20,12 @@ const PAGES = {
   '/never': html('n', '<label for="c">Country</label><select id="c"><option>Spain</option><option>Portugal</option></select>'),
   '/slowsel': html('s', '<h1>Sel</h1><label for="c">Next</label><select id="c" disabled onchange="location = this.value"><option value="">Pick</option><option value="/slow500">Broken</option></select><script>setTimeout(() => c.disabled = false, 800)</script>'),
   '/chk': html('c', '<h1>Chk</h1><label><input type="checkbox" id="t"> Agree</label>'),
+  '/srin': html('s', '<style>.sr{position:absolute;width:1px;height:1px;margin:-1px;padding:0;overflow:hidden;clip:rect(0,0,0,0);white-space:nowrap;border:0}.box{display:inline-block;width:16px;height:16px;border:2px solid #000}</style><h1>Sr</h1><label><input class="sr" type="radio" name="r" id="a"> Small</label><label><input class="sr" type="checkbox" id="c"> Agree</label>'),
+  '/srbox': html('s', '<style>.sr{position:absolute;width:1px;height:1px;margin:-1px;padding:0;overflow:hidden;clip:rect(0,0,0,0);white-space:nowrap;border:0}.box{display:inline-block;width:16px;height:16px;border:2px solid #000}</style><h1>Sr</h1><label><input class="sr" type="radio" name="r" id="a"><span class="box"></span> Small</label><label><input class="sr" type="checkbox" id="c"><span class="box"></span> Agree</label>'),
+  '/srlink': html('s', '<style>label{display:block;padding:4px}.sr{position:absolute;width:1px;height:1px;margin:-1px;padding:0;overflow:hidden;clip:rect(0,0,0,0);white-space:nowrap;border:0}</style><h1>Sr</h1><label style="display:inline-block"><input class="sr" type="checkbox" id="c"> <a href="/slow200">I accept the terms</a></label>'),
+  '/srstuck': html('s', '<style>label{display:block;padding:4px}.sr{position:absolute;width:1px;height:1px;margin:-1px;padding:0;overflow:hidden;clip:rect(0,0,0,0);white-space:nowrap;border:0}</style><h1>Sr</h1><label onclick="event.preventDefault()"><input class="sr" type="checkbox" id="c"> Agree</label>'),
+  '/overlay': html('s', '<h1>Ov</h1><label><input type="checkbox" id="c"> Agree</label><div style="position:fixed;inset:0;background:#ccc">Cookie banner</div>'),
+  '/srstate': html('s', '<style>label{display:block;padding:4px}.sr{position:absolute;width:1px;height:1px;margin:-1px;padding:0;overflow:hidden;clip:rect(0,0,0,0);white-space:nowrap;border:0}</style><h1>Sr</h1><label><input class="sr" type="checkbox" id="on" checked> On</label><label><input class="sr" type="checkbox" id="off"> Off</label><label><input class="sr" type="radio" name="r" id="r" checked> Pick</label><label><input class="sr" type="checkbox" id="dis" disabled> Locked</label>'),
   '/selnav': html('s', '<h1>Sel</h1><label for="c">Next</label><select id="c" onchange="location = this.value"><option value="">Pick</option><option value="/slow200">Fine</option><option value="/slow500">Broken</option></select>'),
   '/fade': html('f', '<style>p{color:#767676;animation:f 900ms linear both}@keyframes f{from{opacity:0}to{opacity:1}}</style><h1>Fade</h1><p>Grey text that fades in</p>'),
   '/snap': html('s', '<h1>Home</h1><div class="wide" style="display:none"><p>x</p></div><nav aria-label="Main"><button>A</button><button>B</button></nav>'),
@@ -366,6 +372,56 @@ test('select errors start with the step: not a select, and no matching element',
     await stepper.run({ goto: '/chk' });
     page.setDefaultTimeout(300);
     await assert.rejects(stepper.run({ select: { css: '#nope' }, option: 'x' }), (e) => /^select \{"css":"#nope"\} option "x": Timeout 300ms exceeded/.test(e.message) && e.cause instanceof Error);
+  });
+});
+
+test('check works on a visually hidden (sr-only) radio and checkbox inside their label, with or without a styled sibling', async (t) => {
+  if (skip) return t.skip(skip);
+  for (const url of ['/srin', '/srbox']) {
+    await withStepper({}, async (stepper, page) => {
+      await stepper.run({ goto: url });
+      await stepper.run({ check: { role: 'radio', name: 'Small' } });
+      await stepper.run({ check: { role: 'checkbox', name: 'Agree' } });
+      assert.equal(await page.locator('#a').isChecked(), true, url);
+      assert.equal(await page.locator('#c').isChecked(), true, url);
+      await stepper.run({ uncheck: { role: 'checkbox', name: 'Agree' } });
+      assert.equal(await page.locator('#c').isChecked(), false, url);
+    });
+  }
+});
+
+test('check on a hidden input: a label link is not followed, a label that cannot set the state and an overlay over a visible checkbox fail clearly', async (t) => {
+  if (skip) return t.skip(skip);
+  await withStepper({}, async (stepper, page) => {
+    await stepper.run({ goto: '/srlink' });
+    await stepper.run({ check: { role: 'checkbox', name: 'I accept the terms' } });
+    assert.equal(await page.locator('#c').isChecked(), true);
+    assert.equal(new URL(page.url()).pathname, '/srlink');
+  });
+  await withStepper({}, async (stepper) => {
+    await stepper.run({ goto: '/srstuck' });
+    await assert.rejects(stepper.run({ check: { role: 'checkbox', name: 'Agree' } }), /^Error: check \{"role":"checkbox","name":"Agree"\}: .*through its label.*not checked/);
+  });
+  await withStepper({}, async (stepper, page) => {
+    await stepper.run({ goto: '/overlay' });
+    page.setDefaultTimeout(300);
+    const t0 = Date.now();
+    await assert.rejects(stepper.run({ check: { label: 'Agree' } }), /Cookie banner.*intercepts pointer events|intercepts pointer events/s);
+    assert.ok(Date.now() - t0 < 1500, 'keeps the normal timeout, no probe');
+  });
+});
+
+test('check and uncheck on a hidden input already in the wanted state are no-ops; a radio cannot be unchecked and a disabled input is not enabled, as for a visible one', async (t) => {
+  if (skip) return t.skip(skip);
+  await withStepper({}, async (stepper, page) => {
+    await stepper.run({ goto: '/srstate' });
+    await stepper.run({ check: { role: 'checkbox', name: 'On' } });
+    assert.equal(await page.locator('#on').isChecked(), true);
+    await stepper.run({ uncheck: { role: 'checkbox', name: 'Off' } });
+    assert.equal(await page.locator('#off').isChecked(), false);
+    page.setDefaultTimeout(500);
+    await assert.rejects(stepper.run({ uncheck: { role: 'radio', name: 'Pick' } }), /^Error: uncheck \{"role":"radio","name":"Pick"\}: .*Cannot uncheck radio button/s);
+    await assert.rejects(stepper.run({ check: { role: 'checkbox', name: 'Locked' } }), /^Error: check \{"role":"checkbox","name":"Locked"\}: .*(not enabled|Timeout 500ms)/s);
   });
 });
 
