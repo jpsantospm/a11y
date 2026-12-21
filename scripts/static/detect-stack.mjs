@@ -70,7 +70,7 @@ function ciDirs(dir) {
 }
 
 /** Meta frameworks detect reports in `stack.metaFramework`, by the dependency that names each. The base `framework` is unchanged. */
-const META_PACKAGES = Object.freeze({ next: 'next', nuxt: 'nuxt', sveltekit: '@sveltejs/kit' });
+const META_PACKAGES = Object.freeze({ next: 'next', nuxt: 'nuxt', sveltekit: '@sveltejs/kit', 'react-router': '@react-router/dev' });
 export const META_FRAMEWORKS = Object.freeze(Object.keys(META_PACKAGES));
 
 // Dev-script commands read for an address hint. `starts` says whether the token after the command name makes it a dev
@@ -79,6 +79,7 @@ const NEXT_NUXT_FLAGS = Object.freeze(['-p', '--port']);
 const DEV_COMMANDS = Object.freeze([
   Object.freeze({ names: ['next'], starts: (t) => t === undefined || t === 'dev' || t.startsWith('-'), port: 3000, flags: NEXT_NUXT_FLAGS, env: ['PORT'] }),
   Object.freeze({ names: ['nuxt', 'nuxi'], starts: (t) => t === 'dev', port: 3000, flags: NEXT_NUXT_FLAGS, env: ['NUXT_PORT', 'NITRO_PORT', 'PORT'] }),
+  Object.freeze({ names: ['react-router'], starts: (t) => t === 'dev', port: 5173, flags: ['--port'], env: [] }),
   Object.freeze({ names: ['vite'], starts: (t) => t === undefined || t === 'dev' || t === 'serve' || t.startsWith('-'), port: 5173, flags: ['--port'], env: [] }),
 ]);
 

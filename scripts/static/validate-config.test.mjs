@@ -375,8 +375,8 @@ test('kit.source: optional; accepts the git forms npm can pin, rejects the rest'
     has(validateConfig(withSource(bad)), '/kit/source');
 });
 
-test('stack.metaFramework accepts next, nuxt and sveltekit and rejects anything else', () => {
-  for (const v of ['next', 'nuxt', 'sveltekit']) {
+test('stack.metaFramework accepts next, nuxt, sveltekit and react-router and rejects anything else', () => {
+  for (const v of ['next', 'nuxt', 'sveltekit', 'react-router']) {
     const c = exampleConfig(); c.stack.metaFramework = v;
     assert.deepEqual(validateConfig(c), [], v);
   }
