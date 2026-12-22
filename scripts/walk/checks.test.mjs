@@ -5,6 +5,7 @@ import { checkAxe, checkZoom, checkLabels, checkKeyboard, checkReflow, checkDial
 import { RENDERED_CONFIG } from './rendered-html.mjs';
 import { contentWithoutOverlays, pageForHtmlCheck } from './dev-overlays.mjs';
 import { makeFinding, measuredText } from '../findings.mjs';
+import { startFocusLog, markFocusLog, focusHistory, evaluateWithDescribe, DIALOG_SEL } from './focus-log.mjs';
 
 let browser, skip = false;
 const ctx = { flow: 'f', checkpoint: 'c', width: 1280 };
@@ -338,9 +339,8 @@ test('dialog check: the name comes from aria-labelledby before aria-label, white
   assert.match(f.message, /checked: <div role=dialog "Edit profile">/);
 });
 
-// A page whose describing read (the one with `true` as its third argument, made after the steady read) first runs `before` in the page: focus moves exactly in the gap, with no timer to race.
-const moveBeforeDescribe = (p, before) => new Proxy(p, { get(tg, k) { if (k === 'evaluate') return async (fn, arg) => { if (Array.isArray(arg) && arg[2] === true) await tg.evaluate(before); return tg.evaluate(fn, arg); }; const v = tg[k]; return typeof v === 'function' ? v.bind(tg) : v; } });
-const runMoved = (html, before) => withPage(html, async (p) => { const o = p.getByRole('button', { name: 'Open' }); await o.click(); return checkDialog(moveBeforeDescribe(p, before), ctx, { opener: o }); });
+// `before` runs in the page between the steady read and the describing read: focus moves exactly in the gap, with no timer to race.
+const runMoved = (html, before) => withPage(html, async (p) => { const o = p.getByRole('button', { name: 'Open' }); await o.click(); return checkDialog(p, ctx, { opener: o, beforeDescribe: () => p.evaluate(before) }); });
 
 test('dialog check: not-returned names where focus went, with a space before the parenthesis', async (t) => {
   if (skip) return t.skip(skip);
@@ -816,4 +816,76 @@ test('runChecks: a check that crashes says which check failed, without the Playw
   assert.ok(e, 'should throw');
   assert.equal(e.message, 'check motion: Target closed');
   assert.equal(e.cause, boom);
+});
+
+test('focus history: names when focus left the dialog, where it went and the step, last in the message', async (t) => {
+  if (skip) return t.skip(skip);
+  const html = `<body><button id="o">Open</button><div id="d" role="dialog" aria-label="D" hidden><button id="x">Close</button></div><script>
+    o.onclick=()=>{d.hidden=false;x.focus()};
+  </script></body>`;
+  const run = (html2, leave) => withPage(html2, async (p) => {
+    const o = p.getByRole('button', { name: 'Open' });
+    await startFocusLog(p, DIALOG_SEL); await markFocusLog(p, 'step 2 click'); await o.click();
+    await p.waitForTimeout(100); await markFocusLog(p, 'step 3 waitFor');
+    if (leave) { await p.evaluate(() => document.activeElement.blur()); }
+    await p.waitForTimeout(50);
+    return checkDialog(p, ctx, { opener: o });
+  });
+  const f = has(await run(html, true), 'dialog-focus-not-inside');
+  assert.match(f.message, /; focus was inside <button "Close"> from \+\d+ ms, moved to body at \+\d+ ms \(during step 3 waitFor\)\)$/);
+  assert.ok(f.message.startsWith('Dialog is open but keyboard focus is outside it (checked: <div role=dialog #d "D">; focus on: body;'));
+  assert.equal(has(await run(html, false), 'dialog-focus-not-inside'), undefined); // focus stays inside: nothing to say
+  const never = has(await run(html.replace('x.focus()', ''), false), 'dialog-focus-not-inside');
+  assert.match(never.message, /; no focus move into a dialog since step 2 click\)$/);
+});
+
+const focusHtml = `<body><button id="o">Open</button><div id="d" role="dialog" aria-label="D" hidden>Panel <button id="x">Close</button></div><script>
+  o.onclick=()=>{d.hidden=false;x.focus()};
+</script></body>`;
+const runLogged = (html, between, { wait = 0 } = {}) => withPage(html, async (p) => {
+  const o = p.getByRole('button', { name: 'Open' });
+  await startFocusLog(p, DIALOG_SEL); await markFocusLog(p, 'step 2 click');
+  if (wait) await p.waitForTimeout(wait);
+  await o.click();
+  await p.waitForTimeout(100); await between(p);
+  return checkDialog(p, ctx, { opener: o });
+});
+
+test('focus history: a focused element removed from the page (no focusout) is said so, never nothing', async (t) => {
+  if (skip) return t.skip(skip);
+  // This Chromium does fire focusout on a removal; the real case did not (an older one, or the app stopping it): suppress it here, ahead of the recorder.
+  const quiet = focusHtml.replace('<script>', "<script>window.addEventListener('focusout',(e)=>e.stopImmediatePropagation(),true);");
+  const f = has(await runLogged(quiet, (p) => p.evaluate(() => document.getElementById('x').remove())), 'dialog-focus-not-inside');
+  assert.match(f.message, /that element was removed \(no focusout\)\)$/);
+});
+
+test('focus history: times count from the click, not from when the log started', async (t) => {
+  if (skip) return t.skip(skip);
+  const f = has(await runLogged(focusHtml, (p) => p.evaluate(() => document.activeElement.blur()), { wait: 600 }), 'dialog-focus-not-inside');
+  const from = Number(/from \+(\d+) ms/.exec(f.message)?.[1]);
+  assert.ok(from < 400, `from ${from}`);
+});
+
+test('focus history: stops with the dialog check; a later check with no click in between reads none of it', async (t) => {
+  if (skip) return t.skip(skip);
+  const f = await withPage(focusHtml.replace('</script>', "document.addEventListener('keydown',e=>{if(e.key==='Escape'){d.hidden=true;o.focus()}});</script>"), async (p) => {
+    const o = p.getByRole('button', { name: 'Open' });
+    await startFocusLog(p, DIALOG_SEL); await o.click();
+    await checkDialog(p, ctx, { opener: o }); // presses Esc and re-opens
+    await p.evaluate(() => document.activeElement.blur());
+    return has(await checkDialog(p, ctx, { opener: o }), 'dialog-focus-not-inside');
+  });
+  assert.ok(f);
+  assert.ok(!/focus was inside|no focus move/.test(f.message), f.message);
+});
+
+test('focus history: a connected element that lost focus with no event is said so', () => {
+  const log = { events: [], marks: [{ t: 0, label: 'step 4 click' }], lastIn: { target: '<button "Close">', t: 107, connected: true } };
+  assert.equal(focusHistory(log), 'focus was inside <button "Close"> from +107 ms; it left without a focus event');
+  assert.equal(focusHistory({ ...log, lastIn: null }), 'no focus move into a dialog since step 4 click');
+});
+
+test('the helper sent to the page as source runs in a blank page', async (t) => {
+  if (skip) return t.skip(skip);
+  assert.equal(await withPage('<body><button id="b" aria-label="Go">x</button></body>', (p) => evaluateWithDescribe(p, (id, d) => d(document.getElementById(id)), 'b')), '<button #b "Go">');
 });

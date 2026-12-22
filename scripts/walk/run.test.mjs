@@ -18,7 +18,14 @@ import { fakeStream } from '../stream.test-helper.mjs';
 const walkWithDefaults = (config, ...rest) => walkFlows(withDefaults(config), ...rest);
 
 let server, base, skip = false;
+const dlgPage = (blurOnKey) => `<html lang="en"><head><title>d</title></head><body><main><h1>D</h1><button id="o">Open</button><section id="d" role="dialog" aria-label="Details" hidden><button id="x">Close</button></section></main><script>
+  o.onclick=()=>{d.hidden=false;x.focus()};
+  ${blurOnKey ? "document.addEventListener('keydown',e=>{if(e.key==='k')document.activeElement.blur()});" : ''}
+  document.addEventListener('keydown',e=>{if(e.key==='Escape'){d.hidden=true;o.focus()}});
+</script></body></html>`;
 const PAGES = {
+  '/dlg-blur': dlgPage(true),
+  '/dlg-ok': dlgPage(false),
   '/login': '<html lang="en"><head><title>l</title></head><body><main><h1>Login</h1><button onclick="document.cookie=\'s=1; path=/\'">Sign in</button></main></body></html>',
   // logged out: an image without alt (an axe finding); logged in: clean
   '/boom': '<html lang="en"><head><title>b</title></head><body><main><h1>Server error</h1></main></body></html>',
@@ -70,6 +77,17 @@ test('`after` reuses the setup flow storageState once per width; widths limit fl
   assert.equal(by.wide.checkpoints[0], 'wide only');
 });
 
+
+test('dialog focus finding says when focus left the dialog and in which step', async (t) => {
+  if (skip) return t.skip(skip);
+  const steps = (path) => [{ goto: path }, { click: { role: 'button', name: 'Open' } }, { waitFor: { role: 'dialog' } }, { press: 'k' }, { scan: 'sheet', dialog: true }];
+  const flows = [{ id: 'blur', steps: steps('/dlg-blur') }, { id: 'ok', steps: steps('/dlg-ok') }];
+  const results = await walkWithDefaults({ flows, stack: { app: { baseUrl: base } } }, flows, { widths: [1280], only: ['dialog'] });
+  const by = Object.fromEntries(results.map((r) => [r.flow, r]));
+  const f = by.blur.findings.find((x) => x.rule === 'dialog-focus-not-inside');
+  assert.match(f.message, /focus on: body; focus was inside <button "Close"> from \+\d+ ms, moved to body at \+[\d.]+ (s|ms) \(during step 4 press\)\)$/);
+  assert.equal(by.ok.findings.filter((x) => x.rule.startsWith('dialog-')).length, 0);
+});
 
 test('--url builds a one-page config: one flow, one scan, default widths, raw output in tmp', () => {
   const c = spotConfig('http://localhost:3000/settings');
