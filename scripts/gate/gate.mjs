@@ -14,7 +14,7 @@ import { readLintReportFiles } from './lint-readers.mjs';
 import { FULL_SHA, expandKit, kitSource } from '../kit.mjs';
 import { managedStack, walkPerState } from './stack.mjs';
 import { anchored } from '../clock.mjs';
-import { LEVEL_OPTIONS, openOutput, linesText } from '../output.mjs';
+import { LEVEL_OPTIONS, ROLES, openOutput, linesText, resultLine } from '../output.mjs';
 import { asWalk, walkProblems } from '../walk/result.mjs';
 import { snapshotFlagsRefusal } from '../walk/snapshot.mjs';
 import { stackProgress } from './progress.mjs';
@@ -86,6 +86,7 @@ const EXTRA = {
 export async function runGate({ walk, confirm, lint, knownFailures = [], seed: seedOpts, baseRef, baseKnown, configFlows, updateSnapshots = false, snapshotsDir = 'docs.snapshots', knownFailuresPath, newEntriesPath }) {
   /** @type {FlowResult[]} */ let flows = [];
   /** @type {Group[]} */ let groups = [];
+  /** @type {string[]} */ let warnings = [];
   /** @type {Finding[]} */ let lintFindings = [];
   /** @type {import('./lint-readers.mjs').LintSkipped | undefined} */ let lintSkipped;
   const problems = [];
@@ -95,6 +96,7 @@ export async function runGate({ walk, confirm, lint, knownFailures = [], seed: s
       const w = asWalk(await walk());
       flows = Array.isArray(w.results) ? w.results : [];
       groups = w.groups;
+      warnings = w.warnings;
       problems.push(...walkProblems(w));
     } catch (e) { flows = []; problems.push(/** @type {Error} */ (e).message); }
   }
@@ -104,9 +106,10 @@ export async function runGate({ walk, confirm, lint, knownFailures = [], seed: s
       if (!Array.isArray(lintFindings)) throw new Error('the lint report has no findings list');
     } catch (err) { const e = /** @type {Error & { problems?: string[] }} */ (err); lintFindings = []; problems.push(...(e.problems ?? [e.message])); }
   }
+  const warnLines = warnings.map((w) => resultLine(ROLES.WARN, `warning: ${w}`)); // always shown: result.txt and stdout, at any level
   if (problems.length) {
     const partial = [...gatedFindings(flows, lintFindings), ...snapshotsOf(flows)];
-    return outcome(2, partial, problemLines(groups, flows, problems));
+    return outcome(2, partial, [...warnLines, ...problemLines(groups, flows, problems)]);
   }
   const snapshotResults = flows.flatMap((r) => r.snapshots ?? []);
   const orphans = flows.flatMap((r) => r.orphans ?? []);
@@ -118,7 +121,7 @@ export async function runGate({ walk, confirm, lint, knownFailures = [], seed: s
   });
   const result = await verdict({ flows, lintFindings, linted: Boolean(lint), knownFailures, seed: seedOpts, confirm: secondWalk });
   const lines = resultText(result, { groups, flows, snapshots: { results: snapshotResults, orphans, dir: snapshotsDir, update: updateSnapshots }, knownFailuresPath: knownFailuresPath ?? 'the known-failures file', walked: Boolean(walk), linted: Boolean(lint), lintSkipped, knownFailures, baseRef, baseKnown, configFlows, seedOpts, newEntriesPath });
-  return outcome(result.code, result.findings, lines, /** @type {((v: Verdict, seedOpts?: SeedOpts) => Partial<Outcome> | undefined) | undefined} */ (EXTRA[result.kind])?.(result, seedOpts)); // deliberate cast: TypeScript can't correlate a union kind with its handler
+  return outcome(result.code, result.findings, [...warnLines, ...lines], /** @type {((v: Verdict, seedOpts?: SeedOpts) => Partial<Outcome> | undefined) | undefined} */ (EXTRA[result.kind])?.(result, seedOpts)); // deliberate cast: TypeScript can't correlate a union kind with its handler
 }
 
 /** Real walk through the shared walkFlows: only axe, the dialog check and rendered-html run.

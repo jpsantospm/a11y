@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { mkdtempSync, writeFileSync, rmSync } from 'node:fs';
+import { mkdtempSync, writeFileSync, rmSync, symlinkSync, chmodSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { spawnSync } from 'node:child_process';
@@ -95,4 +95,42 @@ test('usage and config errors exit non-zero, without printing file content', () 
       assert.doesNotMatch(r.stdout + r.stderr, /secret/);
     }
   });
+});
+
+test('--dir without --config reads the config from that folder, not from the cwd', () => {
+  const cwd = mkdtempSync(join(tmpdir(), 'a11y-envn-cwd-'));
+  try {
+    withDir({
+      '.env.local': 'BACKEND_URL=secret\n',
+      'a11y.config.json': JSON.stringify({ ...exampleConfig(), stack: { ...exampleConfig().stack, mockBackend: { start: 'x', env: { BACKEND_URL: 'u' } } } }),
+    }, (d) => {
+      const r = spawnSync(process.execPath, [bin, 'env-names', '--dir', d], { encoding: 'utf8', cwd });
+      assert.equal(r.status, 0, r.stderr);
+      assert.equal(r.stdout, '.env.local: BACKEND_URL\n');
+    });
+  } finally { rmSync(cwd, { recursive: true, force: true }); }
+});
+
+test('one unreadable entry does not fail the scan: its line says unreadable, the others are listed', (t) => {
+  withDir({ '.env': 'A=1\n', '.env.locked': 'A=secret\n' }, (d) => {
+    symlinkSync(join(d, 'nowhere'), join(d, '.env.old')); // dangling
+    const locked = process.getuid?.() !== 0;
+    if (locked) chmodSync(join(d, '.env.locked'), 0o000);
+    const r = run('--dir', d, '--names', 'A');
+    assert.equal(r.status, 0, r.stderr);
+    assert.match(r.stdout, /^\.env: A$/m);
+    assert.match(r.stdout, /^\.env\.old: unreadable$/m);
+    if (locked) assert.match(r.stdout, /^\.env\.locked: unreadable$/m);
+    assert.doesNotMatch(r.stdout + r.stderr, /secret/);
+    const files = Object.fromEntries(json(d, 'A').files.map((f) => [f.file, f]));
+    assert.equal(files['.env.old'].unreadable, true);
+    assert.deepEqual(files['.env'].names, ['A']);
+  });
+});
+
+test('an escaped quote does not end a multi-line value; the colon form needs whitespace after it', () => {
+  withDir({
+    '.env': 'KEY="a\\"\nA=x\nb"\nB_URL=1\n',
+    '.env.c': 'A:x\nB_URL: y\n',
+  }, (d) => assert.deepEqual(hits(d), { '.env': ['B_URL'], '.env.c': ['B_URL'] }));
 });

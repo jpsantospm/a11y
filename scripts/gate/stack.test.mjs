@@ -1,10 +1,13 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { mkdtempSync, writeFileSync, readFileSync, existsSync, mkdirSync } from 'node:fs';
+import { mkdtempSync, writeFileSync, readFileSync, existsSync, mkdirSync, symlinkSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { spawn } from 'node:child_process';
 import { portPool, reap } from './stack-fixture.test-helper.mjs';
+import { stackProgress } from './progress.mjs';
+import { reporter } from '../output.mjs';
+import { fakeStream } from '../stream.test-helper.mjs';
 import { managedStack, groupByState, stackFor, waitForUrl, walkPerState, mockEnvFor, runSetup, STACK_STEP, STACK_STATUS } from './stack.mjs';
 
 const freePort = portPool(20000, 25000);
@@ -309,8 +312,8 @@ await runSetup(${JSON.stringify(config)}, { logDir: ${JSON.stringify(join(dir, '
 });
 
 test('the stack events use the exported step and status names', () => {
-  assert.deepEqual(Object.values(STACK_STEP), ['setup', 'mock', 'app', 'ready', 'stop']);
-  assert.deepEqual(Object.values(STACK_STATUS), ['start', 'ok', 'fail']);
+  assert.deepEqual(Object.values(STACK_STEP), ['env', 'setup', 'mock', 'app', 'ready', 'stop']);
+  assert.deepEqual(Object.values(STACK_STATUS), ['start', 'ok', 'fail', 'warn']);
   assert.ok(Object.isFrozen(STACK_STEP) && Object.isFrozen(STACK_STATUS));
 });
 
@@ -453,4 +456,57 @@ test('a server that never answers: the plain no-answer message is kept and point
   config.stack.app.start = 'sleep 30';
   const { groups } = await walkPerState(config, [flow('one')], async () => [], { logDir: join(dir, 'logs'), timeoutMs: 800, stopMs: 1000 });
   assert.match(groups[0].error, /ECONNREFUSED at .* after 1 s; log: .*Open the log and check stack\.app\.start in the config/);
+});
+
+// The check the stack start runs on the app folder: a local env file that sets a variable the mock backend sets.
+const envEvents = async (t, files, { mockEnv } = {}) => {
+  const { dir, config } = await setup(t);
+  const appDir = join(dir, 'app-folder');
+  mkdirSync(appDir);
+  for (const [name, text] of Object.entries(files)) { if (text === null) symlinkSync(join(appDir, 'nowhere'), join(appDir, name)); else writeFileSync(join(appDir, name), text); } // null: a dangling link
+  if (mockEnv === null) { config.stack.app.env = config.stack.mockBackend.env; delete config.stack.mockBackend.env; } // else the fixture's own MOCK_URL
+  const events = [];
+  const stderr = fakeStream();
+  const draw = stackProgress(reporter({ stream: stderr, env: {} }));
+  const onEvent = (e) => { events.push(e); draw(e); };
+  await walkOk(config, [flow('one')], async (f) => f.map((x) => ({ flow: x.id })), { logDir: join(dir, 'logs'), timeoutMs: 15000, appDir, onEvent });
+  return { warnings: events.filter((e) => e.step === STACK_STEP.env), stderr: stderr.out };
+};
+
+test('a local env file that sets a mock variable: one warning line per file, names only, and the stack still starts', async (t) => {
+  const { warnings, stderr } = await envEvents(t, { '.env.local': 'MOCK_URL=secret-value\nOTHER=secret-value\n', '.env': 'MOCK_URL=secret-value\n', '.env.example': 'MOCK_URL=secret-value\n' });
+  assert.deepEqual(warnings.map((w) => w.status), [STACK_STATUS.warn, STACK_STATUS.warn]);
+  assert.match(stderr, /^! \.env sets MOCK_URL, also in stack\.mockBackend\.env: check that the app talks to the mock$/m);
+  assert.match(stderr, /^! \.env\.local sets MOCK_URL, also in/m);
+  assert.equal(stderr.split('\n').filter((l) => l.includes('.env')).length, 2); // the example file is not loaded by the app
+  assert.doesNotMatch(stderr, /secret-value|OTHER/);
+  assert.match(stderr, /start app \(base\)/);
+});
+
+test('no local env file sets a mock variable, or the config has no mockBackend.env: nothing is printed', async (t) => {
+  assert.equal((await envEvents(t, { '.env': 'OTHER=1\n' })).warnings.length, 0);
+  const none = await envEvents(t, { '.env': 'MOCK_URL=1\n' }, { mockEnv: null });
+  assert.equal(none.warnings.length, 0);
+  assert.doesNotMatch(none.stderr, /\.env/);
+});
+
+test('an env file that cannot be read gives one warning and the run carries on', async (t) => {
+  const { warnings, stderr } = await envEvents(t, { '.env.old': null });
+  assert.equal(warnings.length, 1);
+  assert.match(stderr, /^! could not read \.env\.old$/m);
+  assert.match(stderr, /start app \(base\)/);
+});
+
+test('the check runs after stack.app.setup: a setup that creates a .env with a mock name gives the warning, in the events and in the result', async (t) => {
+  const { dir, config } = await setup(t);
+  const appDir = join(dir, 'app-folder');
+  mkdirSync(appDir);
+  config.stack.app.setup = [`cd ${appDir} && echo MOCK_URL=secret-value > .env`];
+  const events = [];
+  const r = await walkOk(config, [flow('one')], async (f) => f.map((x) => ({ flow: x.id })), { logDir: join(dir, 'logs'), timeoutMs: 15000, appDir, onEvent: (e) => events.push(e) });
+  const warned = events.filter((e) => e.step === STACK_STEP.env);
+  assert.equal(warned.length, 1);
+  assert.equal(warned[0].message, '.env sets MOCK_URL, also in stack.mockBackend.env: check that the app talks to the mock');
+  assert.deepEqual(r.warnings, [warned[0].message]);
+  assert.ok(events.findIndex((e) => e.step === STACK_STEP.env) > events.findIndex((e) => e.step === STACK_STEP.setup && e.status === STACK_STATUS.ok)); // after the setup finished
 });

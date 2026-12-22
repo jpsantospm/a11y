@@ -7,31 +7,51 @@ import { loadConfig } from './config.mjs';
 
 const USAGE = 'Usage: a11y env-names [--config <path>] [--dir <app folder>] [--names A,B] [--json]';
 const NAME = /^[A-Za-z_][A-Za-z0-9_]*$/;
-const KEY = /^\s*(?:export\s+)?([A-Za-z_][A-Za-z0-9_.-]*)\s*[=:](.*)$/;
+// dotenv: `=` may have spaces around it; `:` needs whitespace after it.
+const KEY = /^\s*(?:export\s+)?([A-Za-z_][A-Za-z0-9_.-]*)(?:\s*=|:\s)(.*)$/;
 const EXAMPLES = new Set(['.env.example', '.env.sample']);
+
+/** Whether `text` holds the quote `q` not escaped by a backslash (dotenv lets `\\"` sit inside a value). */
+const closes = (text, q) => { for (let i = 0; i < text.length; i++) { if (text[i] === '\\') i++; else if (text[i] === q) return true; } return false; };
 
 /** The names a dotenv-style file sets, lines of a quoted multi-line value and comments skipped. Only names, never values: the text of a value is looked at just for its quote. */
 export function keysOf(text) {
   const keys = new Set();
   let open = null; // the quote of a multi-line value still open
   for (const line of text.replace(/^\uFEFF/, '').split(/\r?\n/)) {
-    if (open) { if (line.includes(open)) open = null; continue; }
+    if (open) { if (closes(line, open)) open = null; continue; }
     if (/^\s*#/.test(line)) continue;
     const m = KEY.exec(line);
     if (!m) continue;
     keys.add(m[1]);
     const value = m[2].trimStart();
-    if (/^["'`]/.test(value) && !value.slice(1).includes(value[0])) open = value[0];
+    if (/^["'`]/.test(value) && !closes(value.slice(1), value[0])) open = value[0];
   }
   return keys;
 }
 
-/** For each `.env*` file directly in `dir`: which of `names` it sets. @returns {{ file: string, example: boolean, names: string[] }[]} */
+/** For each `.env*` entry directly in `dir`: which of `names` it sets. An entry that cannot be read (a dangling link, no permission) is `unreadable` and the scan goes on. @returns {{ file: string, example: boolean, names: string[], unreadable?: true }[]} */
 export function envNames(dir, names) {
-  return readdirSync(dir).filter((f) => f.startsWith('.env') && statSync(join(dir, f)).isFile()).sort().map((file) => {
-    const keys = keysOf(readFileSync(join(dir, file), 'utf8'));
-    return { file, example: EXAMPLES.has(file), names: names.filter((n) => keys.has(n)) };
-  });
+  const out = [];
+  for (const file of readdirSync(dir).filter((f) => f.startsWith('.env')).sort()) {
+    const example = EXAMPLES.has(file);
+    try {
+      if (!statSync(join(dir, file)).isFile()) continue;
+      const keys = keysOf(readFileSync(join(dir, file), 'utf8'));
+      out.push({ file, example, names: names.filter((n) => keys.has(n)) });
+    } catch { out.push({ file, example, names: [], unreadable: true }); }
+  }
+  return out;
+}
+
+/** Warnings for the stack start (`walk --stack`, the gate): one line per file that sets a name of `stack.mockBackend.env`, names only, never a value. Example files are not loaded by the app and are skipped; an entry that cannot be read gets its own line. Nothing when the config has no mock env. @returns {string[]} */
+export function mockEnvWarnings(config, dir = process.cwd()) {
+  const names = Object.keys(config.stack?.mockBackend?.env ?? {});
+  if (!names.length) return [];
+  let files;
+  try { files = envNames(dir, names); } catch { return ['could not look for .env files in the app folder']; }
+  return files.filter((f) => !f.example).flatMap((f) => (f.unreadable ? [`could not read ${f.file}`]
+    : f.names.length ? [`${f.file} sets ${f.names.join(', ')}, also in stack.mockBackend.env: check that the app talks to the mock`] : []));
 }
 
 export function main(argv = process.argv.slice(2)) {
@@ -49,8 +69,8 @@ export function main(argv = process.argv.slice(2)) {
     const bad = names.find((n) => !NAME.test(n));
     if (bad !== undefined || !names.length) { console.error(`a11y env-names: --names takes variable names (letters, digits, _) separated by commas\n${USAGE}`); return 2; }
   }
-  if (values.names === undefined || (!dir && values.config !== undefined)) {
-    const path = resolve(values.config ?? 'a11y.config.json');
+  if (values.names === undefined || values.config !== undefined) {
+    const path = resolve(values.config ?? join(dir ?? '.', 'a11y.config.json'));
     let config;
     try { config = loadConfig(path); } catch (e) { console.error(e.message); return 1; }
     if (values.names === undefined) names = Object.keys(config.stack?.mockBackend?.env ?? {});
@@ -61,9 +81,9 @@ export function main(argv = process.argv.slice(2)) {
   let files;
   try { files = envNames(dir, names); } catch { console.error(`a11y env-names: cannot read the folder ${dir}`); return 1; }
   if (values.json) { console.log(JSON.stringify({ names, files }, null, 2)); return 0; }
-  const set = files.filter((f) => f.names.length);
-  if (!set.length) { console.log(`No .env file sets ${names.join(', ')}.`); return 0; }
-  for (const f of set) console.log(`${f.file}${f.example ? ' (example, not loaded by the app)' : ''}: ${f.names.join(', ')}`);
+  const listed = files.filter((f) => f.names.length || f.unreadable);
+  if (!files.some((f) => f.names.length)) console.log(`No .env file sets ${names.join(', ')}.`);
+  for (const f of listed) console.log(`${f.file}${f.example ? ' (example, not loaded by the app)' : ''}: ${f.unreadable ? 'unreadable' : f.names.join(', ')}`);
   return 0;
 }
 

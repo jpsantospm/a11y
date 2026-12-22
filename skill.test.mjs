@@ -37,14 +37,17 @@ test('ACCESSIBILITY.md template: every references/ mention is inside a kit.sourc
   assert.deepEqual(bareKitReferences(text.replace(/^<!--[\s\S]*?-->\n/, '')), []);
 });
 
-/** A line of skill text that tells the agent to open, read, grep or print a `.env` file: a verb near `.env` (the example files and the `.env*` glob of the `env-names` sentence aside), or a shell tool run on one. A line that says "never" is the rule itself. A bare `.env` as the target of a setup command (`cp .env.example .env`) is not a read. */
-const envInstruction = (line) => {
-  if (/\bnever\b/i.test(line)) return false;
-  const bare = line.replace(/\.env\.(?:example|sample)\b/g, '');
-  const verb = /\b(?:read|open|cat|grep|print|show|check|look (?:in|at)|inspect)\b[^.\n`]{0,40}`?\.env\b(?!\*[^`]*`<a11y> env-names`)/i.test(bare);
+const VERB = String.raw`(?:read|open|cat|grep|print|show|check|look (?:in|at)|inspect)`;
+/** What a "never" skips: a list of those verbs (the rule itself: "never open, read, grep or print"), then everything up to the next semicolon or parenthesis, but not past a comma that starts a new instruction (", then", ", and", ", but" or a comma and one of the verbs). */
+const NEVER = new RegExp(String.raw`\bnever\b(?:\s+${VERB}(?:,\s*${VERB})*(?:,?\s*(?:or|and)\s+${VERB})?)?(?:(?!,\s*(?:then|and|but|${VERB})\b)[^;()])*`, 'gi');
+
+/** Whether a line of skill text tells the agent to open, read, grep or print a `.env` file: a verb near `.env` (the example files and the `.env*` glob of the `env-names` sentence aside), or a shell tool run on one. Skill lines are whole paragraphs, so the line is cut into clauses (at `. ` and `;`) and, in each, only the phrase a "never" opens is skipped (see NEVER): that is the rule itself. A bare `.env` as the target of a setup command (`cp .env.example .env`) is not a read. */
+const envInstruction = (line) => line.split(/;|\. /).some((clause) => {
+  const bare = clause.replace(NEVER, '').replace(/\.env\.(?:example|sample)\b/g, '');
+  const verb = new RegExp(String.raw`\b${VERB}\b[^.\n\`]{0,40}\`?\.env\b(?!\*[^\`]*\`<a11y> env-names\`)`, 'i').test(bare);
   const tool = /\b(?:cat|grep|rg|head|tail|sed|awk|find)\b[^\n`]*\.env\b/.test(bare);
   return verb || tool;
-};
+});
 
 test('skill: no Markdown file tells the agent to open, read, grep or print a .env file', () => {
   const dir = new URL('./skills/a11y/', import.meta.url);
@@ -61,11 +64,12 @@ test('skill: the .env check is the kit\'s env-names command in walk, setup and c
     assert.match(read(f), /`<a11y> env-names`/, f);
     assert.doesNotMatch(read(f), /find \. -maxdepth|grep -HoE/, f);
   }
+  assert.match(read('modes/walk.md'), /`walk --stack` and the gate do this themselves and print a warning line naming the file and the variables when one does: tell the person/);
   assert.match(readFileSync(new URL('./README.md', import.meta.url), 'utf8'), /^### Audits on skills\.sh$/m);
 });
 
 test('the .env guard catches instructions to read the file and lets the allowed mentions through', () => {
-  for (const t of ['Check the app\'s .env for it.', 'Open `.env` and look.', 'run `grep API .env.local`', 'cat .env*', 'find . -name \'.env*\' -exec grep A {} +'.replace('.env*', '.env')]) assert.ok(envInstruction(t), t);
+  for (const t of ['Check the app\'s .env for it.', 'Open `.env` and look.', 'run `grep API .env.local`', 'cat .env*', 'Stop it with `stop`, never `pkill`; then read the `.env` file and pick the value.']) assert.ok(envInstruction(t), t);
   for (const t of ['Run `cp .env.example .env`.', '`.env.example` and `.env.sample` may be read.', 'Run `<a11y> env-names`: it covers `.env*` files.', 'Never open, read, grep or print `.env*` files.', 'it checks `.env.example` for a base URL']) assert.ok(!envInstruction(t), t);
 });
 
