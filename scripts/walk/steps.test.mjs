@@ -34,6 +34,7 @@ const PAGES = {
   '/css-hidden-twin': html('t', '<link rel="stylesheet" href="/late.css" media="print" onload="this.media=\'all\'"><nav><a href="#a">Home</a></nav><header><a href="#b">Home</a></header>'),
   '/hop': html('h', '<h1>Provider</h1><button onclick="setTimeout(() => { location = \'/slowbounce\'; }, 50)">Continue</button>'),
   '/real-twice': html('t', '<nav><a href="#a">Home</a></nav><header><a href="#b">Home</a></header>'),
+  '/hydrate': html('h', '<style>@keyframes slow{from{opacity:.5}to{opacity:1}}p{animation:slow 6s}</style><h1>Hydrate</h1><p>Slow fade</p><button id="b">Swap</button><script>setTimeout(() => fetch("/slowdata").then(() => { b.onclick = () => { const d = document.createElement("div"); d.setAttribute("role", "dialog"); d.textContent = "Swapped"; document.body.append(d); }; }), 300)</script>'),
   '/snap': html('s', '<h1>Home</h1><div class="wide" style="display:none"><p>x</p></div><nav aria-label="Main"><button>A</button><button>B</button></nav>'),
 };
 before(async () => {
@@ -97,7 +98,7 @@ const fakeGoto = (outcomes) => {
   let listener;
   const main = {};
   return {
-    calls, mainFrame: () => main, on: (_, fn) => { listener = fn; },
+    calls, mainFrame: () => main, on: (_, fn) => { listener = fn; }, waitForLoadState: async () => {}, evaluate: async () => [],
     goto: async (url) => {
       calls.push(url);
       const o = outcomes[Math.min(calls.length - 1, outcomes.length - 1)];
@@ -304,9 +305,20 @@ test('the settle warning names up to 3 running animations (CSS animation, transi
   assert.ok(named.some((n) => n.startsWith('div#t (transition opacity,')) && named.some((n) => n.startsWith('p.a (spin2, 400 ms × 100000)')), w);
 });
 
+test('a goto settles before the next step: a click right after it reaches a handler that a late script attaches', async (t) => {
+  if (skip) return t.skip(skip);
+  const logged = [];
+  await withStepper({ actionMs: 1500, log: (l) => logged.push(l) }, async (stepper) => {
+    await stepper.run({ goto: '/hydrate' }); // a 6 s fade is still running at the goto's 5 s bound
+    await stepper.run({ click: { role: 'button', name: 'Swap' } });
+    assert.ok(!logged.some((l) => /warning/.test(l)), 'a goto settle logs no animation warning');
+    await stepper.run({ waitFor: { role: 'dialog' } });
+  });
+});
+
 test('a scan waits for the page to stop changing: a title removed and re-added by a re-render is back', async (t) => {
   if (skip) return t.skip(skip);
-  // A checkpoint before the click reaches network idle first; otherwise the next settle's own network-idle wait (500 ms from load, since goto does not settle) would cover the gap and the test would pass without the quiet wait, or fail under load.
+  // A checkpoint before the click reaches network idle first so the click's own settle does not wait for network idle and the test exercises the quiet wait.
   PAGES['/rerender'] = html('Form', '<h1>Form</h1><button onclick="const t = document.title; document.title = \'\'; document.head.querySelector(\'title\').remove(); document.getElementById(\'o\').textContent = \'Sent\'; setTimeout(() => { const e = document.createElement(\'title\'); e.textContent = t; document.head.append(e); }, 150)">Send</button><p id="o"></p>');
   await withStepper({}, async (stepper, page) => {
     await stepper.run({ goto: '/rerender' });
