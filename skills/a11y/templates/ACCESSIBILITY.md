@@ -2,9 +2,9 @@
 Filled by: `setup` (first version), refreshed by `audit`, `walk`, `gate`, `release`.
 Defaults: every placeholder with a `, or "…"` part keeps that text when the value is not known yet; it names the mode that fills it.
 Config fields: kit.source, kit.commit, project.name, project.languages.default, triage.track, markets, target, flows (valueEnv names), widths,
-  stack.app.start, stack.ci, people.*, docs.statement, docs.accessibilityMd, docs.dir, docs.snapshots, gate.*.
+  stack.app.start, stack.ci, people.*, docs.statement, docs.statementInRepo, docs.accessibilityMd, docs.dir, docs.snapshots, gate.*.
 Track: Full = all sections. Middle = drop § 9 (a statement, if `docs.statementRequired`, is linked from the top line only).
-  Light = drop § 9; § 8 may point to an internal channel and adds the staff-accommodation note.
+  Light = drop § 9 (the `docs.statementInRepo` false text applies there only when `docs.statement` is set, else the existing Light text); § 8 may point to an internal channel and adds the staff-accommodation note.
 Section layout adapted from mgifford/ACCESSIBILITY.md (MIT, 1dec2d3); wording is ours.
 Kit references: a project has no `references/` folder, so each mention is a `kit.source` conditional (the owner and repo are `{{owner}}`/`{{repo}}` placeholders; a link at the pinned commit for a GitHub source, plain words otherwise), never a bare path.
 Conditional text: `{{With <config field and value>: "text". Otherwise: "text"}}`, `{{With …: "text". Without one: "text"}}` and `{{if …: text. Otherwise: "none".}}` all work the same way: keep the one branch that applies, drop the rest and the braces (quotes around a branch only mark the text: drop them; `""` means nothing at all, no space left), and fill any placeholders inside the kept text (`{{kit.source}}` and the like).
@@ -12,7 +12,7 @@ Search the finished file for "{{" before committing.
 -->
 # Accessibility: {{project.name}}
 
-This file tells contributors and coding agents what accessibility means in this project and what to check before changing it. It is not a conformance claim and not legal advice. The public statement (for users and the regulator) is separate: {{the link to the published page (`docs.statement`), else to the drafted `<docs.dir>/statement.md` (relative path from the file `docs.accessibilityMd`), else "none yet; written by walk (only on Full, or on Middle when `docs.statementRequired`; never on Light)"}}.
+This file tells contributors and coding agents what accessibility means in this project and what to check before changing it. It is not a conformance claim and not legal advice. The public statement (for users and the regulator) is separate: {{With `docs.statementInRepo` false and `docs.statement` set: `docs.statement` as written (a URL as a Markdown link, anything else, such as a tracker card, as plain text, never inside link syntax), never a relative file link. With `docs.statementInRepo` false and `docs.statement` empty, not on Light: "kept outside this repo; not set yet (`docs.statement`)". Otherwise: the link to the published page (`docs.statement`), else to the drafted `<docs.dir>/statement.md` (relative path from the file `docs.accessibilityMd`), else "none yet; written by walk (only on Full, or on Middle when `docs.statementRequired`; never on Light)"}}.
 
 ## 1. Target and track
 
@@ -85,7 +85,7 @@ Contact: {{people.contact, or "not set yet; to be asked by release"}}. We do not
 
 ## 9. Public statement
 
-{{Link to the statement (the same link as at the top: published page first, else the drafted file) and who updates it, or "none yet; written by walk"}}. A change that closes or opens a gap updates this file and the statement in the same pull request.
+{{With `docs.statementInRepo` false and `docs.statement` set: `docs.statement` (the same as at the top, no relative file link), kept outside this repo; its owner is told of any change. With `docs.statementInRepo` false and `docs.statement` empty: "kept outside this repo; not set yet (`docs.statement`)". Otherwise: the link to the statement (the same link as at the top: published page first, else the drafted file) and who updates it, or "none yet; written by walk"}}. A change that closes or opens a gap updates this file {{With `docs.statementInRepo` false: "and tells the statement owner (`docs.statement`)". Otherwise: "and the statement in the same pull request"}}.
 
 ## 10. Ownership
 

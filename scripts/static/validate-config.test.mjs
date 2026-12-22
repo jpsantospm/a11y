@@ -511,6 +511,20 @@ test('docs.statementRequired: a boolean, or absent; anything else is rejected wi
   assert.equal(validateConfig(exampleConfig()).length, 0);
 });
 
+test('docs.statementInRepo: a boolean; false needs docs.statement on Full, and on Middle when statementRequired is true', () => {
+  const cfg = (track, docs) => { const c = exampleConfig(); c.triage.track = track; c.triage.override = c.triage.override ?? { by: 'x', reason: 'y', on: '2026-01-01' }; c.docs = { ...c.docs, ...docs }; return c; };
+  const bad = exampleConfig(); bad.docs = { ...bad.docs, statementInRepo: 'no' };
+  has(validateConfig(bad), '/docs/statementInRepo');
+  has(validateConfig(cfg('full', { statementInRepo: false, statement: '' })), '/docs/statement');
+  has(validateConfig(cfg('full', { statementInRepo: false, statement: '   ' })), '/docs/statement');
+  has(validateConfig(cfg('middle', { statementInRepo: false, statement: '', statementRequired: true })), '/docs/statement');
+  assert.deepEqual(validateConfig(cfg('full', { statementInRepo: false, statement: 'https://example.com/accessibility' })), []);
+  assert.deepEqual(validateConfig(cfg('full', { statementInRepo: false, statement: 'PROJ-123' })), []);
+  assert.deepEqual(validateConfig(cfg('middle', { statementInRepo: false, statement: '' })), []);
+  assert.deepEqual(validateConfig(cfg('middle', { statementInRepo: false, statement: '', statementRequired: false })), []);
+  assert.deepEqual(validateConfig(cfg('light', { statementInRepo: false, statement: '' })), []);
+});
+
 const validateCli = (...args) => spawnSync('node', [VALIDATE, ...args], { encoding: 'utf8' });
 const writeValid = () => {
   const f = join(mkdtempSync(join(tmpdir(), 'a11y-cfg-')), 'a11y.config.json');

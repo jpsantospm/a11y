@@ -9,7 +9,7 @@ Needs a person (`SKILL.md` Always, "No person in the loop"). Needs `a11y.config.
 5. **Fill the files** (`docs.findingsFiles` `true` only; otherwise give the TL;DR and findings below in the reply and skip the two files; audit in `project.languages.audit`, proposal in `project.languages.proposal`):
    - `templates/audit.md` → `<docs.dir>/audit-<YYYY-MM-DD>.md`. TL;DR on top: **Conformant?** one of *conformant* / *partially conformant* / *not conformant* / *not claimed* (§ Verdict) (a source-only audit, no walk yet, is "not claimed"); what non-conformance can entail on this track; what first. No Block/Approve verdict: that belongs to `check`. Findings by severity with the Evidence column (`browser` / `code` / `mock-data` / `manual`; `references/findings.md`); a finding entered by a person is `manual` and stays here and in the plan. Full: § 4 legal checklist from `references/law/` (EN 301 549 status: `references/en-301-549.md`). Middle: the single contracts-and-tenders line. Light: no § 4, keep the staff-accommodation line.
    - `templates/plan.md` → `<docs.dir>/plan.md`: chunks; backlog with dates (not on Light).
-   - **No statement here.** `walk` drafts it after the first walked chunk (Full; Middle when a contract asks), because a statement needs walked flows.
+   - **No statement here.** `walk` drafts it after the first walked chunk (Full; Middle when a contract asks), because a statement needs walked flows. With `docs.statementInRepo` false it is kept elsewhere and `walk` only reports the gaps.
 6. **Update `ACCESSIBILITY.md`:** state today, known gaps, last reviewed.
 7. **Show the file list (path, committed), wait for OK**, then write. Then offer the cards.
 

@@ -55,3 +55,22 @@ test('ACCESSIBILITY.md template: the bump text points to the README section, not
   assert.match(text, /see 'Bump the kit' in the kit's README/);
   assert.doesNotMatch(text, /To bump it: change/);
 });
+
+test('ACCESSIBILITY.md template: with docs.statementInRepo false the statement links go to docs.statement only, with a default, plain-text references and Light kept', () => {
+  const text = readFileSync(new URL('./skills/a11y/templates/ACCESSIBILITY.md', import.meta.url), 'utf8');
+  const top = text.split('\n').find((l) => l.startsWith('This file tells contributors'));
+  const s9 = text.split('## 9.')[1].split('## 10.')[0];
+  for (const part of [top, s9]) {
+    assert.match(part, /docs\.statementInRepo` false/);
+    assert.match(part, /not set yet \(`docs\.statement`\)/);
+  }
+  assert.match(top, /never inside link syntax/);
+  assert.match(s9, /tells the statement owner/);
+  assert.match(text.split('-->')[0], /Light = drop § 9 \(the `docs\.statementInRepo` false text applies there only when `docs\.statement` is set/);
+});
+
+test('evals.json stays well-formed with unique ids', () => {
+  const { evals } = JSON.parse(readFileSync(new URL('./evals/evals.json', import.meta.url), 'utf8'));
+  assert.equal(new Set(evals.map((e) => e.id)).size, evals.length);
+  for (const e of evals) assert.ok(e.eval_name && e.prompt && Array.isArray(e.expectations) && e.expectations.length);
+});

@@ -2,7 +2,7 @@
 
 This is guidance, not legal advice; check with a lawyer for your case.
 
-**Do this:** publish a statement as a page in the product, early, marked "partially conformant", with known gaps in plain language and a way to reach support. Keep its text in the repo and update it in the same PR that closes a gap.
+**Do this:** publish a statement as a page in the product, early, marked "partially conformant", with known gaps in plain language and a way to reach support. Keep its text in the repo and update it in the same PR that closes a gap (if the team keeps it elsewhere, `docs.statementInRepo: false`, tell its owner instead).
 
 **If you don't:** a service in scope of the European Accessibility Act (EAA) may fail its information duty (Art. 13(2), Annex V). Whether a page like this meets it is for the provider's lawyer; see the law references.
 

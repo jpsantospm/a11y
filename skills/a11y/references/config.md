@@ -160,7 +160,8 @@ Cookie and header are set on the run's context, so they also apply to the setup 
 | `people.a11yDecider`, `people.accountOwner`, `people.contact`, `people.replyTime`, `people.reviewInterval` | Optional in setup; asked by `release` the first time it runs |
 | `people.atTesters[]` | Deferred to `release` |
 | `docs.accessibilityMd`, `docs.dir` | Detected: an existing `ACCESSIBILITY.md`, `docs/` |
-| `docs.statement` | Deferred to `walk` (Full, or Middle when a contract or tender asks): where the page is, if one exists |
+| `docs.statement` | Deferred to `walk` (Full, or Middle when a contract or tender asks): where the statement lives, if it exists: a URL (a public page, possibly covering several apps) or a tracker card reference while it is being decided; free text. Required when `docs.statementInRepo` is `false` (Full; Middle with `docs.statementRequired`) |
+| `docs.statementInRepo` | Optional boolean, default `true`, set by hand (walk offers it beside its "Is there a statement page already? Where?" question). `false`: the team keeps the statement outside this repo (at `docs.statement`); `walk` never drafts `statement.md` and lists the gaps that changed for whoever owns it, `release` asks for a review where it lives, and `ACCESSIBILITY.md` links `docs.statement` only. `validate` errors when it is `false` without `docs.statement` on Full, and on Middle with `docs.statementRequired` true |
 | `docs.rawOutput` | Not asked |
 | `docs.snapshots` | Not asked. Default `docs/accessibility/snapshots`; see `ariaSnapshot` under Flows |
 | `docs.findingsFiles` | Optional boolean, default `false`. `true`: audit, walk and release keep writing `<docs.dir>/audit-<date>.md`, `plan.md` and `manual-pass-<release>.md`; `false`: findings become tracker cards and those files are not written. Not asked: a project that already has such files counts as opted in (the agent's rule; `validate` does not check it) |

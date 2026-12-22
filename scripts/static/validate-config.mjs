@@ -82,6 +82,13 @@ export function validateConfig(input) {
     errors.push('/triage/override: not allowed when the operator is a public body');
   }
 
+  if (config.docs?.statementInRepo === false && !config.docs.statement?.trim()) {
+    const track = config.triage.track;
+    if (track === 'full' || (track === 'middle' && config.docs.statementRequired === true)) {
+      errors.push('/docs/statement: docs.statementInRepo is false, so the statement lives elsewhere; set docs.statement to its URL or tracker card');
+    }
+  }
+
   const ids = new Map((config.flows ?? []).map((f) => [f.id, f]));
   let cycle = false;
   (config.flows ?? []).forEach((flow, i) => {
