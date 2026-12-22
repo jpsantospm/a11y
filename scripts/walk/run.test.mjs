@@ -510,3 +510,17 @@ test('a step that fails names its number and text, in the walk error and in the 
 
   } finally { await browser.close(); }
 });
+
+test('a kit check that crashes at a scan reads `step N (scan x): check <name>: …`, without the Playwright prefix, through a whole walk', async (t) => {
+  if (skip) return t.skip(skip);
+  const browser = await chromium.launch();
+  try {
+    const real = await browser.newPage();
+    // axe asks the page for its context to inject itself: a page that fails there makes the axe check crash, with no hook in the kit
+    const page = new Proxy(real, { get: (p, k) => (k === 'context' ? () => { throw new Error('page.context: axe cannot inject'); } : Reflect.get(p, k).bind?.(p) ?? Reflect.get(p, k)) });
+    const e = await walkFlow(page, { id: 'crash', steps: [{ goto: '/start' }, { scan: 'home' }] }, { baseUrl: base, width: 1280, only: ['axe'] }).then(() => null, (x) => x);
+    assert.ok(e, 'the walk should fail');
+    assert.match(e.message, /^step 2 \(scan home\): check axe: axe cannot inject/);
+    assert.ok(e.cause?.cause, 'keeps the original error as the cause of the check error');
+  } finally { await browser.close(); }
+});

@@ -121,8 +121,8 @@ export function failureText(reason) {
   return fenced(reason, String(reason).includes('\n') ? 700 : 300);
 }
 
-/** Playwright's `locator.click: ` / `page.goto: ` / `keyboard.press: ` prefix, and the `Error: ` it sometimes adds. */
-export const PW_PREFIX = /^\w+\.\w+: (Error: )?/;
+/** Playwright's `locator.click: ` / `page.goto: ` / `keyboard.press: ` prefix, and the `Error: ` it sometimes adds. Only Playwright's own class names: a message that starts `summary.md: ` or `config.json: ` is not one and stays whole. */
+export const PW_PREFIX = /^(?:locator|page|frame|keyboard|mouse|elementHandle|jsHandle|browserContext)\.\w+: (Error: )?/;
 
 /** A failure with Playwright's prefix dropped; the original error stays as `cause`. */
 function namedError(e) {
@@ -132,7 +132,7 @@ function namedError(e) {
 /**
  * Any failure of step number `index` (0-based; shown 1-based) of a flow, restated with the step first:
  * `step 3 (waitFor {"text":"Done"}): Timeout 30000ms exceeded.`. Playwright's prefix is dropped; the original error stays as `cause`
- * and `partial` is carried over. If the step cannot be described, or the failure is not an Error, the original error is kept as it is.
+ * and `partial` is carried over. If the step cannot be described, an Error is kept as it is and a non-Error is wrapped in a new Error (with the original as `cause`); a non-Error from a describable step is named like any other failure.
  */
 export function stepFailure(index, step, e) {
   try {
@@ -258,7 +258,8 @@ async function optionLabels(locator, wanted) {
  * or `{ kind: 'none' }`. A step that fails throws.
  */
 export function stepperFor(page, { baseUrl = '', env = process.env, errorText = [], log = () => {}, waitForServer = waitForApp, actionMs = ACTION_MS } = {}) {
-  let response, expectStatus, requested, lastClick, gotoRunning = [];
+  let response, expectStatus, requested, lastClick, gotoRunning = [], gotoPage;
+  const pageUrl = () => { const u = new URL(page.url()); u.hash = ''; return u.href; }; // a hash change is the same page
   // The app's own error page can look fine to a waitFor (it has an h1): a main document answered ≥ 400 is an error.
   // The listener is async, so the check runs after the page has settled. A client-side route change has no HTTP status.
   page.on('response', (res) => {
@@ -315,13 +316,16 @@ export function stepperFor(page, { baseUrl = '', env = process.env, errorText = 
       await act(step, action, label);
       const isScan = action === 'scan';
       const checkpoint = isScan || action === 'waitFor';
-      // A goto settles too (an SSR page answers before it hydrates, so the next click could find no handler). It logs nothing itself; what it saw still moving is kept for the next step's checkpoint,
+      // A goto settles too (an SSR page answers before it hydrates, so the next click could find no handler). It logs nothing itself; what it saw still moving is kept for the next checkpoint (scan or waitFor), however many steps come between, as long as the page URL (hash apart) is the one the goto settled on,
       // because that settle starts after the watch and would miss a carousel the goto already watched.
+      // The carry stays until a checkpoint uses it or a new goto replaces it: a click or a key press in between does not drop it.
+      // It belongs to the page the goto settled on: a click or key press that went to another URL (a navigation, or a client-side route change) leaves it behind.
+      // Compared after the settle: a click that navigates late (a route change after a fetch) still shows the goto's URL until then.
       const carried = gotoRunning;
-      gotoRunning = [];
+      if (checkpoint) gotoRunning = [];
       let running = checkpoint ? await settle(page) : [];
-      if (action === 'goto') gotoRunning = await settle(page);
-      else if (checkpoint) running = [...running, ...carried.filter((c) => !running.some((r) => r.path === c.path && r.name === c.name))];
+      if (action === 'goto') { gotoRunning = await settle(page); gotoPage = pageUrl(); }
+      else if (checkpoint && gotoPage === pageUrl()) running = [...running, ...carried.filter((c) => !running.some((r) => r.path === c.path && r.name === c.name))];
       if (running.length) log(`  warning: animations still running or restarting at the ${SETTLE_MS / 1000} s settle bound at ${step.scan ?? text}: ${describeRunning(running)}; the scan may measure mid-animation`);
       checkResponse(response, expectStatus);
       if (checkpoint && expectStatus === undefined) {
