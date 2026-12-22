@@ -258,7 +258,7 @@ async function optionLabels(locator, wanted) {
  * or `{ kind: 'none' }`. A step that fails throws.
  */
 export function stepperFor(page, { baseUrl = '', env = process.env, errorText = [], log = () => {}, waitForServer = waitForApp, actionMs = ACTION_MS } = {}) {
-  let response, expectStatus, requested, lastClick;
+  let response, expectStatus, requested, lastClick, gotoRunning = [];
   // The app's own error page can look fine to a waitFor (it has an h1): a main document answered ≥ 400 is an error.
   // The listener is async, so the check runs after the page has settled. A client-side route change has no HTTP status.
   page.on('response', (res) => {
@@ -308,14 +308,20 @@ export function stepperFor(page, { baseUrl = '', env = process.env, errorText = 
       const { action, text } = describeStep(step);
       const label = index === undefined ? action : `step ${index + 1} ${action}`; // for the focus log: where a focus move happened
       await markFocusLog(page, label);
-      if (action === 'ariaSnapshot') return snapshot(step);
+      if (action === 'ariaSnapshot') return snapshot(step); // returns before the carry is read: it survives a snapshot step on purpose
       log(`  ${text}`);
       // A control that submits on change (an auto-submitting select) can navigate too: its answer is checked like a click's.
       if (action === 'goto' || CAN_NAVIGATE.includes(action)) { response = undefined; expectStatus = step.expectStatus; }
       await act(step, action, label);
       const isScan = action === 'scan';
       const checkpoint = isScan || action === 'waitFor';
-      const running = checkpoint ? await settle(page) : [];
+      // A goto settles too (an SSR page answers before it hydrates, so the next click could find no handler). It logs nothing itself; what it saw still moving is kept for the next step's checkpoint,
+      // because that settle starts after the watch and would miss a carousel the goto already watched.
+      const carried = gotoRunning;
+      gotoRunning = [];
+      let running = checkpoint ? await settle(page) : [];
+      if (action === 'goto') gotoRunning = await settle(page);
+      else if (checkpoint) running = [...running, ...carried.filter((c) => !running.some((r) => r.path === c.path && r.name === c.name))];
       if (running.length) log(`  warning: animations still running or restarting at the ${SETTLE_MS / 1000} s settle bound at ${step.scan ?? text}: ${describeRunning(running)}; the scan may measure mid-animation`);
       checkResponse(response, expectStatus);
       if (checkpoint && expectStatus === undefined) {
