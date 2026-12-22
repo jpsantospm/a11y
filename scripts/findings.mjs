@@ -7,6 +7,8 @@ import { createHash } from 'node:crypto';
 
 export const SEVERITY = Object.freeze({ REQUIRED: 'required', RECOMMENDED: 'recommended', OPTIONAL: 'optional', NEEDS_HUMAN: 'needs-human' });
 export const SEVERITIES = Object.freeze(Object.values(SEVERITY)); // report order
+/** How many characters of a finding's message summary.md keeps (the walk's dialog messages are built to fit it). */
+export const SUMMARY_MESSAGE_MAX = 300;
 
 export const SOURCE = Object.freeze({
   AXE: 'axe', STRUCTURE: 'structure', KEYBOARD: 'keyboard', DIALOG: 'dialog', CONTRAST: 'contrast', REFLOW: 'reflow',

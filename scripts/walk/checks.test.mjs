@@ -4,7 +4,7 @@ import { chromium } from '@playwright/test';
 import { checkAxe, checkZoom, checkLabels, checkKeyboard, checkReflow, checkDialog, checkContrastNonText, checkSpacing, checkStructure, checkMotion, runChecks, tabWalk, reflow, zoom200, textSpacing, GATE_CHECKS } from './checks.mjs';
 import { RENDERED_CONFIG } from './rendered-html.mjs';
 import { contentWithoutOverlays, pageForHtmlCheck } from './dev-overlays.mjs';
-import { makeFinding, measuredText } from '../findings.mjs';
+import { makeFinding, measuredText, SUMMARY_MESSAGE_MAX } from '../findings.mjs';
 import { startFocusLog, markFocusLog, focusHistory, evaluateWithDescribe, DIALOG_SEL } from './focus-log.mjs';
 
 let browser, skip = false;
@@ -297,27 +297,51 @@ test('dialog check: the focus finding names the dialog checked, where focus is a
   </script></body>`;
   const run = (html) => withPage(html, async (p) => { const o = p.getByRole('button', { name: 'Open' }); await o.click(); return checkDialog(p, ctx, { opener: o }); });
   const f = has(await run(two), 'dialog-focus-not-inside');
-  assert.match(f.message, /\(2 visible dialogs; others: <section "Details">; checked: <div role=dialog "Cookie notice">; focus on: <button #o "Open">\)/);
+  assert.match(f.message, /\(checked: <div role=dialog "Cookie notice">; focus on: <button #o "Open">; 2 visible dialogs; others: <section "Details">\)/);
   const g = has(await run(two.replace('o.focus()};', 'o.blur()};')), 'dialog-focus-not-inside');
   assert.match(g.message, /focus on: body/);
   assert.doesNotMatch(g.id, /body|Cookie/); // the id does not carry the description
 });
 
-test('dialog check: the count and the other dialogs come first and fit the 300 characters summary.md keeps, with long class names and four dialogs', async (t) => {
-  if (skip) return t.skip(skip);
+const longDialogs = (n) => {
   const long = 'tailwind-very-long-utility-class-name-that-goes-on-and-on';
-  const dlg = (n) => `<my-very-long-custom-element-name-for-a-dialog-${n} class="${long}${n}" role="dialog" aria-label="Dialog number ${n} with a quite long accessible name">x</my-very-long-custom-element-name-for-a-dialog-${n}>`;
-  const html = `<body>${[1, 2, 3, 4].map(dlg).join('')}<button id="o">Open</button><script>o.onclick=()=>o.focus()</script></body>`;
-  const f = has(await withPage(html, async (p) => { const o = p.getByRole('button', { name: 'Open' }); await o.click(); return checkDialog(p, ctx, { opener: o }); }), 'dialog-focus-not-inside');
-  const head = f.message.slice(0, f.message.indexOf('; checked:'));
-  assert.match(head, /\(4 visible dialogs; others: /);
-  assert.equal(head.split(', <').length, 3); // the three others, none repeated from "checked"
-  assert.ok(!head.includes('number 1'), 'the checked dialog is not in the others list');
-  assert.ok(head.length < 300, `others list ends at ${head.length}`);
+  const dlg = (i) => `<my-very-long-custom-element-name-for-a-dialog-${i} class="${long}${i}" role="dialog" aria-label="Dialog number ${i} with a quite long accessible name">x</my-very-long-custom-element-name-for-a-dialog-${i}>`;
+  return `<body>${Array.from({ length: n }, (_, i) => dlg(i + 1)).join('')}<button id="o">Open</button><script>o.onclick=()=>o.focus()</script></body>`;
+};
+const runOpen = (html) => withPage(html, async (p) => { const o = p.getByRole('button', { name: 'Open' }); await o.click(); return checkDialog(p, ctx, { opener: o }); });
+// what summary.md keeps of a message: the focus description must be inside the first 300 characters
+const focusKept = (m) => { const x = /focus on: (body|<[^;)]*>)/.exec(m); return !!x && x.index + x[0].length <= 300; };
+
+test('dialog check: the checked dialog and where focus is come first; the others are added only while the message fits 300 characters, then "+N more"', async (t) => {
+  if (skip) return t.skip(skip);
+  const f = has(await runOpen(longDialogs(4)), 'dialog-focus-not-inside');
+  const head = f.message.slice(0, f.message.indexOf('; focus was inside') > 0 ? f.message.indexOf('; focus was inside') : undefined);
+  assert.match(f.message, /\(checked: <my-very-long[^;]*; focus on: [^;]*; 4 visible dialogs/);
+  assert.ok(focusKept(f.message), f.message);
+  assert.ok(!f.message.slice(f.message.indexOf('others:')).includes('number 1'), 'the checked dialog is not in the others list');
+  assert.ok(head.length <= 300, `message without history is ${head.length}`);
   assert.ok(!/class-name-that-goes-on-and-on1/.test(f.message), 'tokens are capped at 30 characters');
-  assert.ok(!head.includes('.tailwind'), 'a named other has no class');
-  assert.ok(!/for-a-dialog-[234]/.test(head), 'tag names are capped at 30 characters');
-  assert.ok(!/\[(shadow host|iframe)\]/.test(head), 'the short form has no kind suffix');
+  assert.ok(!f.message.slice(f.message.indexOf('others:')).includes('.tailwind'), 'a named other has no class');
+  assert.ok(!/\[(shadow host|iframe)\]/.test(f.message.slice(f.message.indexOf('others:'))), 'the short form has no kind suffix');
+});
+
+test('dialog check: more dialogs than are listed end in "+N more"', async (t) => {
+  if (skip) return t.skip(skip);
+  const small = '<body>' + [1, 2, 3, 4, 5, 6].map((i) => `<div role="dialog" aria-label="D${i}">x</div>`).join('') + '<button id="o">Open</button><script>o.onclick=()=>o.focus()</script></body>';
+  const f = has(await runOpen(small), 'dialog-focus-not-inside');
+  assert.match(f.message, /others: <div "D2">, <div "D3">, <div "D4">, \+2 more/);
+});
+
+test('dialog check: the unsettled finding keeps "focus on:" inside 300 characters with several long dialogs', async (t) => {
+  if (skip) return t.skip(skip);
+  const html = longDialogs(4).replace('o.onclick=()=>o.focus()', "o.onclick=()=>{let i=0;const d=document.querySelector('[role=dialog]');d.tabIndex=-1;setInterval(()=>(i++%2?o:d).focus(),200)}");
+  const f = has(await runOpen(html), 'dialog-focus-unsettled');
+  assert.ok(f, 'unsettled');
+  assert.ok(focusKept(f.message), f.message);
+  const nohist = f.message.split('; focus was inside')[0].split('; no focus move')[0];
+  assert.ok(nohist.length <= 300, `message without history is ${nohist.length}`);
+  const one = has(await runOpen(`<body><div role="dialog" aria-label="D">x<button id="i">in</button></div><button id="o">Open</button><script>o.onclick=()=>{let n=0;setInterval(()=>(n++%2?o:document.getElementById('i')).focus(),200)}</script></body>`), 'dialog-focus-unsettled');
+  assert.match(one.message, /confirm by hand where focus is \(checked: <div role=dialog "D[^;]*; focus on: <button/);
 });
 
 test('dialog check: a name that changes while focus stays outside is "not inside", not "unsettled" (descriptors are not state)', async (t) => {
@@ -853,7 +877,7 @@ const runLogged = (html, between, { wait = 0 } = {}) => withPage(html, async (p)
 
 test('focus history: a focused element removed from the page (no focusout) is said so, never nothing', async (t) => {
   if (skip) return t.skip(skip);
-  // This Chromium does fire focusout on a removal; the real case did not (an older one, or the app stopping it): suppress it here, ahead of the recorder.
+  // This Chromium does fire focusout on a removal; the real case did not (an older one, or the app stopping it): a `window` capture listener registered before the recorder's models that (nothing registered later on `window` or below can see the event).
   const quiet = focusHtml.replace('<script>', "<script>window.addEventListener('focusout',(e)=>e.stopImmediatePropagation(),true);");
   const f = has(await runLogged(quiet, (p) => p.evaluate(() => document.getElementById('x').remove())), 'dialog-focus-not-inside');
   assert.match(f.message, /that element was removed \(no focusout\)\)$/);
@@ -880,7 +904,8 @@ test('focus history: stops with the dialog check; a later check with no click in
 });
 
 test('focus history: a connected element that lost focus with no event is said so', () => {
-  const log = { events: [], marks: [{ t: 0, label: 'step 4 click' }], lastIn: { target: '<button "Close">', t: 107, connected: true } };
+  const log = { events: [], marks: [], since: 'step 4 click', lastIn: { target: '<button "Close">', t: 107, connected: true, focused: false } };
+  assert.equal(focusHistory({ ...log, lastIn: { ...log.lastIn, focused: true } }), 'focus is still in <button "Close"> (another dialog), from +107 ms');
   assert.equal(focusHistory(log), 'focus was inside <button "Close"> from +107 ms; it left without a focus event');
   assert.equal(focusHistory({ ...log, lastIn: null }), 'no focus move into a dialog since step 4 click');
 });
@@ -888,4 +913,189 @@ test('focus history: a connected element that lost focus with no event is said s
 test('the helper sent to the page as source runs in a blank page', async (t) => {
   if (skip) return t.skip(skip);
   assert.equal(await withPage('<body><button id="b" aria-label="Go">x</button></body>', (p) => evaluateWithDescribe(p, (id, d) => d(document.getElementById(id)), 'b')), '<button #b "Go">');
+});
+
+const describeIn = (html, fn) => withPage(html, (p) => evaluateWithDescribe(p, fn, null));
+
+test('describeEl: a shadow host, an iframe and nothing are named', async (t) => {
+  if (skip) return t.skip(skip);
+  assert.equal(await describeIn('<body><div id="h"></div></body>', (_, d) => { document.getElementById('h').attachShadow({ mode: 'open' }); return d(document.getElementById('h')); }), '<div #h [shadow host]>');
+  assert.equal(await describeIn('<body><iframe id="f"></iframe></body>', (_, d) => d(document.getElementById('f'))), '<iframe #f [iframe]>');
+  assert.equal(await describeIn('<body></body>', (_, d) => d(null)), 'nothing');
+  assert.equal(await describeIn('<body><p>x</p></body>', (_, d) => d(document.body)), 'body');
+});
+
+test('dialog check: focus on a shadow host names what is inside it; focus on an iframe says so', async (t) => {
+  if (skip) return t.skip(skip);
+  const host = `<body><div id="h"></div><button id="o">Open</button><div role="dialog" aria-label="D">x</div><script>
+    const r=h.attachShadow({mode:'open'});r.innerHTML='<button>Go</button>';
+    o.onclick=()=>r.querySelector('button').focus();</script></body>`;
+  const f = has(await runOpen(host), 'dialog-focus-not-inside');
+  assert.match(f.message, /focus on: <div #h \[shadow host\]> \(inside it: <button "Go">\)/);
+  const frame = `<body><iframe id="f"></iframe><button id="o">Open</button><div role="dialog" aria-label="D">x</div><script>o.onclick=()=>f.focus()</script></body>`;
+  const g = has(await runOpen(frame), 'dialog-focus-not-inside');
+  assert.match(g.message, /focus on: <iframe #f \[iframe\]>/);
+});
+
+test('dialog check: the dialog open again at the describing read is not called a focus move', async (t) => {
+  if (skip) return t.skip(skip);
+  const html = `<body><button id="o">Open</button><div id="d" role="dialog" aria-label="D" hidden><button id="x">Close</button></div><script>
+    o.onclick=()=>{d.hidden=false;x.focus()};
+    document.addEventListener('keydown',e=>{if(e.key==='Escape'){d.hidden=true}});
+  </script></body>`;
+  const f = has(await runMoved(html, () => { document.getElementById('d').hidden = false; }), 'dialog-focus-not-returned');
+  assert.equal(f.message, 'After Esc, focus did not return to the control that opened the dialog (dialog open again after the check)');
+});
+
+test('focus history: with two dialogs, focus in the other one is said to be there, not to have "left without an event"', async (t) => {
+  if (skip) return t.skip(skip);
+  const html = `<body><div role="dialog" aria-label="A">a</div><div role="dialog" aria-label="B"><button id="b">Inner</button></div><button id="o">Open</button><script>o.onclick=()=>b.focus()</script></body>`;
+  const f = has(await withPage(html, async (p) => {
+    const o = p.getByRole('button', { name: 'Open' });
+    await startFocusLog(p, DIALOG_SEL); await o.click();
+    return checkDialog(p, ctx, { opener: o });
+  }), 'dialog-focus-not-inside');
+  assert.match(f.message, /focus is still in <button "Inner"> \(another dialog\)/);
+  assert.doesNotMatch(f.message, /left without a focus event/);
+});
+
+test('focus history: a later focus move inside a dialog updates the element, so a removed one is reported removed', async (t) => {
+  if (skip) return t.skip(skip);
+  const html = `<body><button id="o">Open</button><div id="d" role="dialog" aria-label="D" hidden><button id="x">One</button><button id="y">Two</button></div><script>
+    window.addEventListener('focusout',(e)=>e.stopImmediatePropagation(),true);
+    o.onclick=()=>{d.hidden=false;x.focus();setTimeout(()=>y.focus(),50)};</script></body>`;
+  const f = has(await runLogged(html, (p) => p.evaluate(() => document.getElementById('y').remove())), 'dialog-focus-not-inside');
+  assert.match(f.message, /that element was removed \(no focusout\)/);
+});
+
+test('focus history: marks capped at 50 still say "since" the click step', async (t) => {
+  if (skip) return t.skip(skip);
+  const f = has(await withPage(focusHtml.replace('x.focus()', ''), async (p) => {
+    const o = p.getByRole('button', { name: 'Open' });
+    await startFocusLog(p, DIALOG_SEL); await markFocusLog(p, 'step 2 click'); await o.click();
+    for (let i = 0; i < 60; i++) await markFocusLog(p, `step ${i + 3} wait`);
+    return checkDialog(p, ctx, { opener: o });
+  }), 'dialog-focus-not-inside');
+  assert.match(f.message, /no focus move into a dialog since step 2 click\)$/);
+});
+
+test('focus history: a click, then a scan with no dialog check, then a dialog scan with no click reads no history', async (t) => {
+  if (skip) return t.skip(skip);
+  const html = '<body><div role="dialog" aria-label="D">x</div><button id="o">Open</button></body>';
+  const f = has((await withPage(html, async (p) => {
+    const o = p.getByRole('button', { name: 'Open' });
+    await startFocusLog(p, DIALOG_SEL); await o.click();
+    await runChecks(p, { flow: 'f', checkpoint: 'c' }, { only: ['keyboard'] });
+    await p.evaluate(() => document.activeElement.blur());
+    return runChecks(p, { flow: 'f', checkpoint: 'c' }, { dialog: true, only: ['dialog'] });
+  })).findings, 'dialog-focus-not-inside');
+  assert.ok(f);
+  assert.doesNotMatch(f.message, /focus was inside|no focus move|since/);
+});
+
+test('focus history: a listener on the document that stops propagation does not hide the focus moves', async (t) => {
+  if (skip) return t.skip(skip);
+  const quiet = focusHtml.replace('<script>', "<script>document.addEventListener('focusout',(e)=>e.stopImmediatePropagation(),true);document.addEventListener('focusin',(e)=>e.stopImmediatePropagation(),true);");
+  const f = has(await runLogged(quiet, (p) => p.evaluate(() => document.activeElement.blur())), 'dialog-focus-not-inside');
+  assert.match(f.message, /moved to body at/);
+});
+
+test('focus history: a page that owns window.__a11yFocusLog neither stops the log nor breaks the finding', async (t) => {
+  if (skip) return t.skip(skip);
+  const owned = focusHtml.replace('<script>', '<script>window.__a11yFocusLog={taken:true};');
+  const f = has(await runLogged(owned, (p) => p.evaluate(() => document.activeElement.blur())), 'dialog-focus-not-inside');
+  assert.match(f.message, /moved to body at/);
+});
+
+const longName = 'An accessible name that is much longer than forty characters';
+const bigDialog = (n, extra = '') => `<body>${Array.from({ length: n }, (_, i) => `<section id="a-rather-long-dialog-identifier-${i}" role="dialog" aria-modal="true" aria-label="${longName} ${i}"${i === 0 ? ' tabindex="-1"' : ''}>x</section>`).join('')}<button id="a-rather-long-button-identifier" aria-label="${longName}">Open</button>${extra}</body>`;
+
+test('dialog check: checked + focus + count alone over 300 characters are shortened so "focus on" survives; "+N more" is printed even when no other fits', async (t) => {
+  if (skip) return t.skip(skip);
+  const open = 'o';
+  const html = bigDialog(5, "<script>const b=document.querySelector('button');b.onclick=()=>b.focus()</script>");
+  const f = has(await withPage(html, async (p) => { const b = p.locator('button'); await b.click(); return checkDialog(p, ctx, { opener: b }); }), 'dialog-focus-not-inside');
+  assert.ok(f, open);
+  const nohist = f.message.split('; focus was inside')[0].split('; no focus move')[0];
+  assert.ok(nohist.length <= SUMMARY_MESSAGE_MAX, `message without history is ${nohist.length}`);
+  assert.ok(focusKept(f.message), f.message);
+  assert.match(f.message, /5 visible dialogs; others: \+4 more\)/);
+});
+
+test('dialog check: the unsettled lead with long descriptions still keeps "focus on" inside the limit', async (t) => {
+  if (skip) return t.skip(skip);
+  const html = bigDialog(1, "<script>const b=document.querySelector('button'),d=document.querySelector('[role=dialog]');let i=0;b.onclick=()=>setInterval(()=>(i++%2?b:d).focus(),200)</script>");
+  const f = has(await withPage(html, async (p) => { const b = p.locator('button'); await b.click(); return checkDialog(p, ctx, { opener: b }); }), 'dialog-focus-unsettled');
+  assert.ok(f);
+  assert.ok(focusKept(f.message), f.message);
+  assert.ok(f.message.split('; focus was inside')[0].split('; no focus move')[0].split('; focus is')[0].length <= SUMMARY_MESSAGE_MAX, f.message);
+});
+
+test('focus history: focus still in the checked dialog is "focus is in", only another dialog is "(another dialog)"', () => {
+  const log = { events: [], marks: [], since: 'step 4 click', lastIn: { target: '<button "Close">', t: 107, connected: true, focused: true, inChecked: true } };
+  assert.equal(focusHistory(log), 'focus is in <button "Close">, from +107 ms');
+  assert.equal(focusHistory({ ...log, lastIn: { ...log.lastIn, inChecked: false } }), 'focus is still in <button "Close"> (another dialog), from +107 ms');
+});
+
+test('focus history: focus that alternates into the checked dialog never reads "another dialog"', async (t) => {
+  if (skip) return t.skip(skip);
+  const html = `<body><div id="d" role="dialog" aria-label="D" tabindex="-1">x</div><button id="o">Open</button><script>o.onclick=()=>{let n=0;setInterval(()=>(n++%2?o:d).focus(),200)}</script></body>`;
+  const f = has(await withPage(html, async (p) => { const o = p.locator('#o'); await startFocusLog(p, DIALOG_SEL); await o.click(); return checkDialog(p, ctx, { opener: o }); }), 'dialog-focus-unsettled');
+  assert.ok(f);
+  assert.doesNotMatch(f.message, /another dialog/);
+});
+
+test('focus history: focus on a shadow host inside another dialog is "still in" it, not "left without a focus event"', async (t) => {
+  if (skip) return t.skip(skip);
+  const html = `<body><div role="dialog" aria-label="A">a</div><div role="dialog" aria-label="B"><div id="h"></div></div><button id="o">Open</button><script>
+    const r=h.attachShadow({mode:'open'});r.innerHTML='<button>Go</button>';o.onclick=()=>r.querySelector('button').focus();</script></body>`;
+  const f = has(await withPage(html, async (p) => { const o = p.locator('#o'); await startFocusLog(p, DIALOG_SEL); await o.click(); return checkDialog(p, ctx, { opener: o }); }), 'dialog-focus-not-inside');
+  assert.match(f.message, /focus is still in <div #h[^>]*> \(another dialog\)/);
+  assert.doesNotMatch(f.message, /left without a focus event/);
+});
+
+// a page whose `evaluateHandle` is watched: how many handles were taken and disposed, or failing as a navigation does
+const watched = (p, { fail = false } = {}) => {
+  const seen = { taken: 0, disposed: 0 };
+  const proxy = new Proxy(p, { get(tg, k) {
+    if (k === 'evaluateHandle') return async (...a) => {
+      if (fail) throw new Error('Execution context was destroyed');
+      const h = await tg.evaluateHandle(...a); seen.taken++;
+      const dispose = h.dispose.bind(h); h.dispose = async () => { seen.disposed++; return dispose(); };
+      return h;
+    };
+    const v = tg[k]; return typeof v === 'function' ? v.bind(tg) : v;
+  } });
+  return { proxy, seen };
+};
+const outsideHtml = '<body><div role="dialog" aria-label="D">x</div><button id="o">Open</button><script>o.onclick=()=>o.focus()</script></body>';
+
+test('dialog check: the checked-dialog handle is taken before Esc (never when the check ends before it), and disposed', async (t) => {
+  if (skip) return t.skip(skip);
+  const taken = await withPage(outsideHtml, async (p) => { const { proxy, seen } = watched(p); const o = p.locator('#o'); await o.click(); await checkDialog(proxy, ctx, { opener: o }); return seen; });
+  assert.deepEqual(taken, { taken: 1, disposed: 1 });
+  const inside = await withPage(dialogPage(true, true), async (p) => { const { proxy, seen } = watched(p); const o = p.getByRole('button', { name: 'Open' }); await o.click(); await checkDialog(proxy, ctx, { opener: o }); return seen; });
+  assert.deepEqual(inside, { taken: 1, disposed: 1 }); // taken just before Esc, so a later history can tell the closed dialog from another
+  const none = await withPage('<body><p>no dialog</p></body>', async (p) => { const { proxy, seen } = watched(p); await checkDialog(proxy, ctx, {}); return seen; });
+  assert.equal(none.taken, 0);
+});
+
+test('dialog check: a navigation while the checked-dialog handle is taken does not replace the finding, the history is just empty', async (t) => {
+  if (skip) return t.skip(skip);
+  const f = has(await withPage(outsideHtml, async (p) => { const { proxy } = watched(p, { fail: true }); const o = p.locator('#o'); await startFocusLog(p, DIALOG_SEL); await o.click(); return checkDialog(proxy, ctx, { opener: o }); }), 'dialog-focus-not-inside');
+  assert.ok(f);
+  assert.doesNotMatch(f.message, /Execution context/);
+});
+
+test('focus history: focus left in the dialog that just closed is "focus is in", not "(another dialog)"', async (t) => {
+  if (skip) return t.skip(skip);
+  // Esc stops the element being a dialog (role removed) and moves focus nowhere: it stays on the button inside it
+  const html = `<body><button id="o">Open</button><div id="d" role="dialog" aria-label="D" hidden><button id="x">Close</button></div><script>
+    o.onclick=()=>{d.hidden=false;x.focus()};
+    document.addEventListener('keydown',e=>{if(e.key==='Escape'){d.removeAttribute('role')}});
+  </script></body>`;
+  const f = has(await withPage(html, async (p) => { const o = p.locator('#o'); await startFocusLog(p, DIALOG_SEL); await o.click(); return checkDialog(p, ctx, { opener: o }); }), 'dialog-focus-not-returned');
+  assert.ok(f);
+  assert.match(f.message, /focus is in <button "Close">, from \+\d+ ms\)$/);
+  assert.doesNotMatch(f.message, /another dialog/);
 });

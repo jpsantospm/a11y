@@ -4,7 +4,7 @@
 import { DEV_OVERLAY_SELECTORS, DEV_OVERLAY_SELECTOR, pageForHtmlCheck, overlaysWithOpenDialog, overlayWarning } from './dev-overlays.mjs';
 import { liveAnnouncerPlacement, announcerNote, ANNOUNCER_REASON, GONE_NOTE } from './live-announcers.mjs';
 import AxeBuilder from '@axe-core/playwright';
-import { SEVERITY, SOURCE, DEFAULT_TARGET, UNSTABLE_ID, severityFor, makeFinding } from '../findings.mjs';
+import { SEVERITY, SOURCE, DEFAULT_TARGET, UNSTABLE_ID, SUMMARY_MESSAGE_MAX, severityFor, makeFinding } from '../findings.mjs';
 import { PW_PREFIX } from './steps.mjs';
 import { DIALOG_SEL, evaluateWithDescribe, focusHistory, markFocusLog, readFocusLog, endFocusLog } from './focus-log.mjs';
 import { checkRenderedHtml } from './rendered-html.mjs';
@@ -522,8 +522,7 @@ const DIALOG_HARD_CAP_MS = 4000; // absolute bound from the start, so a late-ope
  */
 async function steadyState(page, read) {
   const readOrThrow = () => read().catch((cause) => { throw new Error('the page navigated during the dialog check', { cause }); });
-  // Only the fields that define the state are compared; the descriptors (`seen`) say what was read and may differ without the state changing.
-  const key = (r) => JSON.stringify({ open: r.open, focusInside: r.focusInside, openerFocused: r.openerFocused });
+  const key = (r) => JSON.stringify(r); // `read` here is the state only: the descriptors (`seen`) are read once, after it is steady
   const t0 = Date.now();
   let last = await readOrThrow();
   let changedAt = t0;
@@ -546,7 +545,7 @@ async function steadyState(page, read) {
  * Presses Esc, then re-opens the dialog by clicking `opener` again so later steps still find it open.
  */
 export async function checkDialog(page, ctx, options = {}) {
-  try { return await dialogCheck(page, ctx, options); } finally { await endFocusLog(page); } // the focus log stops with the check: a later one must not read this one's Tab walk or Esc
+  try { return await dialogCheck(page, ctx, options); } finally { await endFocusLog(page); } // the focus log stops with the check (and `runChecks` stops it too, for a scan that runs no dialog check): a later one must not read this one's Tab walk or Esc
 }
 
 /** `beforeDescribe`: a test hook, awaited before each describing read, so focus can be moved exactly in the gap after the steady read. */
@@ -569,15 +568,41 @@ async function dialogCheck(page, ctx, { opener, beforeDescribe } = {}) {
   // What the kit saw, for the message. The count and the OTHER dialogs come first: summary.md clips a message at 300 characters, and they are the clue that is hardest to guess.
   // The focus history comes last (it is the clip's first loss); it is read once, when a finding needs it.
   let history = '';
-  const readHistory = async () => { const h = focusHistory(await readFocusLog(page)); history = h ? `; ${h}` : ''; };
-  const seenText = (s) => {
+  // A handle to the dialog checked, so the history can tell it from another one. Taken at the first history read or, at the latest, just before Esc (while the dialog is still visible: after it closes it can no longer be found),
+  // whichever comes first; disposed at the end. A failed read (a navigation) leaves it null: the history is then empty, and the next read of the page names the navigation.
+  let checkedDialog = null;
+  const takeDialog = async () => { checkedDialog ??= await page.evaluateHandle(([sel, ov]) => [...document.querySelectorAll(sel)].find((e) => window.__a11yVis(e) && !e.closest(ov)) ?? null, [DIALOG_SEL, DEV_OVERLAY_SELECTOR]).catch(() => null); };
+  const readHistory = async () => {
+    await takeDialog();
+    const h = focusHistory(await readFocusLog(page, checkedDialog)); history = h ? `; ${h}` : '';
+  };
+  // `lead`: the sentence the description is appended to. The checked dialog, where focus is and the count come first, shortened (never dropped) so they fit SUMMARY_MESSAGE_MAX;
+  // the OTHER dialogs only while the whole message still fits, then "+N more" (also when none fits). The focus history goes last, so a clip drops it first.
+  const clipTo = (t, n) => (t.length > n ? `${t.slice(0, Math.max(0, n - 1))}…` : t);
+  const seenText = (s, lead) => {
     if (!s) return '';
     if (s.moved) return ' (focus moved after the check)'; // never print a description that contradicts the verdict
-    const parts = [];
-    if (s.count > 1) parts.push(`${s.count} visible dialogs; others: ${s.others.join(', ')}${s.count > 4 ? ', …' : ''}`);
-    if (s.dialog) parts.push(`checked: ${s.dialog}`);
-    parts.push(`focus on: ${s.focus}`);
-    return ` (${parts.join('; ')}${history})`;
+    const countPart = s.count > 1 ? `; ${s.count} visible dialogs` : '';
+    const worstTail = s.count > 1 ? `; others: +${s.count - 1} more` : '';
+    let dialog = s.dialog, focus = s.focus;
+    const room = SUMMARY_MESSAGE_MAX - (lead.length + ' ('.length + ')'.length) - ((dialog ? 'checked: '.length + '; '.length : 0) + 'focus on: '.length + countPart.length + worstTail.length);
+    if (dialog && dialog.length + focus.length > room) {
+      const half = Math.floor(room / 2);
+      if (focus.length <= half) dialog = clipTo(dialog, room - focus.length);
+      else if (dialog.length <= half) focus = clipTo(focus, room - dialog.length);
+      else { dialog = clipTo(dialog, half); focus = clipTo(focus, room - half); }
+    } else if (!dialog && focus.length > room) focus = clipTo(focus, room);
+    let text = (dialog ? `checked: ${dialog}; ` : '') + `focus on: ${focus}${countPart}`;
+    let listed = 0;
+    for (const o of s.others) {
+      const rest = s.count - 1 - (listed + 1);
+      if ((lead + ' (' + text + (listed ? ', ' : '; others: ') + o + (rest > 0 ? `, +${rest} more` : '') + ')').length > SUMMARY_MESSAGE_MAX) break;
+      text += (listed ? ', ' : '; others: ') + o;
+      listed++;
+    }
+    const more = s.count - 1 - listed;
+    if (more > 0) text += listed ? `, +${more} more` : `; others: +${more} more`;
+    return ` (${text}${history})`;
   };
   const before = await steadyState(page, state);
   if (!before.state.open) {
@@ -585,20 +610,25 @@ async function dialogCheck(page, ctx, { opener, beforeDescribe } = {}) {
     return [f('dialog-not-found', ['4.1.2'], SEVERITY.NEEDS_HUMAN, 'Step says a dialog is open but no visible dialog element (role=dialog, dialog[open], aria-modal) was found')];
   }
   const out = [];
+  try {
   if (!(!before.unsettled && before.state.focusInside)) await readHistory();
   // The describing read comes after the steady one; if focus moved in between, say so instead of describing a state the verdict does not match.
   const seen = !before.unsettled && before.state.focusInside ? null : await (async () => {
     const r = await read(true);
     return before.unsettled ? r.seen : { ...r.seen, moved: !r.open || r.focusInside };
   })();
-  if (before.unsettled) out.push(f('dialog-focus-unsettled', ['2.4.3'], SEVERITY.NEEDS_HUMAN, `Dialog focus kept moving for ${(before.elapsedMs / 1000).toFixed(1)} s and never settled: confirm by hand where focus is${seenText(seen)}`));
-  else if (!before.state.focusInside) out.push(f('dialog-focus-not-inside', ['2.4.3'], severityFor(['2.4.3'], ctx.target), `Dialog is open but keyboard focus is outside it${seenText(seen)}`));
+  const unsettledLead = `Dialog focus kept moving for ${(before.elapsedMs / 1000).toFixed(1)} s and never settled: confirm by hand where focus is`;
+  const insideLead = 'Dialog is open but keyboard focus is outside it';
+  if (before.unsettled) out.push(f('dialog-focus-unsettled', ['2.4.3'], SEVERITY.NEEDS_HUMAN, unsettledLead + seenText(seen, unsettledLead)));
+  else if (!before.state.focusInside) out.push(f('dialog-focus-not-inside', ['2.4.3'], severityFor(['2.4.3'], ctx.target), insideLead + seenText(seen, insideLead)));
+  await takeDialog();
   await markFocusLog(page, 'the dialog check (Esc)');
   await page.keyboard.press('Escape');
   const openerFocused = () => (opener ? opener.evaluate((el) => el === document.activeElement).catch(() => false) : Promise.resolve(false));
   const whereFocusWent = async () => { // as `seen` above: the opener having focus now contradicts the verdict, so say that instead
     const r = await read(true);
-    if (r.open || await openerFocused()) return ' (focus moved after the check)';
+    if (r.open) return ' (dialog open again after the check)';
+    if (await openerFocused()) return ' (focus moved after the check)';
     await readHistory();
     return ` (focus on: ${r.seen.focus}${history})`;
   };
@@ -611,6 +641,7 @@ async function dialogCheck(page, ctx, { opener, beforeDescribe } = {}) {
   else if (!after.openerFocused) out.push(f('dialog-focus-not-returned', ['2.4.3'], severityFor(['2.4.3'], ctx.target), `After Esc, focus did not return to the control that opened the dialog${await whereFocusWent()}`));
   if (opener) { await opener.click().catch(() => {}); await steadyState(page, state); }
   return out;
+  } finally { await checkedDialog?.dispose().catch(() => {}); }
 }
 
 // ---------- all checks at one checkpoint ----------
@@ -685,7 +716,7 @@ export async function runChecks(page, ctx, { dialog = false, opener, maxTabs = 7
     }
     if (want('motion')) await run('motion', async () => checkMotion(moving, c));
     (await overlaysWithOpenDialog(page)).forEach((sel) => overlays.add(sel));
-  } finally { await restoreFocus(page, before); }
+  } finally { await endFocusLog(page); await restoreFocus(page, before); } // a click's focus log ends with the scan, dialog check or not: a later scan must not read this one's Tab walk
   const warning = overlayWarning(c.checkpoint, [...overlays]);
   const requested = requestedUrl && requestedUrl !== finalUrl ? requestedUrl : undefined;
   return { findings: requested ? findings.map((f) => ({ ...f, requestedUrl: requested })) : findings, ran, skipped, html, warnings: warning ? [warning, ...warnings] : warnings };
