@@ -145,7 +145,7 @@ function message(local, pin, remote, slug, place, kitSource) {
   const verb = skillDiffers ? 'Installed' : 'Pinned';
   const compare = slug ? ` See what changed: https://github.com/${slug}/compare/${from}...${remote}` : ` ${verb} ${from}, latest ${remote}.`;
   const advice = [];
-  if (skillDiffers) advice.push(`The installed skill differs from the latest: run \`${place === LOCK_PLACE.global ? 'npx skills update -g a11y' : 'npx skills update a11y'}\`.`);
+  if (skillDiffers) advice.push(`The installed skill differs from the latest: run \`${place === LOCK_PLACE.global ? 'npx skills update -g a11y' : 'npx skills update a11y'}\`.${auditNote(slug)}`);
   if (pinDiffers) advice.push(`The pin (\`kit.commit\`) differs from the latest: change it to ${remote}, then run \`${kitCommand(remote, kitSource)} ci --write --force\` (add \`--script\` if your CI uses the script). Also update the pinned commit in \`ACCESSIBILITY.md\` (commands and kit links). Steps: "Bump the kit" in the kit's README${slug ? `: https://github.com/${slug}#bump-the-kit` : '.'}`);
   return `The kit's latest commit is ${remote.slice(0, 7)}. ${advice.join(' ')}${compare}`;
 }
@@ -177,9 +177,12 @@ async function skillBehindPin({ local, pin, slug, place, file, now, force, compa
       return { stop: null, sameFolder: true };
     }
   }
-  if (status === 'ahead') return { stop: `${STOP} the installed skill (${l}) is older than the pin (${p}): run \`${update}\`. ${goOn}`, sameFolder: false };
-  return { stop: `${STOP} can't tell whether the installed skill (${l}) is older than the pin (${p}) (${slug ? 'compare unavailable or commits unknown' : 'no GitHub path to compare'}): run \`${update}\` to be safe. ${goOn}`, sameFolder: false };
+  if (status === 'ahead') return { stop: `${STOP} the installed skill (${l}) is older than the pin (${p}): run \`${update}\`.${auditNote(slug)} ${goOn}`, sameFolder: false };
+  return { stop: `${STOP} can't tell whether the installed skill (${l}) is older than the pin (${p}) (${slug ? 'compare unavailable or commits unknown' : 'no GitHub path to compare'}): run \`${update}\` to be safe.${auditNote(slug)} ${goOn}`, sameFolder: false };
 }
+
+/** The clause after any advice to run `skills update` or `skills add`: the skills CLI refuses them when skills.sh rates the skill high. */
+const auditNote = (slug) => ` Refused by the skills.sh audits? See "Audits on skills.sh" in the kit's README${slug ? ` (https://github.com/${slug}#audits-on-skillssh)` : ''}.`;
 
 /** Returns the one line to print, or null for no output (CI). Never throws. */
 export async function updateCheck({ projectDir = process.cwd(), skillDir = resolve(import.meta.dirname, '..'), env = process.env, home = homedir(), now = Date.now(), force = false, tmp = tmpdir(), gitHead = gitHeadOf, lsRemote = lsRemoteHead, compare = githubCompare, treeSha = githubTreeSha } = {}) {
@@ -199,7 +202,7 @@ export async function updateCheck({ projectDir = process.cwd(), skillDir = resol
     const sha = found?.entry?.ref;
     if (local && FULL_SHA.test(sha ?? '')) { // installed with `skills add <source>@<sha>`: pinned on purpose, `skills update` never moves it, and the sha is no branch or tag to ls-remote
       const src = found.entry.source ?? KIT_SLUG;
-      if (pin.commit && pin.commit !== local) return say(`The skill is pinned at ${local.slice(0, 7)} but kit.commit is ${pin.commit.slice(0, 7)}: run \`npx skills add ${src}@${pin.commit} --skill a11y\` (add \`-g\` for a global install), or re-add without @ to follow the latest.`);
+      if (pin.commit && pin.commit !== local) return say(`The skill is pinned at ${local.slice(0, 7)} but kit.commit is ${pin.commit.slice(0, 7)}: run \`npx skills add ${src}@${pin.commit} --skill a11y\` (add \`-g\` for a global install), or re-add without @ to follow the latest.${auditNote(slug)}`);
       return say(`The skill is pinned at ${local.slice(0, 7)} (installed with \`skills add ${src}@<sha>\`): \`skills update\` does not move it. No update check.`);
     }
     const file = cachePath(projectDir, tmp);
