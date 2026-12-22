@@ -7,7 +7,7 @@ import { parseArgs } from 'node:util';
 import { runIfMain } from '../cli.mjs';
 import { newContext, anchored } from '../clock.mjs';
 import { runChecks, stripOrigin, checkTitles, planChecks, GATE_CHECKS, CHECK_NAMES } from './checks.mjs';
-import { SEVERITIES, DEFAULT_TARGET, measuredText } from '../findings.mjs';
+import { SEVERITIES, DEFAULT_TARGET, SUMMARY_MESSAGE_MAX, measuredText } from '../findings.mjs';
 import { needsHumanSection, fenced, plain, clip } from '../needs-human.mjs';
 import { withSetups, localeContext, localizedFlows } from '../flows.mjs';
 import { stepperFor, stepFailure, failureReason, failureText } from './steps.mjs';
@@ -156,7 +156,7 @@ export function summarize(findings, { flow, date, widths, checkpoints = [], skip
     '',
     '## Top items',
     '',
-    ...(top.length ? top.map((f) => f.grouped ? f.line : `- **${f.severity}** ${f.rule} at "${f.checkpoint}" (${(f.widths?.length ? f.widths : [f.width]).join(', ')}px): ${plain(clip(f.message, 300))}${f.measured ? ` (${measuredText(f.measured)})` : ''} — ${fenced(f.target)}${f.wcag.length ? ` [WCAG ${f.wcag.join(', ')}]` : ''}`) : ['- Nothing found by the automated checks. That is not the same as accessible.']),
+    ...(top.length ? top.map((f) => f.grouped ? f.line : `- **${f.severity}** ${f.rule} at "${f.checkpoint}" (${(f.widths?.length ? f.widths : [f.width]).join(', ')}px): ${plain(clip(f.message, SUMMARY_MESSAGE_MAX))}${f.measured ? ` (${measuredText(f.measured)})` : ''} — ${fenced(f.target)}${f.wcag.length ? ` [WCAG ${f.wcag.join(', ')}]` : ''}`) : ['- Nothing found by the automated checks. That is not the same as accessible.']),
     '',
     ...needsHumanSection(findings),
     '## What was NOT checked',
