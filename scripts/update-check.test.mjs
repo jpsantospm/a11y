@@ -467,7 +467,7 @@ test('advice per part: only the pin is current, only the global skill differs: n
   const projectDir = dir();
   writeFileSync(join(projectDir, 'a11y.config.json'), JSON.stringify({ kit: { commit: B } }));
   const out = await updateCheck(base({ projectDir, ...where, lsRemote: async () => B }));
-  assert.match(out, /^The kit's latest commit is b{7}\. The installed skill differs from the latest: run `npx skills update -g a11y`\. See what changed: .*\/compare\/a{40}\.\.\.b{40}$/);
+  assert.match(out, /^The kit's latest commit is b{7}\. The installed skill differs from the latest: run `npx skills update -g a11y`\. Refused by the skills\.sh audits\? See "Audits on skills\.sh" in the kit's README \(https:\/\/github\.com\/jpsantospm\/a11y#audits-on-skillssh\)\. See what changed: .*\/compare\/a{40}\.\.\.b{40}$/);
   assert.doesNotMatch(out, /pin|re-pin|ci --write|<a11y>/);
 });
 
@@ -476,7 +476,7 @@ test('advice per part: both differing gives both sentences, with the project\'s 
   writeFileSync(join(projectDir, 'skills-lock.json'), lock({ source: 'someone/a11y', commit: A }));
   writeFileSync(join(projectDir, 'a11y.config.json'), JSON.stringify({ kit: { commit: A, source: 'github:someone/a11y' } }));
   const out = await updateCheck(base({ projectDir, lsRemote: async () => B }));
-  assert.match(out, /^The kit's latest commit is b{7}\. The installed skill differs from the latest: run `npx skills update a11y`\. The pin \(`kit.commit`\) differs from the latest: change it to b{40}, then run `npx -y github:someone\/a11y#b{40} a11y ci --write --force` \(add `--script` if your CI uses the script\)\./);
+  assert.match(out, /^The kit's latest commit is b{7}\. The installed skill differs from the latest: run `npx skills update a11y`\. Refused by the skills\.sh audits\? See "Audits on skills\.sh" in the kit's README \(https:\/\/github\.com\/someone\/a11y#audits-on-skillssh\)\. The pin \(`kit.commit`\) differs from the latest: change it to b{40}, then run `npx -y github:someone\/a11y#b{40} a11y ci --write --force` \(add `--script` if your CI uses the script\)\./);
   assert.doesNotMatch(out, /<a11y>/);
 });
 
@@ -500,7 +500,7 @@ const pinned = ({ global = false } = {}) => {
 test('skill older than the pin: a STOP line, mentioning the update command and the OK', async () => {
   const seen = [];
   const out = await updateCheck(base({ projectDir: pinned(), compare: async (...a) => { seen.push(a); return 'ahead'; } }));
-  assert.match(out, /^STOP: the installed skill \(aaaaaaa\) is older than the pin \(bbbbbbb\): run `npx skills update a11y`\. Continue only once the person OKs/);
+  assert.match(out, /^STOP: the installed skill \(aaaaaaa\) is older than the pin \(bbbbbbb\): run `npx skills update a11y`\. Refused by the skills\.sh audits\? See "Audits on skills\.sh" in the kit's README \(https:\/\/github\.com\/jpsantospm\/a11y#audits-on-skillssh\)\. Continue only once the person OKs/);
   assert.match(out, /no person in the loop: stop and report/);
   assert.equal(out.split('\n').length, 1);
   assert.deepEqual(seen, [[MIRROR, A, B]]);
@@ -618,7 +618,7 @@ test('a sha-pinned skill whose kit.commit is another commit says how to install 
   writeFileSync(join(projectDir, 'skills-lock.json'), lock({ source: MIRROR, ref: A, commit: A }));
   writeFileSync(join(projectDir, 'a11y.config.json'), JSON.stringify({ kit: { commit: B } }));
   const out = await updateCheck(base({ projectDir, lsRemote: async () => { throw new Error('no'); } }));
-  assert.equal(out, `The skill is pinned at ${'a'.repeat(7)} but kit.commit is ${'b'.repeat(7)}: run \`npx skills add ${MIRROR}@${B} --skill a11y\` (add \`-g\` for a global install), or re-add without @ to follow the latest.`);
+  assert.equal(out, `The skill is pinned at ${'a'.repeat(7)} but kit.commit is ${'b'.repeat(7)}: run \`npx skills add ${MIRROR}@${B} --skill a11y\` (add \`-g\` for a global install), or re-add without @ to follow the latest. Refused by the skills.sh audits? See "Audits on skills.sh" in the kit's README (https://github.com/${MIRROR}#audits-on-skillssh).`);
 });
 
 test('the pin advice for a GitHub source links the README section', async () => {
@@ -626,4 +626,11 @@ test('the pin advice for a GitHub source links the README section', async () => 
   writeFileSync(join(projectDir, 'skills-lock.json'), lock({ source: MIRROR, commit: B }));
   writeFileSync(join(projectDir, 'a11y.config.json'), JSON.stringify({ kit: { commit: A } }));
   assert.match(await updateCheck(base({ projectDir, lsRemote: async () => B })), new RegExp(`"Bump the kit" in the kit's README: https://github.com/${MIRROR}#bump-the-kit`));
+});
+
+test('every advice to run skills update or add points to the README section on skills.sh audits', async () => {
+  const stop = await updateCheck(base({ projectDir: pinned(), compare: async () => 'ahead' }));
+  assert.match(stop, /Refused by the skills\.sh audits\? See "Audits on skills\.sh" in the kit's README \(https:\/\/github\.com\/jpsantospm\/a11y#audits-on-skillssh\)\. Continue only/);
+  const cant = await updateCheck(base({ projectDir: pinned(), compare: async () => null }));
+  assert.match(cant, /to be safe\. Refused by the skills\.sh audits\? See "Audits on skills\.sh" in the kit's README/);
 });

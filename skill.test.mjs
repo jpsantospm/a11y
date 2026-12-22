@@ -1,7 +1,10 @@
 // The skills CLI parses SKILL.md frontmatter as YAML and skips the skill when it fails.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { readFileSync } from 'node:fs';
+import { readFileSync, mkdtempSync, writeFileSync, rmSync } from 'node:fs';
+import { execSync } from 'node:child_process';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
 import { parse } from 'yaml';
 
 test('SKILL.md frontmatter is valid YAML with name and description', () => {
@@ -35,6 +38,34 @@ function bareKitReferences(text) {
 test('ACCESSIBILITY.md template: every references/ mention is inside a kit.source conditional', () => {
   const text = readFileSync(new URL('./skills/a11y/templates/ACCESSIBILITY.md', import.meta.url), 'utf8');
   assert.deepEqual(bareKitReferences(text.replace(/^<!--[\s\S]*?-->\n/, '')), []);
+});
+
+test('skill: .env files are checked by name only, never read for values', () => {
+  const read = (p) => readFileSync(new URL(p, import.meta.url), 'utf8');
+  for (const f of ['modes/walk.md', 'modes/setup.md', 'references/config.md']) assert.doesNotMatch(read(`./skills/a11y/${f}`), /check (what )?the app's (own )?`\.env`/);
+  assert.match(read('./skills/a11y/SKILL.md'), /Never read or print values from `\.env` files/);
+  for (const f of ['modes/walk.md', 'modes/setup.md']) assert.match(read(`./skills/a11y/${f}`), /with the command in `references\/config\.md`/);
+  assert.match(read('./skills/a11y/references/config.md'), /for these names only, never for values/);
+  assert.match(read('./README.md'), /^### Audits on skills\.sh$/m);
+});
+
+test('the documented .env command prints only listed NAME= forms, never anything past the =', () => {
+  const doc = readFileSync(new URL('./skills/a11y/references/config.md', import.meta.url), 'utf8');
+  const command = doc.match(/run `(find \. -maxdepth 1 -name '\.env\*' -exec grep [^`]+)`/)[1].replace('NAME1|NAME2', 'A|B_URL');
+  const d = mkdtempSync(join(tmpdir(), 'a11y-env-'));
+  try {
+    writeFileSync(join(d, '.env'), 'A=secret1\nOTHER=x\nexport B_URL="https://secret2"\n  A =no\nC=A=B_URL=zzz\n');
+    writeFileSync(join(d, '.env.local'), 'A=\'quoted secret3\'\r\nB_URL=secret4\r\n');
+    writeFileSync(join(d, '.env.development'), 'KEY="-----BEGIN\nA=pem-secret5\n-----END"\n');
+    writeFileSync(join(d, '.env.bom'), '\uFEFFA=secret6\nB_URL=secret7\n');
+    const out = execSync(command, { cwd: d, encoding: 'utf8' });
+    const lines = out.trim().split('\n');
+    for (const l of lines) assert.match(l, /^\.\/\.env[\w.]*:\s*(export\s+)?(A|B_URL)=$/, l);
+    assert.doesNotMatch(out, /secret/);
+    assert.deepEqual(lines.map((l) => l.replace(/^\.\//, '').replace(/:\s*/, ':')).sort(), [
+      '.env.bom:B_URL=', '.env.development:A=', '.env.local:A=', '.env.local:B_URL=', '.env:A=', '.env:export B_URL=',
+    ].sort());
+  } finally { rmSync(d, { recursive: true, force: true }); }
 });
 
 test('bare references/ check flags a bare path on a line that also has a conditional', () => {
