@@ -36,9 +36,9 @@ test('unknown severities sort last; scanned lines carry name, url and title', ()
 });
 
 test('summary.md carries the missing-baseline line, and only then', () => {
-  const missing = [{ file: 'a.yml', status: 'missing' }, { file: 'b.yml', status: 'missing' }, { file: 'c.yml', status: 'same' }];
+  const missing = [{ file: 'a.aria.yml', status: 'missing' }, { file: 'b.aria.yml', status: 'missing' }, { file: 'c.aria.yml', status: 'same' }];
   assert.match(summarize([], { ...opts, snapshots: missing }), /2 ARIA snapshots have no baseline: run with --update-snapshots to create them\./);
-  assert.doesNotMatch(summarize([], { ...opts, snapshots: [{ file: 'c.yml', status: 'same' }] }), /no baseline/);
+  assert.doesNotMatch(summarize([], { ...opts, snapshots: [{ file: 'c.aria.yml', status: 'same' }] }), /no baseline/);
 });
 
 test('findingsCountText: the total, then the non-zero counts by severity in summary order', () => {

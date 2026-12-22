@@ -13,11 +13,11 @@ export const SNAPSHOT_WCAG = Object.freeze(['1.3.1', '4.1.2']);
 
 export const isSnapshotFinding = (f) => Object.values(SNAPSHOT_RULES).includes(f?.rule);
 
-/** `<dir>/<flow>/<name>.yml`; with `width` (step has `widths`): `<name>-<width>.yml`. */
-export const snapshotPath = (dir, flow, name, width) => join(dir, flow, `${name}${width == null ? '' : `-${width}`}.yml`);
+/** `<dir>/<flow>/<name>.aria.yml`; with `width` (step has `widths`): `<name>-<width>.aria.yml`. */
+export const snapshotPath = (dir, flow, name, width) => join(dir, flow, `${name}${width == null ? '' : `-${width}`}.aria.yml`);
 
-/** Whether any `*.yml` snapshot file exists under `dir`. */
-export const hasSnapshotFiles = (dir) => existsSync(dir) && readdirSync(dir, { recursive: true }).some((f) => String(f).endsWith('.yml'));
+/** Whether any `*.aria.yml` snapshot file exists under `dir`. */
+export const hasSnapshotFiles = (dir) => existsSync(dir) && readdirSync(dir, { recursive: true }).some((f) => String(f).endsWith('.aria.yml'));
 
 /** Refusal reason when --update-snapshots is asked for in CI (it would rewrite the baseline of the run it should judge), else null. */
 const ciRefusal = (env = process.env) => (env.CI ? '--update-snapshots is refused when CI is set: update snapshots locally and commit the files' : null);
@@ -30,12 +30,12 @@ export function expectedSnapshotFiles(dir, flow) {
   return flow.steps.filter((s) => s.ariaSnapshot !== undefined).flatMap((s) => (s.widths ? s.widths.map((w) => snapshotPath(dir, flow.id, s.name, w)) : [snapshotPath(dir, flow.id, s.name)]));
 }
 
-/** `*.yml` files in the flow's snapshot folder that no step produces: left behind by a rename or a removed step. */
+/** `*.aria.yml` files in the flow's snapshot folder that no step produces: left behind by a rename or a removed step. */
 export function orphanSnapshots(dir, flow) {
   const folder = join(dir, flow.id);
   if (!existsSync(folder)) return [];
   const expected = new Set(expectedSnapshotFiles(dir, flow));
-  return readdirSync(folder).filter((f) => f.endsWith('.yml')).map((f) => join(folder, f)).filter((f) => !expected.has(f)).sort();
+  return readdirSync(folder).filter((f) => f.endsWith('.aria.yml')).map((f) => join(folder, f)).filter((f) => !expected.has(f)).sort();
 }
 
 /** `1 created, 2 updated, 5 unchanged` for the snapshot results of an update run. */

@@ -861,7 +861,7 @@
             "name": {
               "type": "string",
               "pattern": "^[a-z0-9][a-z0-9._-]*$",
-              "description": "File-safe name of the snapshot, unique in the flow: stored as <docs.snapshots>/<flow>/<name>.yml."
+              "description": "File-safe name of the snapshot, unique in the flow: stored as <docs.snapshots>/<flow>/<name>.aria.yml."
             },
             "widths": {
               "$ref": "#/$defs/stepWidths"

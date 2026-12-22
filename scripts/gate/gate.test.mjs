@@ -443,9 +443,9 @@ test('main exits 2 on an invalid config, naming every problem', async () => {
 });
 
 test('every context key reaches the result text', async () => {
-  const walk = async () => [{ flow: 'sign-in', findings: [], checkpoints: ['cp'], orphans: ['docs/old.yml'], snapshots: [{ file: 'a.yml', status: 'created' }, { file: 'b.yml', status: 'skipped' }] }];
+  const walk = async () => [{ flow: 'sign-in', findings: [], checkpoints: ['cp'], orphans: ['docs/old.aria.yml'], snapshots: [{ file: 'a.aria.yml', status: 'created' }, { file: 'b.aria.yml', status: 'skipped' }] }];
   const out = (await runGate({ walk, knownFailures: [entry('a'), entry('x', 'later')], updateSnapshots: true, snapshotsDir: 'docs/snaps', baseRef: 'origin/main', baseKnown: [], configFlows: ['sign-in'], knownFailuresPath: 'unused.json' })).output;
-  assert.match(out, /Orphan snapshot files \(1\)[\s\S]*docs\/old\.yml/);
+  assert.match(out, /Orphan snapshot files \(1\)[\s\S]*docs\/old\.aria\.yml/);
   assert.match(out, /Snapshots: 1 created, 0 updated, 0 pruned, 0 unchanged\./);
   assert.match(out, /No ARIA snapshots in docs\/snaps/);
   assert.match(out, /Added to known failures since origin\/main: 2/);
@@ -581,7 +581,7 @@ test('seeding with no file still works', async () => {
 });
 
 test('some snapshot files present: a missing one is an info line, not a failure', async () => {
-  const r = await runGate({ walk: async () => [{ flow: 'sign-in', findings: [], checkpoints: ['cp'], snapshots: [{ file: 'a.yml', status: 'same' }, { file: 'b.yml', status: 'missing' }] }], knownFailures: [] });
+  const r = await runGate({ walk: async () => [{ flow: 'sign-in', findings: [], checkpoints: ['cp'], snapshots: [{ file: 'a.aria.yml', status: 'same' }, { file: 'b.aria.yml', status: 'missing' }] }], knownFailures: [] });
   assert.equal(r.code, 0);
   assert.match(r.output, /1 ARIA snapshot has no baseline: run with --update-snapshots to create it\./);
   assert.doesNotMatch(r.output, /compare skipped|Snapshot missing/);
