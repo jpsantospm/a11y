@@ -174,6 +174,7 @@ test('compares the project\'s kit.commit too: a differing pin says to re-pin, an
   writeFileSync(join(projectDir, 'a11y.config.json'), JSON.stringify({ kit: { commit: A } }));
   const out = await updateCheck(base({ projectDir, lsRemote: async () => B }));
   assert.match(out, /The pin \(`kit.commit`\) differs from the latest: change it to b{40}, then run `npx -y github:jpsantospm\/a11y#b{40} a11y ci --write --force` \(add `--script`/);
+  assert.match(out, /update the pinned commit in `ACCESSIBILITY\.md` \(commands and kit links\)\. Steps: "Bump the kit" in the kit's README: https:\/\/github\.com\/jpsantospm\/a11y#bump-the-kit/);
   assert.doesNotMatch(out, /skill differs|npx skills update|<a11y>/);
   writeFileSync(join(projectDir, 'a11y.config.json'), JSON.stringify({ kit: { commit: B } }));
   assert.match(await updateCheck(base({ projectDir, lsRemote: async () => B })), /up to date/i);
@@ -601,4 +602,28 @@ test('a skillPath that is not a plain subfolder (root, absolute, `..`) is never 
 test('the tree API path encodes each folder segment', () => {
   assert.equal(treePath(MIRROR, B, 'skills/a11y'), `${MIRROR}/git/trees/${B}:skills/a11y`);
   assert.equal(treePath(MIRROR, B, 'my skills/a#1?/100%'), `${MIRROR}/git/trees/${B}:my%20skills/a%231%3F/100%25`);
+});
+
+test('a skill installed at a full sha (ref is a sha) is pinned on purpose: one line, no remote check, no failure', async () => {
+  const projectDir = dir(), tmp = dir();
+  writeFileSync(join(projectDir, 'skills-lock.json'), lock({ source: MIRROR, ref: A, commit: A }));
+  const lsRemote = async () => { throw new Error('must not be called'); };
+  const out = await updateCheck(base({ projectDir, tmp, lsRemote }));
+  assert.equal(out, `The skill is pinned at ${'a'.repeat(7)} (installed with \`skills add ${MIRROR}@<sha>\`): \`skills update\` does not move it. No update check.`);
+  assert.equal(await updateCheck(base({ projectDir, tmp, lsRemote })), out); // not turned into a daily failure
+});
+
+test('a sha-pinned skill whose kit.commit is another commit says how to install that one', async () => {
+  const projectDir = dir();
+  writeFileSync(join(projectDir, 'skills-lock.json'), lock({ source: MIRROR, ref: A, commit: A }));
+  writeFileSync(join(projectDir, 'a11y.config.json'), JSON.stringify({ kit: { commit: B } }));
+  const out = await updateCheck(base({ projectDir, lsRemote: async () => { throw new Error('no'); } }));
+  assert.equal(out, `The skill is pinned at ${'a'.repeat(7)} but kit.commit is ${'b'.repeat(7)}: run \`npx skills add ${MIRROR}@${B} --skill a11y\` (add \`-g\` for a global install), or re-add without @ to follow the latest.`);
+});
+
+test('the pin advice for a GitHub source links the README section', async () => {
+  const projectDir = dir();
+  writeFileSync(join(projectDir, 'skills-lock.json'), lock({ source: MIRROR, commit: B }));
+  writeFileSync(join(projectDir, 'a11y.config.json'), JSON.stringify({ kit: { commit: A } }));
+  assert.match(await updateCheck(base({ projectDir, lsRemote: async () => B })), new RegExp(`"Bump the kit" in the kit's README: https://github.com/${MIRROR}#bump-the-kit`));
 });

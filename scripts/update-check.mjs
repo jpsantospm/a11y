@@ -146,11 +146,11 @@ function message(local, pin, remote, slug, place, kitSource) {
   const compare = slug ? ` See what changed: https://github.com/${slug}/compare/${from}...${remote}` : ` ${verb} ${from}, latest ${remote}.`;
   const advice = [];
   if (skillDiffers) advice.push(`The installed skill differs from the latest: run \`${place === LOCK_PLACE.global ? 'npx skills update -g a11y' : 'npx skills update a11y'}\`.`);
-  if (pinDiffers) advice.push(`The pin (\`kit.commit\`) differs from the latest: change it to ${remote}, then run \`${kitCommand(remote, kitSource)} ci --write --force\` (add \`--script\` if your CI uses the script).`);
+  if (pinDiffers) advice.push(`The pin (\`kit.commit\`) differs from the latest: change it to ${remote}, then run \`${kitCommand(remote, kitSource)} ci --write --force\` (add \`--script\` if your CI uses the script). Also update the pinned commit in \`ACCESSIBILITY.md\` (commands and kit links). Steps: "Bump the kit" in the kit's README${slug ? `: https://github.com/${slug}#bump-the-kit` : '.'}`);
   return `The kit's latest commit is ${remote.slice(0, 7)}. ${advice.join(' ')}${compare}`;
 }
 
-/** The STOP line when the installed skill (`local`) is older than the pin, or can't be told (compare unreachable, unknown shas, no GitHub path, diverged); `stop` is null when it is the pin, newer, or there is nothing to compare. The `skills` CLI moves the lock's commit only when the skill folder changes, so before stopping the lock's `skillFolderHash` is compared with the folder's tree sha at the pin: equal means the installed skill is the pin's (`sameFolder`, no STOP). The compare result and a matching folder are cached in `file` with the day's other result; a failed compare or tree fetch is not cached. */
+/** The STOP line when the installed skill (`local`) is older than the pin, or can't be told (compare unreachable, unknown shas, no GitHub path, diverged); `stop` is null when it is the pin, newer, or there is nothing to compare. The `skills` CLI moved the lock's commit on an unpinned `skills update` when the skill folder had changed (observed); whether it does when the folder is unchanged is unverified, so before stopping the lock's `skillFolderHash` is compared with the folder's tree sha at the pin: equal means the installed skill is the pin's (`sameFolder`, no STOP). The compare result and a matching folder are cached in `file` with the day's other result; a failed compare or tree fetch is not cached. */
 async function skillBehindPin({ local, pin, slug, place, file, now, force, compare, treeSha, entry }) {
   const none = { stop: null, sameFolder: false };
   if (!local || !pin || local === pin) return none;
@@ -196,6 +196,12 @@ export async function updateCheck({ projectDir = process.cwd(), skillDir = resol
     const say = (line) => (line && note ? line + note : line);
     if (!local && !pin.commit && isLocalSource(found?.entry)) return say("The skill was installed from a local folder, so there is no remote to compare it with; no update check.");
     if (!local && !pin.commit) return say(`Can't tell which kit version is installed (${found ? "no commit in the kit's lock entry" : "no lock entry in the project's skills-lock.json or the global skills lock"}). Reinstall the skill with \`npx skills add ${KIT_SLUG}\` to get update checks.`);
+    const sha = found?.entry?.ref;
+    if (local && FULL_SHA.test(sha ?? '')) { // installed with `skills add <source>@<sha>`: pinned on purpose, `skills update` never moves it, and the sha is no branch or tag to ls-remote
+      const src = found.entry.source ?? KIT_SLUG;
+      if (pin.commit && pin.commit !== local) return say(`The skill is pinned at ${local.slice(0, 7)} but kit.commit is ${pin.commit.slice(0, 7)}: run \`npx skills add ${src}@${pin.commit} --skill a11y\` (add \`-g\` for a global install), or re-add without @ to follow the latest.`);
+      return say(`The skill is pinned at ${local.slice(0, 7)} (installed with \`skills add ${src}@<sha>\`): \`skills update\` does not move it. No update check.`);
+    }
     const file = cachePath(projectDir, tmp);
     const { stop, sameFolder } = await skillBehindPin({ local, pin: pin.commit, slug, place, file, now, force, compare, treeSha, entry: found?.entry });
     if (stop) return say(stop);
