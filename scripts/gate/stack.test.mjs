@@ -510,3 +510,14 @@ test('the check runs after stack.app.setup: a setup that creates a .env with a m
   assert.deepEqual(r.warnings, [warned[0].message]);
   assert.ok(events.findIndex((e) => e.step === STACK_STEP.env) > events.findIndex((e) => e.step === STACK_STEP.setup && e.status === STACK_STATUS.ok)); // after the setup finished
 });
+
+test('a start command that sets a mock variable gives a warning in the events and the result, names only, and the stack still starts', async (t) => {
+  const { dir, config } = await setup(t);
+  config.stack.app.start = `env MOCK_URL=${config.stack.mockBackend.env.MOCK_URL}/secret-value ${config.stack.app.start}`;
+  const events = [];
+  const r = await walkOk(config, [flow('one')], async (f) => f.map((x) => ({ flow: x.id })), { logDir: join(dir, 'logs'), timeoutMs: 15000, appDir: dir, onEvent: (e) => events.push(e) });
+  const warned = events.filter((e) => e.step === STACK_STEP.env);
+  assert.deepEqual(warned.map((e) => e.message), ["stack.app.start sets MOCK_URL after the kit sets it from stack.mockBackend.env: check that it is the mock's value"]);
+  assert.deepEqual(r.warnings, [warned[0].message]);
+  assert.doesNotMatch(r.warnings.join(), /secret-value/);
+});
