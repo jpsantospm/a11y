@@ -275,6 +275,72 @@ test('dialog check: good dialog passes; bad ones are named', async (t) => {
   assert.equal(none[0].severity, 'needs-human');
 });
 
+const lateDialog = (focusAfter, pullAfter) => `<body><button id="o">Open</button><div id="d" role="dialog" aria-label="D" hidden><button id="x">Close</button></div><script>
+  o.onclick=()=>{d.hidden=false;${focusAfter == null ? '' : `setTimeout(()=>x.focus(),${focusAfter});`}${pullAfter == null ? '' : `setTimeout(()=>o.focus(),${pullAfter});`}};
+  document.addEventListener('keydown',e=>{if(e.key==='Escape'){d.hidden=true;o.focus()}});
+</script></body>`;
+
+test('dialog check: reads the steady focus state, not one early reading', async (t) => {
+  if (skip) return t.skip(skip);
+  const run = (html) => withPage(html, async (p) => { const o = p.getByRole('button', { name: 'Open' }); await o.click(); return checkDialog(p, ctx, { opener: o }); });
+  assert.ok(!has(await run(lateDialog(400)), 'dialog-focus-not-inside')); // focus arrives late, inside the 500 ms steady window
+  assert.ok(has(await run(lateDialog(null)), 'dialog-focus-not-inside')); // never takes focus
+  assert.ok(has(await run(lateDialog(0, 300)), 'dialog-focus-not-inside')); // lands, then pulled out
+});
+
+// A dialog driven by a script: `open` runs on click, `esc` on Escape (default: close and focus the opener).
+const scriptedDialog = (open, esc = "d.hidden=true;o.focus()") => `<body><button id="o">Open</button><div id="d" role="dialog" aria-label="D" hidden><button id="x">Close</button></div><script>
+  const T=(ms,fn)=>setTimeout(fn,ms);
+  o.onclick=()=>{${open}};
+  document.addEventListener('keydown',e=>{if(e.key==='Escape'){${esc}}});
+</script></body>`;
+const runDialog = (html, after) => withPage(html, async (p) => { const o = p.getByRole('button', { name: 'Open' }); await o.click(); const t0 = Date.now(); const r = await checkDialog(p, ctx, { opener: o }); return { r, ms: Date.now() - t0, extra: after ? await after(p) : null }; });
+
+test('dialog check: focus in, out, back in is read at the end, not after a fixed wait', async (t) => {
+  if (skip) return t.skip(skip);
+  const { r } = await runDialog(scriptedDialog('d.hidden=false;x.focus();T(300,()=>o.focus());T(700,()=>x.focus())'));
+  assert.deepEqual(r.map((f) => f.rule), []);
+});
+
+test('dialog check: focus that never settles is reported as unsettled, within the time cap', async (t) => {
+  if (skip) return t.skip(skip);
+  const { r, ms } = await runDialog(scriptedDialog('d.hidden=false;let i=0;setInterval(()=>(i++%2?o:x).focus(),200)'));
+  assert.deepEqual(r.map((f) => f.rule), ['dialog-focus-unsettled']);
+  assert.equal(r[0].severity, 'needs-human');
+  assert.ok(ms < 5500, `took ${ms} ms`); // the 2 s budget, then Esc and the re-open (which flips again) each get theirs
+});
+
+test('dialog check: a dialog that closes by itself is not "not found"', async (t) => {
+  if (skip) return t.skip(skip);
+  const { r } = await runDialog(scriptedDialog('d.hidden=false;x.focus();T(300,()=>{d.hidden=true})'));
+  assert.deepEqual(r.map((f) => f.rule), ['dialog-closed-itself']);
+  assert.equal(r[0].severity, 'needs-human');
+  assert.match(r[0].message, /\d+ ms/);
+});
+
+test('dialog check: a navigation during the poll is named, with its cause', async (t) => {
+  if (skip) return t.skip(skip);
+  await withPage(dialogPage(true, true), async (p) => {
+    const o = p.getByRole('button', { name: 'Open' });
+    await o.click();
+    let n = 0;
+    const flaky = new Proxy(p, { get(tg, k) { if (k === 'evaluate') return (...a) => (++n > 4 ? Promise.reject(new Error('Execution context was destroyed')) : tg.evaluate(...a)); const v = tg[k]; return typeof v === 'function' ? v.bind(tg) : v; } });
+    await assert.rejects(checkDialog(flaky, ctx, { opener: o }), (e) => /page navigated during the dialog check/.test(e.message) && /Execution context was destroyed/.test(String(e.cause?.message)));
+  });
+});
+
+test('dialog check: focus that returns to the opener late still counts as returned', async (t) => {
+  if (skip) return t.skip(skip);
+  const { r } = await runDialog(scriptedDialog('d.hidden=false;x.focus()', 'd.hidden=true;T(300,()=>o.focus());T(450,()=>o.blur());T(800,()=>o.focus())'));
+  assert.deepEqual(r.map((f) => f.rule), []);
+});
+
+test('dialog check: the re-open waits for a slow dialog to be open again', async (t) => {
+  if (skip) return t.skip(skip);
+  const { extra } = await runDialog(scriptedDialog('T(400,()=>{d.hidden=false;x.focus()})'), (p) => p.evaluate(() => !document.getElementById('d').hidden));
+  assert.equal(extra, true);
+});
+
 test('runChecks picks checks by width', async (t) => {
   if (skip) return t.skip(skip);
   const html = '<html lang="en"><head><title>t</title></head><body><main><h1>x</h1><p>hi</p></main></body></html>';
