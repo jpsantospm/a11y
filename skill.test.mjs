@@ -41,3 +41,17 @@ test('bare references/ check flags a bare path on a line that also has a conditi
   const line = 'see {{With `kit.source` `github:{{owner}}/{{repo}}`: "a". Otherwise: "`references/a.md` in the a11y skill"}} and `references/b.md`.';
   assert.equal(bareKitReferences(line).length, 1);
 });
+
+test('config.md kit.commit row links the README "Bump the kit" section, which exists', () => {
+  const read = (p) => readFileSync(new URL(p, import.meta.url), 'utf8');
+  const row = read('./skills/a11y/references/config.md').split('\n').find((l) => l.startsWith('| `kit.commit`'));
+  assert.match(row, /\(https:\/\/github\.com\/jpsantospm\/a11y#bump-the-kit\)/);
+  assert.match(read('./README.md'), /^### Bump the kit$/m);
+});
+
+test('ACCESSIBILITY.md template: the bump text points to the README section, not its own steps', () => {
+  const text = readFileSync(new URL('./skills/a11y/templates/ACCESSIBILITY.md', import.meta.url), 'utf8');
+  assert.match(text, /https:\/\/github\.com\/\{\{owner\}\}\/\{\{repo\}\}#bump-the-kit/);
+  assert.match(text, /see 'Bump the kit' in the kit's README/);
+  assert.doesNotMatch(text, /To bump it: change/);
+});
