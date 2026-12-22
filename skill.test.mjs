@@ -1,10 +1,7 @@
 // The skills CLI parses SKILL.md frontmatter as YAML and skips the skill when it fails.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { readFileSync, mkdtempSync, writeFileSync, rmSync } from 'node:fs';
-import { execSync } from 'node:child_process';
-import { tmpdir } from 'node:os';
-import { join } from 'node:path';
+import { readFileSync, readdirSync } from 'node:fs';
 import { parse } from 'yaml';
 
 test('SKILL.md frontmatter is valid YAML with name and description', () => {
@@ -40,32 +37,36 @@ test('ACCESSIBILITY.md template: every references/ mention is inside a kit.sourc
   assert.deepEqual(bareKitReferences(text.replace(/^<!--[\s\S]*?-->\n/, '')), []);
 });
 
-test('skill: .env files are checked by name only, never read for values', () => {
-  const read = (p) => readFileSync(new URL(p, import.meta.url), 'utf8');
-  for (const f of ['modes/walk.md', 'modes/setup.md', 'references/config.md']) assert.doesNotMatch(read(`./skills/a11y/${f}`), /check (what )?the app's (own )?`\.env`/);
-  assert.match(read('./skills/a11y/SKILL.md'), /Never read or print values from `\.env` files/);
-  for (const f of ['modes/walk.md', 'modes/setup.md']) assert.match(read(`./skills/a11y/${f}`), /with the command in `references\/config\.md`/);
-  assert.match(read('./skills/a11y/references/config.md'), /for these names only, never for values/);
-  assert.match(read('./README.md'), /^### Audits on skills\.sh$/m);
+/** A line of skill text that tells the agent to open, read, grep or print a `.env` file: a verb near `.env` (the example files and the `.env*` glob of the `env-names` sentence aside), or a shell tool run on one. A line that says "never" is the rule itself. A bare `.env` as the target of a setup command (`cp .env.example .env`) is not a read. */
+const envInstruction = (line) => {
+  if (/\bnever\b/i.test(line)) return false;
+  const bare = line.replace(/\.env\.(?:example|sample)\b/g, '');
+  const verb = /\b(?:read|open|cat|grep|print|show|check|look (?:in|at)|inspect)\b[^.\n`]{0,40}`?\.env\b(?!\*[^`]*`<a11y> env-names`)/i.test(bare);
+  const tool = /\b(?:cat|grep|rg|head|tail|sed|awk|find)\b[^\n`]*\.env\b/.test(bare);
+  return verb || tool;
+};
+
+test('skill: no Markdown file tells the agent to open, read, grep or print a .env file', () => {
+  const dir = new URL('./skills/a11y/', import.meta.url);
+  for (const f of readdirSync(dir, { recursive: true }).filter((p) => p.endsWith('.md'))) {
+    const bad = readFileSync(new URL(f, dir), 'utf8').split('\n').filter(envInstruction);
+    assert.deepEqual(bad, [], f);
+  }
+  assert.match(readFileSync(new URL('SKILL.md', dir), 'utf8'), /Never open, read, grep or print `\.env\*` files\*\* \(they may hold secrets\), except `\.env\.example` and `\.env\.sample`/);
 });
 
-test('the documented .env command prints only listed NAME= forms, never anything past the =', () => {
-  const doc = readFileSync(new URL('./skills/a11y/references/config.md', import.meta.url), 'utf8');
-  const command = doc.match(/run `(find \. -maxdepth 1 -name '\.env\*' -exec grep [^`]+)`/)[1].replace('NAME1|NAME2', 'A|B_URL');
-  const d = mkdtempSync(join(tmpdir(), 'a11y-env-'));
-  try {
-    writeFileSync(join(d, '.env'), 'A=secret1\nOTHER=x\nexport B_URL="https://secret2"\n  A =no\nC=A=B_URL=zzz\n');
-    writeFileSync(join(d, '.env.local'), 'A=\'quoted secret3\'\r\nB_URL=secret4\r\n');
-    writeFileSync(join(d, '.env.development'), 'KEY="-----BEGIN\nA=pem-secret5\n-----END"\n');
-    writeFileSync(join(d, '.env.bom'), '\uFEFFA=secret6\nB_URL=secret7\n');
-    const out = execSync(command, { cwd: d, encoding: 'utf8' });
-    const lines = out.trim().split('\n');
-    for (const l of lines) assert.match(l, /^\.\/\.env[\w.]*:\s*(export\s+)?(A|B_URL)=$/, l);
-    assert.doesNotMatch(out, /secret/);
-    assert.deepEqual(lines.map((l) => l.replace(/^\.\//, '').replace(/:\s*/, ':')).sort(), [
-      '.env.bom:B_URL=', '.env.development:A=', '.env.local:A=', '.env.local:B_URL=', '.env:A=', '.env:export B_URL=',
-    ].sort());
-  } finally { rmSync(d, { recursive: true, force: true }); }
+test('skill: the .env check is the kit\'s env-names command in walk, setup and config', () => {
+  const read = (p) => readFileSync(new URL(`./skills/a11y/${p}`, import.meta.url), 'utf8');
+  for (const f of ['modes/walk.md', 'modes/setup.md', 'references/config.md']) {
+    assert.match(read(f), /`<a11y> env-names`/, f);
+    assert.doesNotMatch(read(f), /find \. -maxdepth|grep -HoE/, f);
+  }
+  assert.match(readFileSync(new URL('./README.md', import.meta.url), 'utf8'), /^### Audits on skills\.sh$/m);
+});
+
+test('the .env guard catches instructions to read the file and lets the allowed mentions through', () => {
+  for (const t of ['Check the app\'s .env for it.', 'Open `.env` and look.', 'run `grep API .env.local`', 'cat .env*', 'find . -name \'.env*\' -exec grep A {} +'.replace('.env*', '.env')]) assert.ok(envInstruction(t), t);
+  for (const t of ['Run `cp .env.example .env`.', '`.env.example` and `.env.sample` may be read.', 'Run `<a11y> env-names`: it covers `.env*` files.', 'Never open, read, grep or print `.env*` files.', 'it checks `.env.example` for a base URL']) assert.ok(!envInstruction(t), t);
 });
 
 test('bare references/ check flags a bare path on a line that also has a conditional', () => {
