@@ -10,7 +10,7 @@ import { runChecks, stripOrigin, checkTitles, planChecks, GATE_CHECKS, CHECK_NAM
 import { SEVERITIES, DEFAULT_TARGET, measuredText } from '../findings.mjs';
 import { needsHumanSection, fenced, plain, clip } from '../needs-human.mjs';
 import { withSetups, localeContext, localizedFlows } from '../flows.mjs';
-import { stepperFor, failureReason, failureText } from './steps.mjs';
+import { stepperFor, stepFailure, failureReason, failureText } from './steps.mjs';
 import { compareSnapshot, snapshotFinding, snapshotPath, orphanSnapshots, snapshotFlagsRefusal, snapshotSummary, hasSnapshotFiles, missingSnapshotsNote, LISTED_SNAPSHOT_STATUSES, SNAPSHOT_STATUS } from './snapshot.mjs';
 import { plural, LEVEL_OPTIONS, openOutput, ROLES, resultLine } from '../output.mjs';
 import { writeFlowKit } from '../kit.mjs';
@@ -38,13 +38,15 @@ const runsAt = (item, width) => !item.widths || item.widths.includes(width);
  * the files in `snapshotsDir`, or write them with `updateSnapshots`. Returns { findings, checkpoints, ran, skipped, html: [{ name, content }], snapshots: [{ file, status }] (every file that matched or was written; a difference is a finding). A failing step throws an
  * error that carries what was found so far in `partial`.
  */
-export async function walkFlow(page, flow, { baseUrl = '', width, target, evidence = 'browser', env = process.env, plan, only, scan = true, errorText = [], snapshotsDir, updateSnapshots = false, skipMissing = false, widest, log = () => {} } = {}) {
+export async function walkFlow(page, flow, { baseUrl = '', width, target, evidence = 'browser', env = process.env, plan, only, scan = true, errorText = [], snapshotsDir, updateSnapshots = false, skipMissing = false, widest, log = () => {}, actionMs } = {}) {
   if (width) await page.setViewportSize(viewportFor(width));
   const w = page.viewportSize().width;
-  const stepper = stepperFor(page, { baseUrl, env, errorText, log });
+  const stepper = stepperFor(page, { baseUrl, env, errorText, log, ...(actionMs ? { actionMs } : {}) });
   const findings = [], checkpoints = [], html = [], scanned = [], snapshots = [], ran = new Set(), skipped = new Set();
+  let current;
   try {
     for (const [index, step] of flow.steps.entries()) {
+      current = [index, step];
       if (!runsAt(step, w)) continue;
       if (step.ariaSnapshot !== undefined && (!scan || (!step.widths && widest !== undefined && w !== widest))) continue;
       const ev = await stepper.run(step);
@@ -71,8 +73,9 @@ export async function walkFlow(page, flow, { baseUrl = '', width, target, eviden
       r.skipped.forEach((x) => skipped.add(x));
     }
   } catch (e) {
-    e.partial = { findings, checkpoints, scanned, snapshots, ran: [...ran], skipped: [...skipped], html };
-    throw e;
+    const named = current ? stepFailure(...current, e) : e; // every step failure names the step, whichever action it was
+    named.partial = { findings, checkpoints, scanned, snapshots, ran: [...ran], skipped: [...skipped], html };
+    throw named;
   }
   return { findings, checkpoints, scanned, snapshots, ran: [...ran], skipped: [...skipped], html };
 }
@@ -224,7 +227,8 @@ export async function walkFlows(config, flows, { widths, baseUrl, evidence = 'br
         const context = await openContext(browser, { width, storageState, locale: own, baseUrl, clock });
         try {
           const page = await context.newPage();
-          await walkFlow(page, setup, { baseUrl, width, target, evidence, env, scan: false, errorText, log });
+          // Named, because the step number in the error is the setup flow's, and the error is recorded under the flow that needs it.
+          await walkFlow(page, setup, { baseUrl, width, target, evidence, env, scan: false, errorText, log }).catch((e) => { throw new Error(`setup ${setup.id}: ${e.message}`, { cause: e }); });
           return await context.storageState();
         } finally { await context.close(); }
       })());

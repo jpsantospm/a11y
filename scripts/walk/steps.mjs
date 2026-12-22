@@ -82,8 +82,6 @@ export function describeStep(step) {
 
 /** Playwright's library default action timeout; `run.mjs` sets none. */
 const ACTION_MS = 30000;
-/** The most `waitFor` waits for the page's `load` and its element together: Playwright's default action timeout. */
-const WAIT_FOR_MS = 30000;
 /** The most of a matched element's markup kept in a failure line; the `aka <locator>` part that tells the elements apart is kept whole. */
 const PREVIEW_MAX = 100;
 const STRICT = /strict mode violation/;
@@ -91,11 +89,11 @@ const STRICT = /strict mode violation/;
 /**
  * `waitFor`: the page's `load` first, then the element. Right after a redirect the page is still loading with no stylesheets, so a link that CSS hides at this width
  * (side rail and top bar) matches twice and Playwright throws at once. A click does not wait for the navigation it starts, so `load` can be the previous page's.
- * A strict-mode error while the document is not `complete` (or cannot be read: mid-navigation) therefore waits for `load` again and retries, within one `WAIT_FOR_MS`.
+ * A strict-mode error while the document is not `complete` (or cannot be read: mid-navigation) therefore waits for `load` again and retries, within one `ms` (the action timeout, which `load` and the element share).
  * Once the document is complete, two matches are a real duplicate and fail at once (after one last try, in case it completed between the error and the check).
  */
-async function waitForElement(page, locator) {
-  const deadline = Date.now() + WAIT_FOR_MS;
+async function waitForElement(page, locator, ms) {
+  const deadline = Date.now() + ms;
   const left = () => Math.max(1, deadline - Date.now());
   for (let last = false; ; ) {
     await page.waitForLoadState('load', { timeout: left() });
@@ -122,9 +120,25 @@ export function failureText(reason) {
   return fenced(reason, String(reason).includes('\n') ? 700 : 300);
 }
 
-/** A Playwright failure of a form step, restated with the step first: `check {"label":"X"}: Not a checkbox or radio button`. */
-function namedError(step, e) {
-  return new Error(`${describeStep(step).text}: ${String(e.message).replace(/^locator\.\w+: (Error: )?/, '')}`, { cause: e });
+/** Playwright's `locator.click: ` / `page.goto: ` / `keyboard.press: ` prefix, and the `Error: ` it sometimes adds. */
+export const PW_PREFIX = /^\w+\.\w+: (Error: )?/;
+
+/** A failure with Playwright's prefix dropped; the original error stays as `cause`. */
+function namedError(e) {
+  return new Error(String(e.message).replace(PW_PREFIX, ''), { cause: e });
+}
+
+/**
+ * Any failure of step number `index` (0-based; shown 1-based) of a flow, restated with the step first:
+ * `step 3 (waitFor {"text":"Done"}): Timeout 30000ms exceeded.`. Playwright's prefix is dropped; the original error stays as `cause`
+ * and `partial` is carried over. If the step cannot be described, or the failure is not an Error, the original error is kept as it is.
+ */
+export function stepFailure(index, step, e) {
+  try {
+    const named = new Error(`step ${index + 1} (${describeStep(step).text}): ${String(e?.message ?? e).replace(PW_PREFIX, '')}`, { cause: e });
+    if (e?.partial) named.partial = e.partial;
+    return named;
+  } catch { return e instanceof Error ? e : new Error(String(e?.message ?? e), { cause: e }); }
 }
 
 const LABEL_MS = 2000;
@@ -194,7 +208,7 @@ async function clickThroughLabel(locator, checked, hit, deadline) {
     // The input's own position, so a link inside the label ("I accept the <a>terms</a>") is not followed; the label's centre only when the input has no box.
     await handle.asElement().click({ timeout: Math.min(LABEL_MS, left()), ...(hit.point ? { position: hit.point } : {}) });
   } catch (e) {
-    throw new Error(`could not ${what}: ${String(e.message).replace(/^\w+\.\w+: /, '').split('\n')[0]}`, { cause: e });
+    throw new Error(`could not ${what}: ${String(e.message).replace(PW_PREFIX, '').split('\n')[0]}`, { cause: e });
   } finally { await handle.dispose(); }
   const stateDeadline = Math.min(Date.now() + LABEL_MS, deadline);
   while (await locator.isChecked({ timeout: left() }) !== checked) {
@@ -256,9 +270,9 @@ export function stepperFor(page, { baseUrl = '', env = process.env, errorText = 
     const target = describeLocator(step.ariaSnapshot);
     const locator = resolveLocator(page, step.ariaSnapshot);
     const matches = await locator.count(); // not left to ariaSnapshot(): a miss would wait 30 s, a double match throws a raw strict-mode error
-    if (matches !== 1) throw new Error(`ariaSnapshot \`${step.name}\`: ${matches} elements match ${target}`);
+    if (matches !== 1) throw new Error(`snapshot \`${step.name}\`: ${matches} elements match ${target}`);
     const actual = await locator.ariaSnapshot();
-    if (!actual.trim()) throw new Error(`ariaSnapshot \`${step.name}\`: region not visible at ${page.viewportSize().width}px; set \`widths\``);
+    if (!actual.trim()) throw new Error(`snapshot \`${step.name}\`: region not visible at ${page.viewportSize().width}px; set \`widths\``);
     return { kind: 'snapshot', name: step.name, target, actual, url: page.url() };
   }
 
@@ -266,19 +280,18 @@ export function stepperFor(page, { baseUrl = '', env = process.env, errorText = 
     const arg = step[action];
     if (action === 'goto') await gotoWithRetry(page, new URL(arg, baseUrl || undefined).toString(), { baseUrl, expectStatus: step.expectStatus, log, waitForServer });
     else if (action === 'press') await page.keyboard.press(arg);
-    else if (action === 'waitFor') await waitForElement(page, resolveLocator(page, arg));
+    else if (action === 'waitFor') await waitForElement(page, resolveLocator(page, arg), actionMs);
     else if (action === 'click') { const l = resolveLocator(page, arg); await l.click(); lastClick = l; }
-    else if (action === 'check') await setChecked(resolveLocator(page, arg), true, actionMs).catch((e) => { throw namedError(step, e); });
-    else if (action === 'uncheck') await setChecked(resolveLocator(page, arg), false, actionMs).catch((e) => { throw namedError(step, e); });
+    else if (action === 'check') await setChecked(resolveLocator(page, arg), true, actionMs).catch((e) => { throw namedError(e); });
+    else if (action === 'uncheck') await setChecked(resolveLocator(page, arg), false, actionMs).catch((e) => { throw namedError(e); });
     else if (action === 'select') {
       if (typeof step.option !== 'string' || step.option === '') throw new Error('select needs a non-empty `option` (the visible label of the option)');
       const l = resolveLocator(page, arg);
       // Looked up first: selectOption would wait its whole timeout for an option that is not there. Options that an API fills in after mount are waited for.
-      const fail = (message) => new Error(`${describeStep(step).text}: ${message}`);
-      const labels = await optionLabels(l, step.option).catch((e) => { throw namedError(step, e); });
-      if (!labels) throw fail(`${describeLocator(arg)} is not a <select>`);
-      if (!labels.includes(step.option)) throw fail(`no option labelled ${JSON.stringify(step.option)} in ${describeLocator(arg)} (options: ${labels.map((x) => JSON.stringify(x)).join(', ')})`);
-      await untilNavigationAnswered(page, () => l.selectOption({ label: step.option }).catch((e) => { throw namedError(step, e); }));
+      const labels = await optionLabels(l, step.option).catch((e) => { throw namedError(e); });
+      if (!labels) throw new Error(`${describeLocator(arg)} is not a <select>`);
+      if (!labels.includes(step.option)) throw new Error(`no option labelled ${JSON.stringify(step.option)} in ${describeLocator(arg)} (options: ${labels.map((x) => JSON.stringify(x)).join(', ')})`);
+      await untilNavigationAnswered(page, () => l.selectOption({ label: step.option }).catch((e) => { throw namedError(e); }));
     } else if (action === 'fill') {
       let value = step.value;
       if (step.valueEnv !== undefined) {

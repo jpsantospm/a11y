@@ -5,6 +5,7 @@ import { DEV_OVERLAY_SELECTORS, DEV_OVERLAY_SELECTOR, pageForHtmlCheck, overlays
 import { liveAnnouncerPlacement, announcerNote, ANNOUNCER_REASON, GONE_NOTE } from './live-announcers.mjs';
 import AxeBuilder from '@axe-core/playwright';
 import { SEVERITY, SOURCE, DEFAULT_TARGET, UNSTABLE_ID, severityFor, makeFinding } from '../findings.mjs';
+import { PW_PREFIX } from './steps.mjs';
 import { checkRenderedHtml } from './rendered-html.mjs';
 import { GATE_CHECKS, CHECK_NAMES } from './check-names.mjs';
 
@@ -654,7 +655,11 @@ export async function runChecks(page, ctx, { dialog = false, opener, maxTabs = 7
   const overlays = new Set();
   const warnings = [];
   let html;
-  const run = async (name, fn) => { findings.push(...await fn()); ran.push(name); };
+  // A check that crashes says which one, so a kit check is not mistaken for the page step: `check axe: <reason>`.
+  const run = async (name, fn) => {
+    try { findings.push(...await fn()); } catch (e) { throw new Error(`check ${name}: ${String(e?.message ?? e).replace(PW_PREFIX, '')}`, { cause: e }); }
+    ran.push(name);
+  };
   // Read the URL now: the page is already settled (the stepper does it), so a redirect has landed. The requested one is kept only when it differs.
   const finalUrl = ctx.url ?? stripOrigin(page.url());
   const { requestedUrl, ...rest } = ctx;
