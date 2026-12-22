@@ -807,3 +807,13 @@ test('motion: runChecks runs it from the `moving` option, and `only` (the gate) 
   const gate = await withPage('<body><main><h1>x</h1></main></body>', (p) => runChecks(p, ctx, { only: GATE_CHECKS, moving }));
   assert.ok(!gate.ran.includes('motion') && !gate.findings.some((f) => f.rule === 'still-moving'));
 });
+
+test('runChecks: a check that crashes says which check failed, without the Playwright prefix, and keeps the cause', async (t) => {
+  const boom = new Error('locator.count: Target closed');
+  if (skip) return t.skip(skip);
+  const moving = { map() { throw boom; }, filter() { throw boom; }, [Symbol.iterator]() { throw boom; }, get length() { throw boom; } };
+  const e = await withPage('<main><h1>x</h1></main>', (p) => runChecks(p, { flow: 'f', checkpoint: 'c' }, { only: ['motion'], moving })).then(() => null, (x) => x);
+  assert.ok(e, 'should throw');
+  assert.equal(e.message, 'check motion: Target closed');
+  assert.equal(e.cause, boom);
+});

@@ -24,7 +24,7 @@ export function walkProblems({ results, groups }, { flows } = {}) {
   if (!Array.isArray(results) || (!results.length && !problems.length)) throw new Error('the walk returned no flows');
   for (const r of results) {
     const alsoLocales = r.flow.includes('@') ? '' : ` (it also walks the locale runs \`${r.flow}\` lists, if any; the plain run cannot be selected alone)`;
-    const look = `run \`a11y walk --flow ${r.flow}\`${alsoLocales} and open its summary.md in the evidence folder to see the step`;
+    const look = `run \`a11y walk --flow ${r.flow}\`${alsoLocales} and open its summary.md in the evidence folder for what it reached`;
     if (r.errors?.length) problems.push(...r.errors.map((e, i) => `${r.flow}: ${failureText(e)}${i ? '' : `\n    ${look}`}`));
     else if (!Array.isArray(r.findings)) problems.push(`the walk of "${r.flow}" returned no findings list`);
     else if (!r.checkpoints?.length) problems.push(`the walk of "${r.flow}" reached no scan checkpoint: ${look}`);

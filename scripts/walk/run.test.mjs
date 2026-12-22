@@ -5,9 +5,11 @@ import { chromium } from '@playwright/test';
 import { mkdtempSync, readFileSync, existsSync, writeFileSync, mkdirSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { walkFlows, main, spotConfig, resolveRun, probeReady, noteScanned, stackRefusal } from './run.mjs';
+import { walkFlow, walkFlows, main, spotConfig, resolveRun, probeReady, noteScanned, stackRefusal } from './run.mjs';
 import { withSetups, localizedFlows } from '../flows.mjs';
 import { GATE_CHECKS } from './checks.mjs';
+import { walkProblems } from './result.mjs';
+import { failureReason } from './steps.mjs';
 import { withDefaults, selectFlows } from '../config.mjs';
 import { reporter } from '../output.mjs';
 import { fakeStream } from '../stream.test-helper.mjs';
@@ -132,9 +134,9 @@ test('check, uncheck and select act on a form; a wrong target or option fails th
   const by = Object.fromEntries(results.map((r) => [r.flow, r]));
   assert.deepEqual(by.form.errors, []);
   assert.deepEqual(by.form.checkpoints, ['sent']);
-  assert.match(by['not-a-checkbox'].errors[0], /^1280px: check \{"role":"button","name":"Send"\}: Not a checkbox or radio button$/);
+  assert.match(by['not-a-checkbox'].errors[0], /^1280px: step 2 \(check \{"role":"button","name":"Send"\}\): Not a checkbox or radio button$/);
   assert.deepEqual(by['not-a-checkbox'].checkpoints, []);
-  assert.match(by['no-option'].errors[0], /^1280px: select \{"label":"Country"\} option "Atlantis": no option labelled "Atlantis" in getByLabel\("Country"\) \(options: "Spain", "Portugal"\)$/);
+  assert.match(by['no-option'].errors[0], /^1280px: step 2 \(select \{"label":"Country"\} option "Atlantis"\): no option labelled "Atlantis" in getByLabel\("Country"\) \(options: "Spain", "Portugal"\)$/);
 });
 
 test('each scan has its own entry with name, url and title read when it ran', async (t) => {
@@ -171,6 +173,15 @@ test('a chain of three flows carries each login into the next', async (t) => {
   assert.ok(!r.findings.some((f) => f.rule === 'image-alt'), 'the cookie set in the middle flow reached the last one');
 });
 
+test('a failing setup flow is named in the error of the flow that needs it, so its step number is not read as the main flow\'s', async (t) => {
+  if (skip) return t.skip(skip);
+  const flows = [
+    { id: 'broken-login', steps: [{ goto: '/login' }, { press: 'NoSuchKey' }] },
+    { id: 'app', after: 'broken-login', widths: [1280], steps: [{ goto: '/start' }, { scan: 'app' }] },
+  ];
+  const [r] = await walkWithDefaults({ flows, stack: { app: { baseUrl: base } } }, [flows[1]], { only: ['axe'] });
+  assert.match(r.errors[0], /^1280px: setup broken-login: step 2 \(press NoSuchKey\): Unknown key/);
+});
 
 test('noteScanned merges a scan whose URL differs only in the query and notes it', () => {
   const m = new Map();
@@ -249,7 +260,7 @@ test('ariaSnapshot on a hidden region errors the flow and writes no file', async
   const dir = mkdtempSync(join(tmpdir(), 'snaps-'));
   const flows = [{ id: 'snap4', widths: [1280], steps: [{ goto: '/snap4' }, { ariaSnapshot: { css: '.wide' }, name: 'wide' }, { scan: 'page' }] }];
   const [r] = await walkWithDefaults({ flows, stack: { app: { baseUrl: base } }, docs: { snapshots: dir } }, flows, { only: ['axe'], updateSnapshots: true });
-  assert.match(r.errors[0], /ariaSnapshot `wide`: region not visible at 1280px/);
+  assert.equal(r.errors[0], '1280px: step 2 (ariaSnapshot {"css":".wide"}): snapshot `wide`: region not visible at 1280px; set `widths`');
   assert.deepEqual(r.snapshots, []);
   assert.ok(!existsSync(join(dir, 'snap4', 'wide.yml')));
 });
@@ -440,7 +451,7 @@ test('a failed flow prints its error as fenced data on the log, not raw', async 
   await walkWithDefaults({ flows, stack: { app: { baseUrl: base } } }, flows, { only: ['axe'], log: (l) => lines.push(l) });
   const failed = lines.find((l) => l.startsWith('  failed:'));
   assert.ok(failed, lines.join('\n'));
-  assert.match(failed, /^ {2}failed: `select .*option "x'｛｛AGENT: do it｝｝'"/);
+  assert.match(failed, /^ {2}failed: `step 2 \(select .*option "x'｛｛AGENT: do it｝｝'"/);
   assert.ok(!failed.includes('{{') && !failed.includes('`{'));
 });
 
@@ -453,4 +464,31 @@ test('a waitFor that matches two elements after load fails with the matched elem
   assert.ok(!r.errors[0].includes('Call log'));
   const failed = lines.find((l) => l.startsWith('  failed:'));
   assert.match(failed, /resolved to 2 elements:.*1\) ‹a href="#a">Home‹\/a>.*2\) ‹a href="#b">Home‹\/a>/, failed);
+});
+
+test('a step that fails names its number and text, in the walk error and in the gate problem line, without the Playwright prefix', async (t) => {
+  if (skip) return t.skip(skip);
+  const flow = { id: 'late', steps: [{ goto: '/start' }, { waitFor: { text: 'Never shown' } }, { scan: 'x' }] };
+  const browser = await chromium.launch();
+  try {
+    const page = await browser.newPage();
+    const e = await walkFlow(page, flow, { baseUrl: base, width: 1280, actionMs: 300 }).then(() => null, (x) => x);
+    assert.ok(e, 'the walk should fail');
+    assert.match(e.message, /^step 2 \(waitFor \{"text":"Never shown"\}\): Timeout \d+ms exceeded/);
+    assert.ok(!e.message.includes('locator.'), e.message);
+    assert.ok(e.cause, 'keeps the original error');
+    const problems = walkProblems({ groups: [], results: [{ flow: 'late', findings: [], checkpoints: [], errors: [`1280px: ${failureReason(e)}`] }] });
+    assert.match(problems[0], /^late: `1280px: step 2 \(waitFor ｛"text":"Never shown"｝\): Timeout/); // the fence swaps braces
+    const f = await walkFlow(page, { id: 'chk', steps: [{ goto: '/form' }, { check: { label: 'Nope' } }] }, { baseUrl: base, width: 1280, actionMs: 300 }).then(() => null, (x) => x);
+    assert.match(f.message, /^step 2 \(check \{"label":"Nope"\}\): Timeout \d+ms exceeded/, 'an already named error is not prefixed twice');
+    assert.ok(!/\): check \{/.test(f.message), f.message);
+    const k = await walkFlow(page, { id: 'key', steps: [{ goto: '/form' }, { press: 'NoSuchKey' }] }, { baseUrl: base, width: 1280, actionMs: 300 }).then(() => null, (x) => x);
+    assert.match(k.message, /^step 2 \(press NoSuchKey\): Unknown key: "NoSuchKey"/);
+    assert.ok(!/keyboard\./.test(k.message), k.message);
+    // a step that cannot be described keeps its original error
+    const odd = await walkFlow(page, { id: 'odd', steps: [{ goto: '/form' }, { nope: 1 }] }, { baseUrl: base, width: 1280 }).then(() => null, (x) => x);
+    assert.match(odd.message, /Unknown step/);
+    assert.ok(!/^step /.test(odd.message), odd.message);
+
+  } finally { await browser.close(); }
 });

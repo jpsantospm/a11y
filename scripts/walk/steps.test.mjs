@@ -340,11 +340,11 @@ test('ariaSnapshot: returns the snapshot text; a hidden region, 0 or 2 matches a
     assert.deepEqual([ev.kind, ev.name, ev.url], ['snapshot', 'nav', `${base}/snap`]);
     assert.match(ev.target, /getByRole\("navigation"/);
     assert.match(ev.actual, /navigation "Main"[\s\S]*button "A"/);
-    await assert.rejects(stepper.run({ ariaSnapshot: { css: '.wide' }, name: 'wide' }), /ariaSnapshot `wide`: region not visible at 1280px; set `widths`/);
+    await assert.rejects(stepper.run({ ariaSnapshot: { css: '.wide' }, name: 'wide' }), /snapshot `wide`: region not visible at 1280px; set `widths`/);
     const t0 = Date.now();
-    await assert.rejects(stepper.run({ ariaSnapshot: { css: '.nope' }, name: 'nope' }), /ariaSnapshot `nope`: 0 elements match/);
+    await assert.rejects(stepper.run({ ariaSnapshot: { css: '.nope' }, name: 'nope' }), /snapshot `nope`: 0 elements match/);
     assert.ok(Date.now() - t0 < 10000, 'no 30 s wait');
-    await assert.rejects(stepper.run({ ariaSnapshot: { role: 'button' }, name: 'btns' }), /ariaSnapshot `btns`: 2 elements match/);
+    await assert.rejects(stepper.run({ ariaSnapshot: { role: 'button' }, name: 'btns' }), /snapshot `btns`: 2 elements match/);
   });
 });
 
@@ -357,29 +357,29 @@ test('select waits for an option that loads late, then fails with the options se
   });
 });
 
-test('select matches the label exactly: a trailing space fails fast, named after the step', async (t) => {
+test('select matches the label exactly: a trailing space fails fast', async (t) => {
   if (skip) return t.skip(skip);
   await withStepper({}, async (stepper) => {
     await stepper.run({ goto: '/never' });
     const started = Date.now();
     await assert.rejects(stepper.run({ select: { label: 'Country' }, option: 'Portugal ' }), (e) => {
-      assert.equal(e.message, 'select {"label":"Country"} option "Portugal ": no option labelled "Portugal " in getByLabel("Country") (options: "Spain", "Portugal")');
+      assert.equal(e.message, 'no option labelled "Portugal " in getByLabel("Country") (options: "Spain", "Portugal")');
       return true;
     });
     assert.ok(Date.now() - started < 15_000, 'no 30 s timeout');
   });
 });
 
-test('select errors start with the step: not a select, and no matching element', async (t) => {
+test('select errors carry no Playwright prefix: not a select, and no matching element', async (t) => {
   if (skip) return t.skip(skip);
   await withStepper({}, async (stepper) => {
     await stepper.run({ goto: '/chk' });
-    await assert.rejects(stepper.run({ select: { css: '#t' }, option: 'x' }), { message: 'select {"css":"#t"} option "x": locator("#t") is not a <select>' });
+    await assert.rejects(stepper.run({ select: { css: '#t' }, option: 'x' }), { message: 'locator("#t") is not a <select>' });
   });
   await withStepper({}, async (stepper, page) => {
     await stepper.run({ goto: '/chk' });
     page.setDefaultTimeout(300);
-    await assert.rejects(stepper.run({ select: { css: '#nope' }, option: 'x' }), (e) => /^select \{"css":"#nope"\} option "x": Timeout 300ms exceeded/.test(e.message) && e.cause instanceof Error);
+    await assert.rejects(stepper.run({ select: { css: '#nope' }, option: 'x' }), (e) => /^Timeout 300ms exceeded/.test(e.message) && e.cause instanceof Error);
   });
 });
 
@@ -408,7 +408,7 @@ test('check on a hidden input: a label link is not followed, a label that cannot
   });
   await withStepper({}, async (stepper) => {
     await stepper.run({ goto: '/srstuck' });
-    await assert.rejects(stepper.run({ check: { role: 'checkbox', name: 'Agree' } }), /^Error: check \{"role":"checkbox","name":"Agree"\}: .*through its label.*not checked/);
+    await assert.rejects(stepper.run({ check: { role: 'checkbox', name: 'Agree' } }), /^Error: .*through its label.*not checked/);
   });
   await withStepper({ actionMs: 300 }, async (stepper, page) => {
     await stepper.run({ goto: '/overlay' });
@@ -456,8 +456,8 @@ test('check and uncheck on a hidden input already in the wanted state are no-ops
     await stepper.run({ uncheck: { role: 'checkbox', name: 'Off' } });
     assert.equal(await page.locator('#off').isChecked(), false);
     page.setDefaultTimeout(500);
-    await assert.rejects(stepper.run({ uncheck: { role: 'radio', name: 'Pick' } }), /^Error: uncheck \{"role":"radio","name":"Pick"\}: .*Cannot uncheck radio button/s);
-    await assert.rejects(stepper.run({ check: { role: 'checkbox', name: 'Locked' } }), /^Error: check \{"role":"checkbox","name":"Locked"\}: .*(not enabled|Timeout 500ms)/s);
+    await assert.rejects(stepper.run({ uncheck: { role: 'radio', name: 'Pick' } }), /^Error: .*Cannot uncheck radio button/s);
+    await assert.rejects(stepper.run({ check: { role: 'checkbox', name: 'Locked' } }), /^Error: .*(not enabled|Timeout 500ms)/s);
   });
 });
 
