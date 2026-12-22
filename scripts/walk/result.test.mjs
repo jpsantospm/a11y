@@ -2,13 +2,14 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { asWalk, walkProblems } from './result.mjs';
 
-test('asWalk: an array is the results, an object keeps its groups and defaults them to none', () => {
+test('asWalk: an array is the results, an object keeps its groups and defaults them and the warnings to none', () => {
   const r = [{ flow: 'a' }];
-  assert.deepEqual(asWalk(r), { results: r, groups: [] });
-  assert.deepEqual(asWalk({ results: r }), { results: r, groups: [] });
+  assert.deepEqual(asWalk(r), { results: r, groups: [], warnings: [] });
+  assert.deepEqual(asWalk({ results: r }), { results: r, groups: [], warnings: [] });
   const groups = [{ state: 'x' }];
-  assert.deepEqual(asWalk({ results: r, groups }), { results: r, groups });
-  assert.deepEqual(asWalk(undefined), { results: undefined, groups: [] });
+  assert.deepEqual(asWalk({ results: r, groups }), { results: r, groups, warnings: [] });
+  assert.deepEqual(asWalk({ results: r, warnings: ['w'] }).warnings, ['w']);
+  assert.deepEqual(asWalk(undefined), { results: undefined, groups: [], warnings: [] });
 });
 
 test('walkProblems: a failed group, then per-flow errors with the way for what it reached', () => {

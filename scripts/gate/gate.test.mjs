@@ -609,3 +609,15 @@ test('main in report mode: exit codes and a plain, full result.txt', async () =>
   assert.equal(await main(['--lint-only', '--config', config, '--lint', lint(0)], io), 0);
   assert.equal(existsSync(kf), false);
 });
+
+test('stack warnings from the walk are result lines, on a pass and on a problem, and in the output text', async () => {
+  const warnings = ['.env.local sets BACKEND_URL, also in stack.mockBackend.env: check that the app talks to the mock'];
+  const ok = await runGate({ walk: async () => ({ results: [{ flow: 'x', findings: [], checkpoints: ['cp'] }], groups: [], warnings }), knownFailures: [] });
+  assert.equal(ok.code, 0);
+  assert.ok(ok.lines.some((l) => l.role === ROLES.WARN && l.text === `warning: ${warnings[0]}`));
+  assert.match(ok.output, /^warning: \.env\.local sets BACKEND_URL/m);
+  const bad = await runGate({ walk: async () => ({ results: [{ flow: 'x', findings: [], checkpoints: ['cp'], errors: ['boom'] }], groups: [], warnings }), knownFailures: [] });
+  assert.equal(bad.code, 2);
+  assert.match(bad.output, /^warning: \.env\.local sets BACKEND_URL/m);
+  assert.doesNotMatch((await runGate({ walk: walkOf([]), knownFailures: [] })).output, /warning:/);
+});

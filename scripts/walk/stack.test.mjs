@@ -98,3 +98,20 @@ test('--stack with --url is refused: a spot check has no config to start from', 
   assert.equal(r.code, 1);
   assert.match(r.err, /--stack needs a config/);
 });
+
+// The check looks in the cwd, where the kit starts the app.
+async function inDir(dir, fn) { const before = process.cwd(); process.chdir(dir); try { return await fn(); } finally { process.chdir(before); } }
+
+test('walk --stack: a local env file that sets a mock variable is a result line, also with --quiet, and the value is never printed', async (t) => {
+  if (skip) return t.skip(skip);
+  const { root, file } = await fixture();
+  writeFileSync(join(root, '.env.local'), 'MOCK_URL=secret-value\n');
+  const quiet = await inDir(root, () => run(['--config', file, '--stack', '--quiet'], {}));
+  assert.equal(quiet.code, 0, quiet.stderr + quiet.err + quiet.stdout);
+  assert.match(quiet.stdout, /^warning: \.env\.local sets MOCK_URL, also in stack\.mockBackend\.env: check that the app talks to the mock$/m);
+  assert.equal(quiet.stderr, ''); // quiet: not twice
+  assert.doesNotMatch(quiet.stdout + quiet.stderr, /secret-value/);
+  const normal = await inDir(root, () => run(['--config', file, '--stack'], {}));
+  assert.match(normal.stderr, /^! \.env\.local sets MOCK_URL/m);
+  assert.match(normal.stdout, /^warning: \.env\.local sets MOCK_URL/m);
+});

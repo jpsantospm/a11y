@@ -326,6 +326,7 @@ export async function main(argv = process.argv.slice(2), { stdout = process.stdo
     const walked = await walkPerState(config, flows, (group) => walkFlows(config, group, walkOptions), { logDir: join(raw, date, 'walk-logs'), onEvent: stackProgress(report) });
     results = walked.results;
     stackErrors = walked.groups.filter((g) => g.error).map((g) => g.error);
+    for (const w of walked.warnings) out(resultLine(ROLES.WARN, `warning: ${w}`)); // always shown, also with --quiet
   } else results = await walkFlows(config, flows, walkOptions);
   for (const r of results) {
     const dir = join(raw, date, r.flow);

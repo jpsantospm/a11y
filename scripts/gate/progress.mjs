@@ -10,7 +10,8 @@ const LABELS = { [STACK_STEP.setup]: () => 'run app setup', [STACK_STEP.mock]: (
  */
 export function stackProgress(report) {
   const open = new Map();
-  return ({ step, status, state, url, log, ms }) => {
+  return ({ step, status, state, url, log, ms, message }) => {
+    if (step === STACK_STEP.env) { if (status === STACK_STATUS.warn) report.info(`${report.style.warn('!')} ${message}`); return; }
     if (!Object.hasOwn(LABELS, step)) return;
     const label = LABELS[step](state);
     if (status === STACK_STATUS.start) {
