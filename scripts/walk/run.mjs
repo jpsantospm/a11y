@@ -49,7 +49,7 @@ export async function walkFlow(page, flow, { baseUrl = '', width, target, eviden
       current = [index, step];
       if (!runsAt(step, w)) continue;
       if (step.ariaSnapshot !== undefined && (!scan || (!step.widths && widest !== undefined && w !== widest))) continue;
-      const ev = await stepper.run(step);
+      const ev = await stepper.run(step, index);
       if (ev.kind === 'snapshot') {
         const checkpoint = step.widths ? `${ev.name}-${w}` : ev.name; // the file's name: the width is part of the finding's id
         const file = snapshotPath(snapshotsDir, flow.id, ev.name, step.widths ? w : null);

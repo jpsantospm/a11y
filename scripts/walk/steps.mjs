@@ -3,6 +3,7 @@ import { waitForUrl } from '../http.mjs';
 import { UNSTABLE_ID } from '../findings.mjs';
 import { fenced } from '../needs-human.mjs';
 import { DEV_OVERLAY_SELECTOR } from './dev-overlays.mjs';
+import { DIALOG_SEL, startFocusLog, markFocusLog } from './focus-log.mjs';
 
 const LOCATOR_KEYS = ['role', 'label', 'text', 'testId', 'css'];
 /** The step actions that take a locator, and the locator fields that hold an accessible name or text (role's `name`, `label`, `text`). */
@@ -276,12 +277,12 @@ export function stepperFor(page, { baseUrl = '', env = process.env, errorText = 
     return { kind: 'snapshot', name: step.name, target, actual, url: page.url() };
   }
 
-  async function act(step, action) {
+  async function act(step, action, label) {
     const arg = step[action];
     if (action === 'goto') await gotoWithRetry(page, new URL(arg, baseUrl || undefined).toString(), { baseUrl, expectStatus: step.expectStatus, log, waitForServer });
     else if (action === 'press') await page.keyboard.press(arg);
     else if (action === 'waitFor') await waitForElement(page, resolveLocator(page, arg), actionMs);
-    else if (action === 'click') { const l = resolveLocator(page, arg); await l.click(); lastClick = l; }
+    else if (action === 'click') { const l = resolveLocator(page, arg); await startFocusLog(page, DIALOG_SEL); await markFocusLog(page, label); await l.click(); lastClick = l; }
     else if (action === 'check') await setChecked(resolveLocator(page, arg), true, actionMs).catch((e) => { throw namedError(e); });
     else if (action === 'uncheck') await setChecked(resolveLocator(page, arg), false, actionMs).catch((e) => { throw namedError(e); });
     else if (action === 'select') {
@@ -303,13 +304,15 @@ export function stepperFor(page, { baseUrl = '', env = process.env, errorText = 
   }
 
   return {
-    async run(step) {
+    async run(step, index) {
       const { action, text } = describeStep(step);
+      const label = index === undefined ? action : `step ${index + 1} ${action}`; // for the focus log: where a focus move happened
+      await markFocusLog(page, label);
       if (action === 'ariaSnapshot') return snapshot(step);
       log(`  ${text}`);
       // A control that submits on change (an auto-submitting select) can navigate too: its answer is checked like a click's.
       if (action === 'goto' || CAN_NAVIGATE.includes(action)) { response = undefined; expectStatus = step.expectStatus; }
-      await act(step, action);
+      await act(step, action, label);
       const isScan = action === 'scan';
       const checkpoint = isScan || action === 'waitFor';
       const running = checkpoint ? await settle(page) : [];
