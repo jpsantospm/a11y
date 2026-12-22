@@ -2,7 +2,7 @@ import test, { before, after } from 'node:test';
 import assert from 'node:assert/strict';
 import http from 'node:http';
 import { chromium } from '@playwright/test';
-import { stepperFor, describeStep, failureReason, failureText } from './steps.mjs';
+import { stepperFor, describeStep, failureReason, failureText, stepFailure, PW_PREFIX } from './steps.mjs';
 
 let server, base, browser, skip = false;
 const html = (title, body) => `<html lang="en"><head><title>${title}</title></head><body><main>${body}</main></body></html>`;
@@ -70,7 +70,7 @@ test('select without an option is a config error', async () => {
 const h1 = { waitFor: { role: 'heading', level: 1 } };
 
 // Fake pages: the stepper registers a response listener and acts; navigation outcomes are scripted.
-const fakePage = (extra) => ({ on() {}, ...extra });
+const fakePage = (extra) => ({ on() {}, url: () => 'http://fake/', ...extra });
 
 test('fill with a missing env var names the variable, not a value', async () => {
   const page = fakePage({ getByLabel: () => ({ fill: async () => { throw new Error('should not fill'); } }) });
@@ -98,7 +98,7 @@ const fakeGoto = (outcomes) => {
   let listener;
   const main = {};
   return {
-    calls, mainFrame: () => main, on: (_, fn) => { listener = fn; }, waitForLoadState: async () => {}, evaluate: async () => [],
+    calls, url: () => 'http://fake/', mainFrame: () => main, on: (_, fn) => { listener = fn; }, waitForLoadState: async () => {}, evaluate: async () => [],
     goto: async (url) => {
       calls.push(url);
       const o = outcomes[Math.min(calls.length - 1, outcomes.length - 1)];
@@ -675,4 +675,52 @@ test('failureText fences a reason: 700 characters for a matched-elements list, 3
   assert.ok(failureText('a'.repeat(400)).length <= 302);
   assert.ok(failureText(`x\n${'b'.repeat(500)}`).length > 302);
   assert.ok(!failureText('<a href="#">x</a>').includes('<'));
+});
+
+test('what a goto saw moving is kept through a click or key press until the next scan', async (t) => {
+  if (skip) return t.skip(skip);
+  // A transition flipped at 0.7, 2.2 and 3.7 s after load, with a 2 s fade on load so the goto's watch is on when the first one starts: the goto's 5 s watch sees it finish and start again; the scan's own watch, later, sees nothing moving.
+  PAGES['/early-carousel'] = html('c', '<style>#d{transition:opacity 300ms}@keyframes f{from{opacity:.5}to{opacity:1}} h1{animation:f 2s}</style><h1>C</h1><div id="d">x</div><button>Harmless</button><script>let n = 0; const flip = () => { d.style.opacity = n++ % 2 ? "1" : "0.5"; if (n < 3) setTimeout(flip, 1500); }; setTimeout(flip, 700);</script>');
+  const logged = [];
+  await withStepper({ log: (l) => logged.push(l) }, async (stepper) => {
+    await stepper.run({ goto: '/early-carousel' });
+    await stepper.run({ click: { role: 'button', name: 'Harmless' } });
+    await stepper.run({ press: 'Shift' });
+    const scan = await stepper.run({ scan: 'later' });
+    assert.deepEqual(scan.running.map((r) => [r.target, r.name, r.restarted]), [['div#d', 'transition opacity', true]]);
+    // used once: the next checkpoint does not repeat it
+    assert.deepEqual((await stepper.run({ scan: 'again' })).running, []);
+  });
+  assert.equal(logged.filter((l) => /warning: .*animations still running or restarting at the 5 s settle bound at later: div#d \(transition opacity, 300 ms, restarts\)/.test(l)).length, 1, logged.join('\n'));
+});
+
+test('what a goto saw moving is not carried to another page: a click that navigates, or a client-side route change (late too), leaves it behind', async (t) => {
+  if (skip) return t.skip(skip);
+  PAGES['/carousel-nav'] = html('c', '<style>#d{transition:opacity 300ms}@keyframes f{from{opacity:.5}to{opacity:1}} h1{animation:f 2s}</style><h1>C</h1><div id="d">x</div><a href="/slow200">Next</a><button onclick="history.pushState({},\'\',\'/routed\')">Route</button><button onclick="fetch(\'/slowdata\').then(() => history.pushState({},\'\',\'/routed-late\'))">Late</button><script>let n = 0; const flip = () => { d.style.opacity = n++ % 2 ? "1" : "0.5"; if (n < 3) setTimeout(flip, 1500); }; setTimeout(flip, 700);</script>');
+  for (const click of [{ role: 'link', name: 'Next' }, { role: 'button', name: 'Route' }, { role: 'button', name: 'Late' }]) {
+    await withStepper({}, async (stepper) => {
+      await stepper.run({ goto: '/carousel-nav' });
+      await stepper.run({ click });
+      assert.deepEqual((await stepper.run({ scan: 'other' })).running, [], JSON.stringify(click));
+    });
+  }
+});
+
+test('PW_PREFIX strips Playwright\'s own names only: a kit or page message such as `summary.md: x` stays whole', () => {
+  for (const m of ['summary.md: x', 'config.json: y', 'a.b: z']) assert.equal(m.replace(PW_PREFIX, ''), m);
+  assert.equal('locator.click: Timeout 30000ms exceeded.'.replace(PW_PREFIX, ''), 'Timeout 30000ms exceeded.');
+  assert.equal('page.goto: Error: net::ERR_FAILED'.replace(PW_PREFIX, ''), 'net::ERR_FAILED');
+  assert.equal('keyboard.press: Unknown key: "X"'.replace(PW_PREFIX, ''), 'Unknown key: "X"');
+  assert.equal('elementHandle.click: Timeout 1ms exceeded.'.replace(PW_PREFIX, ''), 'Timeout 1ms exceeded.');
+  assert.match(stepFailure(0, { scan: 'x' }, new Error('summary.md: x')).message, /^step 1 \(scan x\): summary\.md: x$/);
+});
+
+test('stepFailure: a non-Error from a describable step is named; one from a step that cannot be described is wrapped in a new Error', () => {
+  assert.equal(stepFailure(1, { press: 'K' }, 'boom').message, 'step 2 (press K): boom');
+  const odd = stepFailure(0, { nope: 1 }, 'boom');
+  assert.ok(odd instanceof Error);
+  assert.equal(odd.message, 'boom');
+  assert.equal(odd.cause, 'boom');
+  const err = new Error('as is');
+  assert.equal(stepFailure(0, { nope: 1 }, err), err);
 });
