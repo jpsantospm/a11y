@@ -32,7 +32,7 @@ Load the mode file only when it runs. `a11y <mode>` runs it directly. A mode the
 |---|---|---|
 | `setup` | Once per project: six or seven questions, config, the stack's lint | `modes/setup.md` |
 | `audit` | After setup: static audit, walk chunks, summary; writes `ACCESSIBILITY.md` (audit and plan files only with `docs.findingsFiles`) | `modes/audit.md` |
-| `walk <chunk>` | Walk chosen flows in a real browser; drafts the statement after the first chunk (Full; Middle when a contract asks) | `modes/walk.md` |
+| `walk <chunk>` | Walk chosen flows in a real browser; drafts the statement after the first chunk (Full; Middle when a contract asks; with `docs.statementInRepo` false it only lists the changed gaps for the statement owner) | `modes/walk.md` |
 | `gate` | Findings report (`FOUND:`), optional known-failures baseline, CI job, definition of done | `modes/gate.md` |
 | `check` | A component, page, card or PR: lint, review, touched flows, verdict. Works without setup (a spot check) | `modes/check.md` |
 | `release` | Manual assistive-tech pass and statement review | `modes/release.md` |
@@ -54,6 +54,6 @@ Load the mode file only when it runs. `a11y <mode>` runs it directly. A mode the
 - **Remove ARIA before adding it.** Prefer the native element.
 - **Project words.** Write outputs in the languages in `project.languages` (`default`, `audit`, `proposal`, `statement`, `github`) and with the vocabulary of `glossaryFile` (else the UI's screen names). Templates are English; translate when filling.
 - **Few questions, short outputs.** Ask what only the person knows, and only when a mode needs it; a short summary on top, a "read more" link to the file for detail. A proposal or business and legal questions are written only on request; `audit` ends with a one-line offer.
-- **Read `ACCESSIBILITY.md` first** when it exists and the work touches UI. After an audit, walk or fix, update it; a change that closes or opens a gap also updates the statement, once one exists (the first walk drafts it).
+- **Read `ACCESSIBILITY.md` first** when it exists and the work touches UI. After an audit, walk or fix, update it; a change that closes or opens a gap also updates the statement, once one exists (the first walk drafts it); with `docs.statementInRepo` false, tell the statement owner (`docs.statement`) instead.
 - **Keep raw output out of git.** `docs.rawOutput` goes in `.gitignore`.
 - **Law is guidance.** Law files say "guidance, not legal advice"; word the kit's own choices as recommendations, and "to verify" for anything unconfirmed.

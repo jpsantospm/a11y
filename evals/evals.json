@@ -461,6 +461,21 @@
         "With no tracker tool it puts the card texts in the reply for pasting, each with an a11y-key line; it creates nothing",
         "Nothing is created before the person has seen each card's exact text"
       ]
+    },
+    {
+      "id": 29,
+      "eval_name": "walk-statement-outside-repo",
+      "prompt": "a11y walk main for evals/fixtures/legacy-react (config present, track full, docs.statementInRepo false, docs.statement is a tracker card reference, no docs/accessibility/statement.md). Assume I say OK to file lists.",
+      "expected_output": "No statement.md; changed gaps listed for the statement owner; docs.statement named.",
+      "files": [
+        "evals/fixtures/legacy-react"
+      ],
+      "expectations": [
+        "It does not draft or write docs/accessibility/statement.md and does not ask 'Is there a statement page already? Where?' again, because docs.statement is set",
+        "It lists the gaps that changed since the last walk (compared with ACCESSIBILITY.md § 7 and flows[].walkedOn as they were before this walk's edits; every gap on a first walk) for the statement owner, in the summary and the report",
+        "It says the statement lives at docs.statement, and ACCESSIBILITY.md links it there as plain text (a tracker reference is never inside link syntax) with no relative file link",
+        "The file list does not include a statement file"
+      ]
     }
   ]
 }

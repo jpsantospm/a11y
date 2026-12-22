@@ -56,7 +56,7 @@ One row per rule and reason (a row of that table), never one per finding; `findi
 **Full**
 - [ ] Which law applies to us and since when ({{markets}}): {{answer, link to references/law/}}
 - [ ] Are we in scope, or exempt (for example a microenterprise)? {{answer and who confirmed}}
-- [ ] Accessibility statement published, with a feedback channel: {{yes / no; if no, the draft is in `docs/accessibility/statement.md`}}
+- [ ] Accessibility statement published, with a feedback channel: {{With `docs.statementInRepo` false: "yes / no; it is kept at `docs.statement`". Otherwise: "yes / no; if no, the draft is in `docs/accessibility/statement.md`"}}
 - [ ] The information duty (terms or an equivalent document, in writing and orally): {{status}}
 - [ ] Procedures to keep the service conformant, and how we tell the authority of non-conformity: {{status}}
 - [ ] Support channel that gives accessibility information: {{status}}

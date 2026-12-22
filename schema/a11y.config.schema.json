@@ -494,7 +494,13 @@
           "default": "docs/accessibility"
         },
         "statement": {
-          "type": "string"
+          "type": "string",
+          "description": "Where the accessibility statement lives outside the code: a URL (the published page, which may cover several apps) or a tracker card reference while it is being decided. Free text. Required on Full and on Middle with statementRequired when statementInRepo is false."
+        },
+        "statementInRepo": {
+          "type": "boolean",
+          "default": true,
+          "description": "true (default): walk drafts <docs.dir>/statement.md and release edits it. false: the statement is kept elsewhere (docs.statement); walk and release never write a file for it, they hand the changes to whoever owns it."
         },
         "rawOutput": {
           "type": "string",
