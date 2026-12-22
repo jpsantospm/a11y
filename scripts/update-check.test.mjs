@@ -488,6 +488,16 @@ test('no GitHub slug: the pin-only line says "Pinned", the skill line says "Inst
   assert.match(out, /npx -y git\+https:\/\/git\.example\.com\/team\/a11y\.git#b{40} a11y ci/);
 });
 
+test('no GitHub slug (a git+ssh fork): the audits note has no link', async () => {
+  const projectDir = dir();
+  const source = 'git+ssh://git@git.example.com/team/a11y.git';
+  writeFileSync(join(projectDir, 'skills-lock.json'), lock({ source, commit: A }));
+  writeFileSync(join(projectDir, 'a11y.config.json'), JSON.stringify({ kit: { commit: A, source } }));
+  const out = await updateCheck(base({ projectDir, lsRemote: async () => B }));
+  assert.match(out, /Refused by the skills\.sh audits\? See "Audits on skills\.sh" in the kit's README\./);
+  assert.doesNotMatch(out, /#audits-on-skillssh/);
+});
+
 // The installed skill (A, in the lock) against the pin (B, in the config): the compare API says whether the pin is ahead of the skill.
 const pinned = ({ global = false } = {}) => {
   const projectDir = dir();

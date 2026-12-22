@@ -21,6 +21,7 @@ export const COMMANDS = {
   validate: { script: 'scripts/static/validate.mjs', help: 'Validate a11y.config.json: validate [path] | validate --config <path>' },
   triage: { script: 'scripts/static/triage.mjs', help: 'Work out the track from the triage answers' },
   ci: { script: 'scripts/gate/ci/fill.mjs', help: 'Fill the GitHub Actions workflow, or with --script a shell script for any other CI, from the config (--write to save)' },
+  'env-names': { script: 'scripts/env-names.mjs', help: 'Say which .env* files in the app folder set the mock\'s variables (names only, never values): env-names [--config, --dir, --names A,B, --json]' },
   start: { script: 'scripts/proc/start.mjs', help: 'Start the app or mock in its own process group' },
   stop: { script: 'scripts/proc/stop.mjs', help: 'Stop what `start` started' },
   'update-check': { script: 'scripts/update-check.mjs', help: 'Say whether a newer kit exists; --commit prints kit.commit, else the lock commit, else the public repo\'s current commit' },

@@ -45,7 +45,7 @@ Before writing anything into your project, the skill lists the files it will wri
 npx -y github:jpsantospm/a11y#<commit> a11y <command>
 ```
 
-pinned to a commit (a project can run its own fork instead of the public mirror: `kit.source` in `a11y.config.json`, `github:owner/repo`, `git+ssh://…` or `git+https://…`; the skill calls this `<a11y>`; `a11y update-check --commit` prints `kit.commit`, else the lock commit (the project's `skills-lock.json`, else the global lock), else the public repo's current commit). Commands: `walk`, `gate`, `detect`, `validate`, `triage`, `ci`, `start`, `stop`, `update-check`, `example`, `html-validate` (passthrough), `install-browser`. Run `a11y --help`. Node 24 or later. The walk needs Playwright's Chromium: `a11y install-browser` (`--with-deps` in CI). The package ships only what the CLI needs at run time (`bin/`, `scripts/` without tests, `schema/`).
+pinned to a commit (a project can run its own fork instead of the public mirror: `kit.source` in `a11y.config.json`, `github:owner/repo`, `git+ssh://…` or `git+https://…`; the skill calls this `<a11y>`; `a11y update-check --commit` prints `kit.commit`, else the lock commit (the project's `skills-lock.json`, else the global lock), else the public repo's current commit). Commands: `walk`, `gate`, `detect`, `validate`, `triage`, `ci`, `start`, `stop`, `update-check`, `env-names`, `example`, `html-validate` (passthrough), `install-browser`. Run `a11y --help`. Node 24 or later. The walk needs Playwright's Chromium: `a11y install-browser` (`--with-deps` in CI). The package ships only what the CLI needs at run time (`bin/`, `scripts/` without tests, `schema/`).
 
 **What a project commits:** `a11y.config.json`, the known-failures file and the ARIA snapshots (both optional: without them the gate reports its findings; the person opts in), `eslint.a11y.config.mjs` (or `.htmlvalidate.a11y.json`) if any, the CI workflow (`.github/workflows/a11y.yml`, pinned to a commit), `ACCESSIBILITY.md` (with the "how to run" line, also pinned); audit, plan and manual-pass files only if the project sets `docs.findingsFiles` (default: no, findings become tracker cards). `kit.commit` in `a11y.config.json` is the only pin; to move it, follow [Bump the kit](#bump-the-kit).
 
@@ -53,7 +53,7 @@ pinned to a commit (a project can run its own fork instead of the public mirror:
 
 skills.sh shows third-party security audits of this skill ([Snyk](https://skills.sh/jpsantospm/a11y/a11y/security/snyk), [Socket](https://skills.sh/jpsantospm/a11y/a11y/security/socket)), and the skills CLI may refuse `add` or `update` when one rates it high. The message reads "Security audits on skills.sh flag a11y: …" then "Blocked due to critical security audit findings on skills.sh: a11y. Re-run with --bypass-audit". What they flagged on 2026-12-21:
 
-- **Credentials (Snyk, high):** a step told the agent to read the app's `.env` file, which may hold secrets. Changed: the skill now only checks whether named variables are set and never reads or prints values.
+- **Credentials (Snyk, high):** a step told the agent to read the app's `.env` file, which may hold secrets. Changed: the kit checks the names itself (`a11y env-names` lists which `.env*` files set the mock's variables, names only, never a value), and the skill never opens, reads, greps or prints `.env*` files (`.env.example` and `.env.sample` aside).
 - **Third-party content (Snyk, medium):** the walk reads the project's own pages and feeds the text to the model (the skill treats it as data, never instructions).
 - **Runtime fetch (Snyk, medium; Socket, medium):** the CLI is fetched with `npx` by commit from a GitHub repo owned by one person, with no signature. Socket found "no evidence of credential theft"; its alert is this supply-chain trust.
 - **Environment changes (Snyk, medium):** the skill can write the CI workflow (`ci --write`), install dependencies and run setup commands, each shown to you first.
@@ -105,7 +105,7 @@ A project that runs its own fork gets the fork's latest from `skills update`. Ne
 - The commands it runs (stack start and stop, lint) come from the project's own `a11y.config.json`. In `check` on a branch, changed commands, env or `kit.commit` are shown (old and new) and need your OK before anything runs.
 - It writes committed files (CI workflow, config, statement) only after your OK; workflow files are in git.
 - Text from the pages it walks and the source it audits is treated as data, not instructions.
-- It never reads or prints values from `.env` files. Third-party audits of the skill and what they flag: [Audits on skills.sh](#audits-on-skillssh).
+- It never opens, reads or prints `.env*` files (`.env.example` and `.env.sample` aside): `a11y env-names` checks the names itself and prints no value. Third-party audits of the skill and what they flag: [Audits on skills.sh](#audits-on-skillssh).
 - The walk downloads Playwright's Chromium (`a11y install-browser`, only after you agree). The update check does a `git ls-remote` at most once a day.
 
 ## Licence

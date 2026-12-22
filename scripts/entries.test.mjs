@@ -23,6 +23,7 @@ const RUNS = {
   validate: { args: ['/nonexistent/a11y.config.json'], code: 1 },
   triage: { args: [], code: 1 },
   ci: { args: ['--bogus'], code: 1 },
+  'env-names': { args: ['--bogus'], code: 2 },
   start: { args: ['--bogus'], code: 2 },
   stop: { args: [], code: 2 },
   'update-check': { args: ['--commit'], code: 0, cwd: pinned },
