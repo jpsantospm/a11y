@@ -520,7 +520,8 @@ const DIALOG_HARD_CAP_MS = 4000; // absolute bound from the start, so a late-ope
  */
 async function steadyState(page, read) {
   const readOrThrow = () => read().catch((cause) => { throw new Error('the page navigated during the dialog check', { cause }); });
-  const key = (r) => JSON.stringify(r);
+  // Only the fields that define the state are compared; the descriptors (`seen`) say what was read and may differ without the state changing.
+  const key = (r) => JSON.stringify({ open: r.open, focusInside: r.focusInside, openerFocused: r.openerFocused });
   const t0 = Date.now();
   let last = await readOrThrow();
   let changedAt = t0;
@@ -546,28 +547,67 @@ const DIALOG_SEL = '[role=dialog],[role=alertdialog],dialog[open],[aria-modal=tr
 export async function checkDialog(page, ctx, { opener } = {}) {
   await ensureVis(page);
   const f = (rule, wcag, severity, message, target = 'dialog') => makeFinding(ctx, { source: SOURCE.DIALOG, rule, wcag, severity, target, message });
-  const state = () => page.evaluate(([sel, ov]) => {
+  // `describe`: also say what was read (one extra read after the state is steady, not on every poll).
+  const read = (describe) => page.evaluate(([sel, ov, withSeen]) => {
     const vis = window.__a11yVis;
-    const d = [...document.querySelectorAll(sel)].find((e) => vis(e) && !e.closest(ov));
-    return { open: !!d, focusInside: !!d && d.contains(document.activeElement) };
-  }, [DIALOG_SEL, DEV_OVERLAY_SELECTOR]);
+    // One short description of an element, for the finding's message (not for the state compared). `short` (the others in the list) leaves out role, aria-modal, the shadow host / iframe note and (when there is a name) the id and class, and clips the name at 20, so three of them fit the 300 characters summary.md keeps; tokens (tag, id, class) are clipped at 30.
+    const describeEl = (e, short = false) => {
+      const nameMax = short ? 20 : 40;
+      if (!e) return 'nothing';
+      if (e === document.body) return 'body';
+      const squash = (t) => (t || '').replace(/\s+/g, ' ').trim();
+      const label = squash((e.getAttribute('aria-labelledby') || '').split(/\s+/).map((i) => document.getElementById(i)?.textContent).filter(Boolean).join(' ')) || squash(e.getAttribute('aria-label')) || squash(e.textContent);
+      const token = (t) => (t.length > 30 ? `${t.slice(0, 29)}…` : t);
+      const attrs = [!short && e.getAttribute('role') && `role=${e.getAttribute('role')}`, !short && e.getAttribute('aria-modal') && `aria-modal=${e.getAttribute('aria-modal')}`, (!short || !label) && e.id && `#${token(e.id)}`, (!short || !label) && !e.id && typeof e.className === 'string' && e.className.trim() && `.${token(e.className.trim().split(/\s+/)[0])}`].filter(Boolean);
+      const kind = short ? '' : e.shadowRoot ? ' [shadow host]' : /^iframe$/i.test(e.tagName) ? ' [iframe]' : '';
+      return `<${token(e.tagName.toLowerCase())}${attrs.length ? ' ' + attrs.join(' ') : ''}${label ? ` "${label.length > nameMax ? label.slice(0, nameMax) + '…' : label}"` : ''}${kind}>`;
+    };
+    const all = [...document.querySelectorAll(sel)].filter((e) => vis(e) && !e.closest(ov));
+    const d = all[0];
+    const a = document.activeElement;
+    const inner = a?.shadowRoot?.activeElement;
+    return {
+      open: !!d, focusInside: !!d && d.contains(a),
+      ...(withSeen ? { seen: { dialog: d ? describeEl(d) : null, focus: describeEl(a) + (inner ? ` (inside it: ${describeEl(inner)})` : ''), others: all.slice(1, 4).map((e) => describeEl(e, true)), count: all.length } } : {}),
+    };
+  }, [DIALOG_SEL, DEV_OVERLAY_SELECTOR, !!describe]);
+  const state = () => read(false);
+  // What the kit saw, for the message. The count and the OTHER dialogs come first: summary.md clips a message at 300 characters, and they are the clue that is hardest to guess.
+  const seenText = (s) => {
+    if (!s) return '';
+    if (s.moved) return ' (focus moved after the check)'; // never print a description that contradicts the verdict
+    const parts = [];
+    if (s.count > 1) parts.push(`${s.count} visible dialogs; others: ${s.others.join(', ')}${s.count > 4 ? ', …' : ''}`);
+    if (s.dialog) parts.push(`checked: ${s.dialog}`);
+    parts.push(`focus on: ${s.focus}`);
+    return ` (${parts.join('; ')})`;
+  };
   const before = await steadyState(page, state);
   if (!before.state.open) {
     if (before.closedAfterMs !== null) return [f('dialog-closed-itself', ['4.1.2'], SEVERITY.NEEDS_HUMAN, `Dialog was open, then closed by itself ${before.closedAfterMs} ms later with no key pressed: confirm by hand that this is intended`)];
     return [f('dialog-not-found', ['4.1.2'], SEVERITY.NEEDS_HUMAN, 'Step says a dialog is open but no visible dialog element (role=dialog, dialog[open], aria-modal) was found')];
   }
   const out = [];
-  if (before.unsettled) out.push(f('dialog-focus-unsettled', ['2.4.3'], SEVERITY.NEEDS_HUMAN, `Dialog focus kept moving for ${(before.elapsedMs / 1000).toFixed(1)} s and never settled: confirm by hand where focus is`));
-  else if (!before.state.focusInside) out.push(f('dialog-focus-not-inside', ['2.4.3'], severityFor(['2.4.3'], ctx.target), 'Dialog is open but keyboard focus is outside it'));
+  // The describing read comes after the steady one; if focus moved in between, say so instead of describing a state the verdict does not match.
+  const seen = !before.unsettled && before.state.focusInside ? null : await (async () => {
+    const r = await read(true);
+    return before.unsettled ? r.seen : { ...r.seen, moved: !r.open || r.focusInside };
+  })();
+  if (before.unsettled) out.push(f('dialog-focus-unsettled', ['2.4.3'], SEVERITY.NEEDS_HUMAN, `Dialog focus kept moving for ${(before.elapsedMs / 1000).toFixed(1)} s and never settled: confirm by hand where focus is${seenText(seen)}`));
+  else if (!before.state.focusInside) out.push(f('dialog-focus-not-inside', ['2.4.3'], severityFor(['2.4.3'], ctx.target), `Dialog is open but keyboard focus is outside it${seenText(seen)}`));
   await page.keyboard.press('Escape');
   const openerFocused = () => (opener ? opener.evaluate((el) => el === document.activeElement).catch(() => false) : Promise.resolve(false));
+  const whereFocusWent = async () => { // as `seen` above: the opener having focus now contradicts the verdict, so say that instead
+    const r = await read(true);
+    return !r.open && !(await openerFocused()) ? ` (focus on: ${r.seen.focus})` : ' (focus moved after the check)';
+  };
   const after = (await steadyState(page, async () => ({ ...(await state()), openerFocused: await openerFocused() }))).state;
   if (after.open) {
     out.push(f('dialog-esc-does-not-close', [], severityFor([], ctx.target), 'Esc does not close the dialog (a visible close control must exist: confirm by hand)'));
     return out;
   }
   if (!opener) out.push(f('dialog-focus-return-unknown', ['2.4.3'], SEVERITY.NEEDS_HUMAN, 'Dialog was not opened by a click step, so where focus should return is unknown'));
-  else if (!after.openerFocused) out.push(f('dialog-focus-not-returned', ['2.4.3'], severityFor(['2.4.3'], ctx.target), 'After Esc, focus did not return to the control that opened the dialog'));
+  else if (!after.openerFocused) out.push(f('dialog-focus-not-returned', ['2.4.3'], severityFor(['2.4.3'], ctx.target), `After Esc, focus did not return to the control that opened the dialog${await whereFocusWent()}`));
   if (opener) { await opener.click().catch(() => {}); await steadyState(page, state); }
   return out;
 }

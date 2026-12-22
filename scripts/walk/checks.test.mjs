@@ -288,6 +288,86 @@ test('dialog check: reads the steady focus state, not one early reading', async 
   assert.ok(has(await run(lateDialog(0, 300)), 'dialog-focus-not-inside')); // lands, then pulled out
 });
 
+test('dialog check: the focus finding names the dialog checked, where focus is and the other visible dialogs', async (t) => {
+  if (skip) return t.skip(skip);
+  const two = `<body><div role="dialog" aria-label="Cookie notice"><p>We use cookies</p></div><button id="o">Open</button><section id="d" role="dialog" aria-label="Details" hidden><button id="x">Close</button></section><script>
+    o.onclick=()=>{d.hidden=false;o.focus()};
+    document.addEventListener('keydown',e=>{if(e.key==='Escape'){d.hidden=true;o.focus()}});
+  </script></body>`;
+  const run = (html) => withPage(html, async (p) => { const o = p.getByRole('button', { name: 'Open' }); await o.click(); return checkDialog(p, ctx, { opener: o }); });
+  const f = has(await run(two), 'dialog-focus-not-inside');
+  assert.match(f.message, /\(2 visible dialogs; others: <section "Details">; checked: <div role=dialog "Cookie notice">; focus on: <button #o "Open">\)/);
+  const g = has(await run(two.replace('o.focus()};', 'o.blur()};')), 'dialog-focus-not-inside');
+  assert.match(g.message, /focus on: body/);
+  assert.doesNotMatch(g.id, /body|Cookie/); // the id does not carry the description
+});
+
+test('dialog check: the count and the other dialogs come first and fit the 300 characters summary.md keeps, with long class names and four dialogs', async (t) => {
+  if (skip) return t.skip(skip);
+  const long = 'tailwind-very-long-utility-class-name-that-goes-on-and-on';
+  const dlg = (n) => `<my-very-long-custom-element-name-for-a-dialog-${n} class="${long}${n}" role="dialog" aria-label="Dialog number ${n} with a quite long accessible name">x</my-very-long-custom-element-name-for-a-dialog-${n}>`;
+  const html = `<body>${[1, 2, 3, 4].map(dlg).join('')}<button id="o">Open</button><script>o.onclick=()=>o.focus()</script></body>`;
+  const f = has(await withPage(html, async (p) => { const o = p.getByRole('button', { name: 'Open' }); await o.click(); return checkDialog(p, ctx, { opener: o }); }), 'dialog-focus-not-inside');
+  const head = f.message.slice(0, f.message.indexOf('; checked:'));
+  assert.match(head, /\(4 visible dialogs; others: /);
+  assert.equal(head.split(', <').length, 3); // the three others, none repeated from "checked"
+  assert.ok(!head.includes('number 1'), 'the checked dialog is not in the others list');
+  assert.ok(head.length < 300, `others list ends at ${head.length}`);
+  assert.ok(!/class-name-that-goes-on-and-on1/.test(f.message), 'tokens are capped at 30 characters');
+  assert.ok(!head.includes('.tailwind'), 'a named other has no class');
+  assert.ok(!/for-a-dialog-[234]/.test(head), 'tag names are capped at 30 characters');
+  assert.ok(!/\[(shadow host|iframe)\]/.test(head), 'the short form has no kind suffix');
+});
+
+test('dialog check: a name that changes while focus stays outside is "not inside", not "unsettled" (descriptors are not state)', async (t) => {
+  if (skip) return t.skip(skip);
+  const html = `<body><button id="o">Open</button><div id="d" role="dialog" aria-label="n0" hidden>Panel</div><script>
+    let n=0;o.onclick=()=>{d.hidden=false;setInterval(()=>d.setAttribute('aria-label','n'+(++n)),100)};
+    document.addEventListener('keydown',e=>{if(e.key==='Escape'){d.hidden=true;o.focus()}});
+  </script></body>`;
+  const r = await withPage(html, async (p) => { const o = p.getByRole('button', { name: 'Open' }); await o.click(); return checkDialog(p, ctx, { opener: o }); });
+  assert.ok(has(r, 'dialog-focus-not-inside'));
+  assert.ok(!has(r, 'dialog-focus-unsettled'));
+});
+
+test('dialog check: the name comes from aria-labelledby before aria-label, whitespace collapsed', async (t) => {
+  if (skip) return t.skip(skip);
+  const html = `<body><h2 id="h">Edit
+     profile</h2><div role="dialog" aria-label="Wrong" aria-labelledby="h">x</div><button id="o">Open</button></body>`;
+  const f = has(await withPage(html, async (p) => { const o = p.getByRole('button', { name: 'Open' }); await o.click(); return checkDialog(p, ctx, { opener: o }); }), 'dialog-focus-not-inside');
+  assert.match(f.message, /checked: <div role=dialog "Edit profile">/);
+});
+
+// A page whose describing read (the one with `true` as its third argument, made after the steady read) first runs `before` in the page: focus moves exactly in the gap, with no timer to race.
+const moveBeforeDescribe = (p, before) => new Proxy(p, { get(tg, k) { if (k === 'evaluate') return async (fn, arg) => { if (Array.isArray(arg) && arg[2] === true) await tg.evaluate(before); return tg.evaluate(fn, arg); }; const v = tg[k]; return typeof v === 'function' ? v.bind(tg) : v; } });
+const runMoved = (html, before) => withPage(html, async (p) => { const o = p.getByRole('button', { name: 'Open' }); await o.click(); return checkDialog(moveBeforeDescribe(p, before), ctx, { opener: o }); });
+
+test('dialog check: not-returned names where focus went, with a space before the parenthesis', async (t) => {
+  if (skip) return t.skip(skip);
+  const html = `<body><button id="o">Open</button><div id="d" role="dialog" aria-label="D" hidden><button id="x">Close</button></div><script>
+    o.onclick=()=>{d.hidden=false;x.focus()};
+    document.addEventListener('keydown',e=>{if(e.key==='Escape'){d.hidden=true}});
+  </script></body>`;
+  const f = has(await withPage(html, async (p) => { const o = p.getByRole('button', { name: 'Open' }); await o.click(); return checkDialog(p, ctx, { opener: o }); }), 'dialog-focus-not-returned');
+  assert.equal(f.message, 'After Esc, focus did not return to the control that opened the dialog (focus on: body)');
+});
+
+test('dialog check: focus that moves after the steady read is said so, never described as the verdict', async (t) => {
+  if (skip) return t.skip(skip);
+  const outside = `<body><button id="o">Open</button><div id="d" role="dialog" aria-label="D" hidden><button id="x">Close</button></div><script>
+    o.onclick=()=>{d.hidden=false;o.focus()};
+    document.addEventListener('keydown',e=>{if(e.key==='Escape'){d.hidden=true;o.focus()}});
+  </script></body>`;
+  const f = has(await runMoved(outside, () => document.getElementById('x').focus()), 'dialog-focus-not-inside');
+  assert.equal(f.message, 'Dialog is open but keyboard focus is outside it (focus moved after the check)');
+  const notReturned = `<body><button id="o">Open</button><div id="d" role="dialog" aria-label="D" hidden><button id="x">Close</button></div><script>
+    o.onclick=()=>{d.hidden=false;x.focus()};
+    document.addEventListener('keydown',e=>{if(e.key==='Escape'){d.hidden=true}});
+  </script></body>`;
+  const g = has(await runMoved(notReturned, () => document.getElementById('o').focus()), 'dialog-focus-not-returned');
+  assert.equal(g.message, 'After Esc, focus did not return to the control that opened the dialog (focus moved after the check)');
+});
+
 // A dialog driven by a script: `open` runs on click, `esc` on Escape (default: close and focus the opener).
 const scriptedDialog = (open, esc = "d.hidden=true;o.focus()") => `<body><button id="o">Open</button><div id="d" role="dialog" aria-label="D" hidden><button id="x">Close</button></div><script>
   const T=(ms,fn)=>setTimeout(fn,ms);
