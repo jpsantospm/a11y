@@ -91,6 +91,8 @@ export const RULE_REASONS = Object.freeze({
   'clipped-text-zoom200': 'is any text lost at 200% zoom',
   'text-spacing-clipped': 'is any text lost with WCAG text spacing',
   'dialog-not-found': 'is a dialog really open',
+  'dialog-closed-itself': 'was the dialog meant to close by itself',
+  'dialog-focus-unsettled': 'does focus settle inside the dialog',
   'dialog-focus-return-unknown': 'does focus return to the opener on close',
 });
 

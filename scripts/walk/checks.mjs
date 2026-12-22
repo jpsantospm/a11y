@@ -504,6 +504,39 @@ export async function checkSpacing(page, ctx) {
   return r.newlyClipped.map((c) => makeFinding(ctx, { source: SOURCE.SPACING, rule: 'text-spacing-clipped', wcag: ['1.4.12'], severity: SEVERITY.NEEDS_HUMAN, target: c, message: 'Text looks clipped once WCAG 1.4.12 text spacing is applied (a heuristic: confirm by hand)' }));
 }
 
+const DIALOG_POLL_MS = 50; // how often the dialog state is read
+const DIALOG_STEADY_MS = 500; // a reading must hold this long to count as the dialog's state
+const DIALOG_MAX_MS = 2000; // how long a dialog is given to settle once it has been seen open
+const DIALOG_HARD_CAP_MS = 4000; // absolute bound from the start, so a late-opening dialog still gets its steady window
+
+/**
+ * Read `read()` every DIALOG_POLL_MS until the reading has not changed for DIALOG_STEADY_MS.
+ * An app may move focus in late (after an open transition) or pull it out again, so one read is a coin flip.
+ * The DIALOG_MAX_MS budget starts when the dialog is first seen open (or at the start if it never is), with DIALOG_HARD_CAP_MS from the start as the bound.
+ * If the reading is still changing when the budget ends, `unsettled` is true and `state` is the last reading.
+ * `closedAfterMs`: the dialog was seen open and then closed, this long after it was first seen open.
+ * A failed read (the page navigated away) is rethrown with a clear message.
+ * @returns {Promise<{ state: any, unsettled: boolean, elapsedMs: number, closedAfterMs: number | null }>}
+ */
+async function steadyState(page, read) {
+  const readOrThrow = () => read().catch((cause) => { throw new Error('the page navigated during the dialog check', { cause }); });
+  const key = (r) => JSON.stringify(r);
+  const t0 = Date.now();
+  let last = await readOrThrow();
+  let changedAt = t0;
+  let openedAt = last.open ? t0 : null;
+  for (;;) {
+    const now = Date.now();
+    const closedAfterMs = openedAt !== null && !last.open ? changedAt - openedAt : null;
+    if (now - changedAt >= DIALOG_STEADY_MS) return { state: last, unsettled: false, elapsedMs: now - t0, closedAfterMs };
+    if (now - t0 >= DIALOG_HARD_CAP_MS || now - (openedAt ?? t0) >= DIALOG_MAX_MS) return { state: last, unsettled: true, elapsedMs: now - t0, closedAfterMs };
+    await page.waitForTimeout(DIALOG_POLL_MS);
+    const cur = await readOrThrow();
+    if (key(cur) !== key(last)) { last = cur; changedAt = Date.now(); }
+    if (cur.open && openedAt === null) openedAt = Date.now();
+  }
+}
+
 const DIALOG_SEL = '[role=dialog],[role=alertdialog],dialog[open],[aria-modal=true]';
 
 /**
@@ -518,20 +551,24 @@ export async function checkDialog(page, ctx, { opener } = {}) {
     const d = [...document.querySelectorAll(sel)].find((e) => vis(e) && !e.closest(ov));
     return { open: !!d, focusInside: !!d && d.contains(document.activeElement) };
   }, [DIALOG_SEL, DEV_OVERLAY_SELECTOR]);
-  const before = await state();
-  if (!before.open) return [f('dialog-not-found', ['4.1.2'], SEVERITY.NEEDS_HUMAN, 'Step says a dialog is open but no visible dialog element (role=dialog, dialog[open], aria-modal) was found')];
+  const before = await steadyState(page, state);
+  if (!before.state.open) {
+    if (before.closedAfterMs !== null) return [f('dialog-closed-itself', ['4.1.2'], SEVERITY.NEEDS_HUMAN, `Dialog was open, then closed by itself ${before.closedAfterMs} ms later with no key pressed: confirm by hand that this is intended`)];
+    return [f('dialog-not-found', ['4.1.2'], SEVERITY.NEEDS_HUMAN, 'Step says a dialog is open but no visible dialog element (role=dialog, dialog[open], aria-modal) was found')];
+  }
   const out = [];
-  if (!before.focusInside) out.push(f('dialog-focus-not-inside', ['2.4.3'], severityFor(['2.4.3'], ctx.target), 'Dialog is open but keyboard focus is outside it'));
+  if (before.unsettled) out.push(f('dialog-focus-unsettled', ['2.4.3'], SEVERITY.NEEDS_HUMAN, `Dialog focus kept moving for ${(before.elapsedMs / 1000).toFixed(1)} s and never settled: confirm by hand where focus is`));
+  else if (!before.state.focusInside) out.push(f('dialog-focus-not-inside', ['2.4.3'], severityFor(['2.4.3'], ctx.target), 'Dialog is open but keyboard focus is outside it'));
   await page.keyboard.press('Escape');
-  await page.waitForTimeout(200);
-  const after = await state();
+  const openerFocused = () => (opener ? opener.evaluate((el) => el === document.activeElement).catch(() => false) : Promise.resolve(false));
+  const after = (await steadyState(page, async () => ({ ...(await state()), openerFocused: await openerFocused() }))).state;
   if (after.open) {
     out.push(f('dialog-esc-does-not-close', [], severityFor([], ctx.target), 'Esc does not close the dialog (a visible close control must exist: confirm by hand)'));
     return out;
   }
   if (!opener) out.push(f('dialog-focus-return-unknown', ['2.4.3'], SEVERITY.NEEDS_HUMAN, 'Dialog was not opened by a click step, so where focus should return is unknown'));
-  else if (!(await opener.evaluate((el) => el === document.activeElement).catch(() => false))) out.push(f('dialog-focus-not-returned', ['2.4.3'], severityFor(['2.4.3'], ctx.target), 'After Esc, focus did not return to the control that opened the dialog'));
-  if (opener) { await opener.click().catch(() => {}); await page.waitForTimeout(200); }
+  else if (!after.openerFocused) out.push(f('dialog-focus-not-returned', ['2.4.3'], severityFor(['2.4.3'], ctx.target), 'After Esc, focus did not return to the control that opened the dialog'));
+  if (opener) { await opener.click().catch(() => {}); await steadyState(page, state); }
   return out;
 }
 
