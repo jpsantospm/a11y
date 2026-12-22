@@ -18,12 +18,12 @@ test('diffLines caps long diffs', () => {
 });
 
 test('snapshotPath: per width only when a width is given', () => {
-  assert.equal(snapshotPath('s', 'home', 'nav'), join('s', 'home', 'nav.yml'));
-  assert.equal(snapshotPath('s', 'home', 'nav', 320), join('s', 'home', 'nav-320.yml'));
+  assert.equal(snapshotPath('s', 'home', 'nav'), join('s', 'home', 'nav.aria.yml'));
+  assert.equal(snapshotPath('s', 'home', 'nav', 320), join('s', 'home', 'nav-320.aria.yml'));
 });
 
 test('compareSnapshot: missing, created, same, changed, updated', () => {
-  const file = join(mkdtempSync(join(tmpdir(), 'snap-')), 'f', 'a.yml');
+  const file = join(mkdtempSync(join(tmpdir(), 'snap-')), 'f', 'a.aria.yml');
   assert.equal(compareSnapshot(file, '- a').status, 'missing');
   assert.equal(compareSnapshot(file, '- a', { update: true }).status, 'created');
   assert.equal(readFileSync(file, 'utf8'), '- a\n');
@@ -37,7 +37,7 @@ test('compareSnapshot: missing, created, same, changed, updated', () => {
 
 test('snapshotFinding: required, structure, WCAG 1.3.1 and 4.1.2; the id does not depend on what was seen', () => {
   const ctx = { flow: 'home', checkpoint: 'nav', width: 1280 };
-  const base = { name: 'nav', target: 'getByRole("navigation")', file: 'x.yml', status: 'changed', diff: '- a\n+ b' };
+  const base = { name: 'nav', target: 'getByRole("navigation")', file: 'x.aria.yml', status: 'changed', diff: '- a\n+ b' };
   const a = snapshotFinding(ctx, { ...base, diff: '- a\n+ b' }), b = snapshotFinding(ctx, { ...base, diff: '- a\n+ c' });
   assert.deepEqual([a.rule, a.source, a.severity, a.wcag], ['aria-snapshot-changed', 'structure', 'required', ['1.3.1', '4.1.2']]);
   assert.equal(a.id, b.id);
@@ -49,16 +49,16 @@ test('SNAPSHOT_STATUS is frozen', () => {
   assert.equal(SNAPSHOT_STATUS.CHANGED, 'changed');
 });
 
-test('orphanSnapshots: yml files no step of the flow produces', () => {
+test('orphanSnapshots: aria.yml files no step of the flow produces', () => {
   const dir = mkdtempSync(join(tmpdir(), 'snap-'));
   mkdirSync(join(dir, 'home'));
-  for (const f of ['nav.yml', 'region-320.yml', 'region-1280.yml', 'old.yml', 'region-768.yml', 'notes.txt']) writeFileSync(join(dir, 'home', f), '- a\n');
+  for (const f of ['nav.aria.yml', 'region-320.aria.yml', 'region-1280.aria.yml', 'old.aria.yml', 'region-768.aria.yml', 'notes.txt', 'plain.yml']) writeFileSync(join(dir, 'home', f), '- a\n');
   const flow = { id: 'home', steps: [{ goto: '/' }, { ariaSnapshot: { css: 'nav' }, name: 'nav' }, { ariaSnapshot: { css: 'main' }, name: 'region', widths: [320, 1280] }, { scan: 'p' }] };
-  assert.deepEqual(orphanSnapshots(dir, flow).map((f) => f.replace(dir, '')).sort(), ['/home/old.yml', '/home/region-768.yml']);
+  assert.deepEqual(orphanSnapshots(dir, flow).map((f) => f.replace(dir, '')).sort(), ['/home/old.aria.yml', '/home/region-768.aria.yml']);
   assert.deepEqual(orphanSnapshots(dir, { id: 'none', steps: [] }), [], 'no folder, no orphans');
 });
 
-test('hasSnapshotFiles: false for no folder or no .yml, true for a .yml at any depth', async () => {
+test('hasSnapshotFiles: false for no folder or no .aria.yml (a plain .yml is ignored), true for a .aria.yml at any depth', async () => {
   const { mkdtempSync, mkdirSync, writeFileSync } = await import('node:fs');
   const { tmpdir } = await import('node:os');
   const { join } = await import('node:path');
@@ -68,7 +68,9 @@ test('hasSnapshotFiles: false for no folder or no .yml, true for a .yml at any d
   mkdirSync(join(dir, 'flow'));
   writeFileSync(join(dir, 'flow', 'note.txt'), 'x');
   assert.equal(hasSnapshotFiles(dir), false);
-  writeFileSync(join(dir, 'flow', 'nav.yml'), '- a');
+  writeFileSync(join(dir, 'flow', 'plain.yml'), '- a');
+  assert.equal(hasSnapshotFiles(dir), false);
+  writeFileSync(join(dir, 'flow', 'nav.aria.yml'), '- a');
   assert.equal(hasSnapshotFiles(dir), true);
 });
 
@@ -81,7 +83,7 @@ test('snapshotFlagsRefusal: CI refuses --update-snapshots, --prune-snapshots nee
 });
 
 test('missingSnapshotsNote: one info line counting the files with no baseline, null when none', () => {
-  const r = (status) => ({ file: 'x.yml', status });
+  const r = (status) => ({ file: 'x.aria.yml', status });
   assert.equal(missingSnapshotsNote([r('same'), r('skipped')]), null);
   assert.equal(missingSnapshotsNote([r('missing'), r('missing'), r('same')]), '2 ARIA snapshots have no baseline: run with --update-snapshots to create them.');
   assert.equal(missingSnapshotsNote([r('missing')]), '1 ARIA snapshot has no baseline: run with --update-snapshots to create it.');

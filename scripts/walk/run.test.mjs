@@ -211,9 +211,9 @@ test('ariaSnapshot step: --update writes the file, unchanged passes, a rename or
   const first = await run({ updateSnapshots: true });
   assert.deepEqual(first.snapshots.map((s) => s.status), ['created', 'created', 'created']);
   assert.deepEqual((await run({ updateSnapshots: true })).snapshots.map((s) => s.status), ['same', 'same', 'same'], 'unchanged files are reported too');
-  assert.ok(existsSync(join(dir, 'snap', 'main-nav.yml')), 'no widths: one file, from the widest width');
-  assert.ok(existsSync(join(dir, 'snap', 'region-320.yml')) && existsSync(join(dir, 'snap', 'region-1280.yml')));
-  assert.match(readFileSync(join(dir, 'snap', 'main-nav.yml'), 'utf8'), /navigation "Main"[\s\S]*button "Save"/);
+  assert.ok(existsSync(join(dir, 'snap', 'main-nav.aria.yml')), 'no widths: one file, from the widest width');
+  assert.ok(existsSync(join(dir, 'snap', 'region-320.aria.yml')) && existsSync(join(dir, 'snap', 'region-1280.aria.yml')));
+  assert.match(readFileSync(join(dir, 'snap', 'main-nav.aria.yml'), 'utf8'), /navigation "Main"[\s\S]*button "Save"/);
   assert.deepEqual((await run()).findings.filter((f) => f.rule.startsWith('aria-snapshot')), []);
   PAGES['/snap'] = snapPage('Submit', 3);
   const changed = (await run()).findings.filter((f) => f.rule === 'aria-snapshot-changed');
@@ -240,7 +240,7 @@ test('snapshotsOptional: with no snapshot file a missing one is skipped; with on
   assert.equal(existsSync(join(dir, 'snap5')), false, 'nothing is written');
   const alone = await run();
   assert.deepEqual([alone.findings.filter((f) => f.rule.startsWith('aria-snapshot')).length, alone.snapshots.map((s) => s.status)], [0, ['missing', 'missing']]);
-  writeFileSync(join(dir, 'other.yml'), '- a');
+  writeFileSync(join(dir, 'other.aria.yml'), '- a');
   const some = await run({ snapshotsOptional: true });
   assert.deepEqual([some.findings.filter((f) => f.rule.startsWith('aria-snapshot')).length, some.snapshots.map((s) => s.status)], [0, ['missing', 'missing']]);
 });
@@ -262,7 +262,7 @@ test('ariaSnapshot on a hidden region errors the flow and writes no file', async
   const [r] = await walkWithDefaults({ flows, stack: { app: { baseUrl: base } }, docs: { snapshots: dir } }, flows, { only: ['axe'], updateSnapshots: true });
   assert.equal(r.errors[0], '1280px: step 2 (ariaSnapshot {"css":".wide"}): snapshot `wide`: region not visible at 1280px; set `widths`');
   assert.deepEqual(r.snapshots, []);
-  assert.ok(!existsSync(join(dir, 'snap4', 'wide.yml')));
+  assert.ok(!existsSync(join(dir, 'snap4', 'wide.aria.yml')));
 });
 
 test('orphan snapshot files are listed after a walk and deleted only with pruneSnapshots', async (t) => {
@@ -270,16 +270,16 @@ test('orphan snapshot files are listed after a walk and deleted only with pruneS
   PAGES['/snap3'] = '<html lang="en"><head><title>s</title></head><body><main><h1>Home</h1></main></body></html>';
   const dir = mkdtempSync(join(tmpdir(), 'snaps-'));
   mkdirSync(join(dir, 'snap3'));
-  writeFileSync(join(dir, 'snap3', 'old.yml'), '- a\n');
+  writeFileSync(join(dir, 'snap3', 'old.aria.yml'), '- a\n');
   const flows = [{ id: 'snap3', widths: [1280], steps: [{ goto: '/snap3' }, { ariaSnapshot: { css: 'main' }, name: 'main' }, { scan: 'page' }] }];
   const config = { flows, stack: { app: { baseUrl: base } }, docs: { snapshots: dir } };
   const run = (opts) => walkWithDefaults(config, flows, { only: ['axe'], ...opts }).then((r) => r[0]);
   const listed = await run({ updateSnapshots: true });
-  assert.deepEqual(listed.orphans.map((f) => f.slice(-7)), ['old.yml']);
-  assert.ok(existsSync(join(dir, 'snap3', 'old.yml')), 'update alone keeps it');
+  assert.deepEqual(listed.orphans.map((f) => f.slice(-12)), ['old.aria.yml']);
+  assert.ok(existsSync(join(dir, 'snap3', 'old.aria.yml')), 'update alone keeps it');
   const pruned = await run({ updateSnapshots: true, pruneSnapshots: true });
-  assert.ok(!existsSync(join(dir, 'snap3', 'old.yml')));
-  assert.deepEqual(pruned.snapshots.filter((x) => x.status === 'pruned').map((x) => x.file.slice(-7)), ['old.yml']);
+  assert.ok(!existsSync(join(dir, 'snap3', 'old.aria.yml')));
+  assert.deepEqual(pruned.snapshots.filter((x) => x.status === 'pruned').map((x) => x.file.slice(-12)), ['old.aria.yml']);
   assert.deepEqual((await run()).orphans, []);
 });
 

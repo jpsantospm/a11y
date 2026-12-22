@@ -116,14 +116,14 @@ test('sections are separated by one blank line; the closing sentence and the ver
 });
 
 test('written snapshots are listed; the summary line only with --update-snapshots', () => {
-  const snapshotResults = [{ file: 'a.yml', status: 'same' }, { file: 'b.yml', status: 'created' }, { file: 'c.yml', status: 'pruned' }];
+  const snapshotResults = [{ file: 'a.aria.yml', status: 'same' }, { file: 'b.aria.yml', status: 'created' }, { file: 'c.aria.yml', status: 'pruned' }];
   const t = text(judged(), { snapshots: snaps({ results: snapshotResults, update: true }) });
-  assert.match(t, /Snapshot created: b\.yml\nSnapshot pruned: c\.yml\nSnapshots: 1 created, 0 updated, 1 pruned, 1 unchanged\./);
+  assert.match(t, /Snapshot created: b\.aria\.yml\nSnapshot pruned: c\.aria\.yml\nSnapshots: 1 created, 0 updated, 1 pruned, 1 unchanged\./);
   assert.doesNotMatch(text(judged(), { snapshots: snaps({ results: snapshotResults }) }), /unchanged/);
 });
 
 test('no snapshot files: one line, in every mode', () => {
-  const snapshotResults = [{ file: 'docs/a.yml', status: 'skipped' }, { file: 'docs/b.yml', status: 'skipped' }];
+  const snapshotResults = [{ file: 'docs/a.aria.yml', status: 'skipped' }, { file: 'docs/b.aria.yml', status: 'skipped' }];
   for (const v of [judged(), report()]) {
     const t = text(v, { snapshots: snaps({ results: snapshotResults, dir: 'docs/snaps' }) });
     assert.equal(t.match(/No ARIA snapshots in docs\/snaps: snapshot compare skipped \(write them with --update-snapshots\)/g).length, 1);
@@ -132,9 +132,9 @@ test('no snapshot files: one line, in every mode', () => {
 });
 
 test('orphan snapshot files: the same warning in JUDGED and REPORT, with how to delete them', () => {
-  const warning = /Orphan snapshot files \(1\): no step produces them, not failing\. Delete them, or run with --update-snapshots --prune-snapshots\.\n {2}- docs\/old\.yml/;
-  assert.match(text(judged(), { snapshots: snaps({ orphans: ['docs/old.yml'] }) }), warning);
-  assert.match(text(report(), { snapshots: snaps({ orphans: ['docs/old.yml'] }) }), warning);
+  const warning = /Orphan snapshot files \(1\): no step produces them, not failing\. Delete them, or run with --update-snapshots --prune-snapshots\.\n {2}- docs\/old\.aria\.yml/;
+  assert.match(text(judged(), { snapshots: snaps({ orphans: ['docs/old.aria.yml'] }) }), warning);
+  assert.match(text(report(), { snapshots: snaps({ orphans: ['docs/old.aria.yml'] }) }), warning);
 });
 
 test('REPORT: required findings grouped by rule, FOUND last with its tally', () => {
@@ -170,7 +170,7 @@ test('REPORT: snapshot differences keep their own heading, without "not known fa
 });
 
 test('REPORT: the snapshot summary shows with --update-snapshots', () => {
-  const snapshotResults = [{ file: 'a.yml', status: 'created' }];
+  const snapshotResults = [{ file: 'a.aria.yml', status: 'created' }];
   assert.match(text(report(), { snapshots: snaps({ results: snapshotResults, update: true }) }), /Snapshots: 1 created, 0 updated, 0 pruned, 0 unchanged\./);
   assert.doesNotMatch(text(report(), { snapshots: snaps({ results: snapshotResults }) }), /Snapshots:/);
 });
