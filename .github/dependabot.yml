@@ -1,5 +1,5 @@
-# The sample projects under these folders are test fixtures: they list old versions on purpose and are never installed.
-# Skip updates for them, security updates included. The kit's own packages (the root package.json) are not listed, so they still get security updates.
+# Test fixtures list old versions on purpose; one eval installs a copy of evals/fixtures/legacy-react (evals/README.md, case 17).
+# No updates for them, security ones included. The kit's own root package.json is not listed, so it still gets security updates.
 version: 2
 updates:
   - package-ecosystem: npm
