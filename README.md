@@ -2,7 +2,7 @@
 
 An agent skill that helps you make a web project accessible and keep it that way.
 
-> Status: v0.1: usable, not yet tested on a real project.
+> Status: v0.1: being tried on two real projects; expect changes.
 
 ## Try it in 30 seconds
 
