@@ -508,7 +508,7 @@ export async function checkSpacing(page, ctx) {
 
 const DIALOG_POLL_MS = 50; // how often the dialog state is read
 const DIALOG_STEADY_MS = 500; // a reading must hold this long to count as the dialog's state
-const DIALOG_MAX_MS = 2000; // how long a dialog is given to settle once it has been seen open
+const DIALOG_MAX_MS = 2000; // how long a dialog is given to settle once it has been seen open, and to close and hand focus back after Esc
 const DIALOG_HARD_CAP_MS = 4000; // absolute bound from the start, so a late-opening dialog still gets its steady window
 
 /**
@@ -517,21 +517,27 @@ const DIALOG_HARD_CAP_MS = 4000; // absolute bound from the start, so a late-ope
  * The DIALOG_MAX_MS budget starts when the dialog is first seen open (or at the start if it never is), with DIALOG_HARD_CAP_MS from the start as the bound.
  * If the reading is still changing when the budget ends, `unsettled` is true and `state` is the last reading.
  * A steady reading that is not `conclusive` is not returned early: the reading is watched until the budget ends, and returned then if it is still steady.
- * `fromEsc` (the read after Esc): the budget is DIALOG_MAX_MS from the start, whatever opens later, and the steady window starts after the first read, so one slow read is not 500 ms of holding still.
+ * A reading that would be a problem is not conclusive: an app may take focus, close or hand focus back late.
+ * The steady window starts after the first read, so one slow read is not 500 ms of holding still.
+ * `fromEsc` (the read after Esc): the budget is DIALOG_MAX_MS from the start, whatever opens later.
  * `closedAfterMs`: the dialog was seen open and then closed, this long after it was first seen open.
  * `closedHeld`: at some point the dialog read as closed for DIALOG_STEADY_MS.
- * A failed read (the page navigated away) is rethrown with a clear message.
+ * A failed read is rethrown with a message naming the cause (first line), and saying so when it is a navigation.
  * @returns {Promise<{ state: any, unsettled: boolean, elapsedMs: number, closedAfterMs: number | null, closedHeld: boolean }>}
  */
 async function steadyState(page, read, { conclusive = () => true, fromEsc = false } = {}) {
-  const readOrThrow = () => read().catch((cause) => { throw new Error('the page navigated during the dialog check', { cause }); });
+  const readOrThrow = () => read().catch((cause) => {
+    const why = String(cause?.message ?? cause).split('\n')[0].replace(PW_PREFIX, '');
+    // After a navigation the read fails with a destroyed context, or runs in the new page, where the kit's helper is missing.
+    const lead = /context was destroyed|because of a navigation|__a11yVis/.test(why) ? 'the page navigated during the dialog check' : 'the dialog check could not read the page';
+    throw new Error(`${lead}: ${why}`, { cause });
+  });
   const key = (r) => JSON.stringify(r); // `read` here is the state only: the descriptors (`seen`) are read once, after it is steady
   const t0 = Date.now();
   let last = await readOrThrow();
-  const firstRead = Date.now();
-  let changedAt = fromEsc ? firstRead : t0;
+  let changedAt = Date.now();
   let openedAt = last.open ? t0 : null;
-  let closedSince = last.open ? null : firstRead;
+  let closedSince = last.open ? null : changedAt;
   let closedHeld = false;
   for (;;) {
     const now = Date.now();
@@ -614,9 +620,11 @@ async function dialogCheck(page, ctx, { opener, beforeDescribe } = {}) {
     if (more > 0) text += listed ? `, +${more} more` : `; others: +${more} more`;
     return ` (${text}${history})`;
   };
-  const before = await steadyState(page, state);
+  // Open without focus inside is a problem, so it is watched for the whole budget; closed (not found, closed by itself) is decided as soon as it is steady.
+  let wasInside = false;
+  const before = await steadyState(page, async () => { const s = await state(); wasInside ||= s.focusInside; return s; }, { conclusive: (s) => !s.open || s.focusInside });
   if (!before.state.open) {
-    if (before.closedAfterMs !== null) return [f('dialog-closed-itself', ['4.1.2'], SEVERITY.NEEDS_HUMAN, `Dialog was open, then closed by itself ${before.closedAfterMs} ms later with no key pressed: confirm by hand that this is intended`)];
+    if (before.closedAfterMs !== null) return [f('dialog-closed-itself', ['4.1.2'], SEVERITY.NEEDS_HUMAN, `Dialog was open, then closed by itself ${before.closedAfterMs} ms later with no key pressed${wasInside ? '' : ', and focus was never seen inside it'}: confirm by hand that this is intended`)];
     return [f('dialog-not-found', ['4.1.2'], SEVERITY.NEEDS_HUMAN, 'Step says a dialog is open but no visible dialog element (role=dialog, dialog[open], aria-modal) was found')];
   }
   const out = [];
@@ -627,15 +635,15 @@ async function dialogCheck(page, ctx, { opener, beforeDescribe } = {}) {
     const r = await read(true);
     return before.unsettled ? r.seen : { ...r.seen, moved: !r.open || r.focusInside };
   })();
-  const unsettledLead = `Dialog focus kept moving for ${(before.elapsedMs / 1000).toFixed(1)} s and never settled: confirm by hand where focus is`;
+  const unsettledLead = `Dialog focus had not settled after ${(before.elapsedMs / 1000).toFixed(1)} s: confirm by hand where focus is`;
   const insideLead = 'Dialog is open but keyboard focus is outside it';
   if (before.unsettled) out.push(f('dialog-focus-unsettled', ['2.4.3'], SEVERITY.NEEDS_HUMAN, unsettledLead + seenText(seen, unsettledLead)));
   else if (!before.state.focusInside) out.push(f('dialog-focus-not-inside', ['2.4.3'], severityFor(['2.4.3'], ctx.target), insideLead + seenText(seen, insideLead)));
   await takeDialog();
   await markFocusLog(page, 'the dialog check (Esc)');
   await page.keyboard.press('Escape');
-  // One call, which never waits: no match (the opener was removed or hidden on close) is "not focused"; with several, which one should have focus is unknown ('many').
-  const openerFocused = async () => !!opener && await opener.evaluateAll((els) => (els.length > 1 ? 'many' : els[0] !== undefined && els[0] === document.activeElement));
+  // One call, which never waits: no match with focus (also when the opener was removed or hidden on close) is "not focused"; focus on one of several matches does not say it is the opener ('many').
+  const openerFocused = async () => !!opener && await opener.evaluateAll((els) => els.includes(document.activeElement) && (els.length > 1 ? 'many' : true));
   const whereFocusWent = async ({ notReturned = true } = {}) => { // as `seen` above: the opener having focus now contradicts a "not returned" verdict, so say that instead
     const r = await read(true);
     if (r.open) return ' (dialog open again after the check)';
@@ -643,10 +651,10 @@ async function dialogCheck(page, ctx, { opener, beforeDescribe } = {}) {
     await readHistory();
     return ` (focus on: ${r.seen.focus}${history})`;
   };
-  // Focus on the opener counts as returned once steady; "not returned" is only said after the whole budget, as an app may hand focus back late.
+  // Closed, with focus on the opener, counts once steady; "does not close" and "not returned" are only said after the whole budget. Closing and returning focus share the one budget from Esc.
   // The opener is read first: a navigation between the two reads then fails the second one.
   const settled = await steadyState(page, async () => { const openerHasFocus = await openerFocused(); return { ...(await state()), openerFocused: openerHasFocus }; },
-    { fromEsc: true, conclusive: (s, { closedHeld }) => !opener || s.openerFocused === true || (s.open && !closedHeld) });
+    { fromEsc: true, conclusive: (s, { closedHeld }) => (!s.open || closedHeld) && (!opener || s.openerFocused === true) });
   const after = settled.state;
   if (after.open && !settled.closedHeld) { // a dialog that stayed closed and then opened again did close on Esc
     out.push(f('dialog-esc-does-not-close', [], severityFor([], ctx.target), 'Esc does not close the dialog (a visible close control must exist: confirm by hand)'));
@@ -656,7 +664,7 @@ async function dialogCheck(page, ctx, { opener, beforeDescribe } = {}) {
   if (!opener) unknown('Dialog was not opened by a click step, so where focus should return is unknown');
   else if (after.openerFocused === 'many') unknown('The control that opened the dialog matches several elements after Esc, so which one focus should return to is unknown: confirm by hand');
   else if (settled.unsettled) {
-    const lead = `Focus kept moving after Esc and had not settled after ${(settled.elapsedMs / 1000).toFixed(1)} s: confirm by hand that it returns to the control that opened the dialog`;
+    const lead = `The dialog or focus had not settled ${(settled.elapsedMs / 1000).toFixed(1)} s after Esc: confirm by hand that focus returns to the control that opened the dialog`;
     // Its own id: the same rule may already be reported for this dialog, before Esc.
     out.push(f('dialog-focus-unsettled', ['2.4.3'], SEVERITY.NEEDS_HUMAN, `${lead}${await whereFocusWent({ notReturned: false })}`, 'dialog', 'dialog after Esc'));
   } else if (!after.openerFocused) out.push(f('dialog-focus-not-returned', ['2.4.3'], severityFor(['2.4.3'], ctx.target), `After Esc, focus did not return to the control that opened the dialog${await whereFocusWent()}`));
