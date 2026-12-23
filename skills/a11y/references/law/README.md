@@ -24,7 +24,7 @@ Anything not verified on a primary source is written **to verify**, never guesse
 
 ## Staleness
 
-A law file whose `Last checked` date is **more than 6 months old** makes the kit warn before relying on it. Re-checking means reading the primary sources again, correcting the text, and updating the date. Don't change the date without re-checking. Known re-checks: EN 301 549 v4.1.1 citation, January 2027; PL 981/2022 status (`br.md`).
+A law file whose `Last checked` date is **more than 6 months old** makes the kit warn before relying on it. Re-checking means reading the primary sources again, correcting the text, and updating the date. Don't change the date without re-checking. Known re-checks: EN 301 549 v4.1.1 citation, January 2027; PL 981/2022's status in the Câmara (`br.md`).
 
 ## Adding a country
 

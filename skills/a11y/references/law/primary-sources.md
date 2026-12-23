@@ -31,7 +31,7 @@ This is guidance, not legal advice; check with a lawyer for your case.
 | EN 301 549 v3.2.1 citation | [Implementing Decision (EU) 2021/1339](https://eur-lex.europa.eu/eli/dec_impl/2021/1339/oj) | 2026-11-25 |
 | EN 301 549 v4.1.1 | [ETSI PDF](https://www.etsi.org/deliver/etsi_en/301500_301599/301549/04.01.01_60/en_301549v040101p.pdf) | 2026-11-25 |
 | v4.1.1 status | [AccessibleEU, 7 Sep 2026](https://accessible-eu-centre.ec.europa.eu/content-corner/news/european-accessibility-standard-en-301-549-has-been-updated-2026-09-07_en); [ETSI press release, 17 Nov 2026](https://www.etsi.org/newsroom/press-releases/etsi-advances-digital-accessibility-across-europe-with-two-standards/) (announces EN 301 549 4th edition and EN 303 919; no OJ date) | 2026-11-25 |
-| Brazil | See [br.md](br.md) § Sources (planalto.gov.br, gov.br/governodigital, mpf.mp.br, senado.leg.br) | 2026-12-19 |
+| Brazil | See [br.md](br.md) § Sources (planalto.gov.br, gov.br/governodigital, mpf.mp.br, senado.leg.br, NIC.br and Anvisa library records) | 2026-12-19; partial re-check 2026-12-23 |
 | Portugal | DL 82/2022 and DL 433/82 on [dgsl.pt](https://www.dgsl.pt); Diário da República (incl. Rect. 5/2023); Portaria 220/2023 on anacom.pt; [IDiPD form (ex-INR, I.P.)](https://idipd.mtsss.gov.pt/formulario-de-queixa-e-reclamacao-sobre-acessibilidade-a-produtos-e-servicos) | 2026-11-24 |
 
 To re-check in January 2027: whether EUR-Lex or the Commission's list of harmonised standards now cites EN 301 549 v4.1.1 "in support of Directive (EU) 2019/882".
@@ -48,6 +48,6 @@ To re-check in January 2027: whether EUR-Lex or the Commission's list of harmoni
 
 ### Brazil
 
-Now a country file: [br.md](br.md) (LBI art. 63, eMAG, NBR 17225, enforcement, pending bill), checked 2026-12-19.
+Now a country file: [br.md](br.md) (LBI art. 63, eMAG, NBR 17225, enforcement, pending bill), checked 2026-12-19, partly re-checked 2026-12-23.
 
 Last checked: 2026-11-25
