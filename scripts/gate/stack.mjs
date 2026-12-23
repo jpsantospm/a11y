@@ -3,7 +3,7 @@
 import { openSync, closeSync, mkdirSync, rmSync } from 'node:fs';
 import { join } from 'node:path';
 import { spawn } from 'node:child_process';
-import { mockEnvWarnings } from '../env-names.mjs';
+import { stackEnvWarnings } from '../env-names.mjs';
 import { clockEnv } from '../clock.mjs';
 import { withSignalScope } from '../signals.mjs';
 import { startProc, stopProc, gone } from '../proc/proc.mjs';
@@ -181,7 +181,7 @@ async function runStack(config, state, label, fn, { logDir, timeoutMs = STACK_TI
  * A group that fails (start, ready, walk or stop) gets `error`, its stack is stopped, and NO further group starts
  * (a stack that could not be stopped or a broken app would only make the rest noise); earlier groups keep their results.
  * Groups after a failed one come back as `skipped: true` (never started). `setup: false` skips `stack.app.setup` (the confirm walk).
- * Throws up front (nothing started) for a config problem: no stack.app.baseUrl, an unknown state, a failing setup. With `setup`, after the setup and before the first app start, a local env file in `appDir` (the cwd, where the app starts; a start command that `cd`s elsewhere is not covered) that sets a `mockBackend.env` name is reported as a `warn` event on `onEvent` and in `warnings` (names only); the run carries on.
+ * Throws up front (nothing started) for a config problem: no stack.app.baseUrl, an unknown state, a failing setup. With `setup`, after the setup and before the first app start, a local env file in `appDir` (the cwd, where the app starts; a start command that `cd`s elsewhere is not covered) that sets a `mockBackend.env` name, or a `stack.app.start` that overrides a `mockBackend.env` or `stack.app.env` name, is reported as a `warn` event on `onEvent` and in `warnings` (names only); the run carries on.
  * The caller decides the exit code: any group `error` is exit 2.
  */
 export async function walkPerState(config, flows, walk, { logDir, setup = true, appDir = process.cwd(), ...opts }) {
@@ -191,7 +191,7 @@ export async function walkPerState(config, flows, walk, { logDir, setup = true, 
   for (const g of plan) stackFor(config, g.state); // an unknown state stops the run before anything starts
   if (plan.length && setup) await runSetup(config, { logDir, onEvent: opts.onEvent });
   // After the setup (it may create the env file the app loads, `cp .env.example .env`), before the first app start; the run carries on.
-  const warnings = plan.length && setup ? mockEnvWarnings(config, appDir) : [];
+  const warnings = plan.length && setup ? stackEnvWarnings(config, appDir) : [];
   for (const message of warnings) opts.onEvent?.({ step: STACK_STEP.env, status: STACK_STATUS.warn, message });
   const results = [], groups = [];
   for (const [i, g] of plan.entries()) {

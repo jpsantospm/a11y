@@ -521,3 +521,15 @@ test('a start command that sets a mock variable gives a warning in the events an
   assert.deepEqual(r.warnings, [warned[0].message]);
   assert.doesNotMatch(r.warnings.join(), /secret-value/);
 });
+
+test('stack.app.env without a mock env: a start command that sets one of its names warns, names only; a .env file alone does not', async (t) => {
+  const { dir, config } = await setup(t);
+  const url = config.stack.mockBackend.env.MOCK_URL;
+  config.stack.app.env = { MOCK_URL: url };
+  delete config.stack.mockBackend.env;
+  writeFileSync(join(dir, '.env.local'), 'MOCK_URL=secret-value\n');
+  const run = () => walkOk(config, [flow('one')], async (f) => f.map((x) => ({ flow: x.id })), { logDir: join(dir, 'logs'), timeoutMs: 15000, appDir: dir });
+  assert.deepEqual((await run()).warnings, []);
+  config.stack.app.start = `env MOCK_URL=${url}/secret-value ${config.stack.app.start}`;
+  assert.deepEqual((await run()).warnings, ["stack.app.start sets MOCK_URL after the kit sets it from stack.app.env: check that it is stack.app.env's value"]);
+});
