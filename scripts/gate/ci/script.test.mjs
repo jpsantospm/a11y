@@ -11,7 +11,7 @@ import { exampleConfig } from '../../config.test-helper.mjs';
 for (const k of ['GIT_DIR', 'GIT_INDEX_FILE', 'GIT_WORK_TREE', 'GIT_PREFIX']) delete process.env[k];
 
 const COMMIT = 'c'.repeat(40);
-const A11Y = 'npx -y github:jpsantospm/a11y#$A11Y_COMMIT a11y';
+const A11Y = 'npx -y github:premium-minds/a11y#$A11Y_COMMIT a11y';
 const fillScript = (c, o = {}) => fillWith(readFileSync(join(import.meta.dirname, 'a11y-gate.sh'), 'utf8'), c, { commit: COMMIT, ...o });
 const workflowTemplate = readFileSync(join(import.meta.dirname, 'github-actions.yml'), 'utf8');
 const A11Y_RE = A11Y.replace(/[$]/g, '\\$');
@@ -309,7 +309,7 @@ test('generated header does not claim "Edit freely"; the bump comments carry the
     assert.doesNotMatch(out, /Edit freely/);
     assert.ok(out.includes(`# Re-running \`${cmd}\` overwrites`));
     assert.match(out, /^# Generated from .*\n# Re-running `[^`]*` overwrites this file: keep changes in a11y\.config\.json, or edit here and do not regenerate\./m);
-    assert.match(out, /re-run `npx -y github:jpsantospm\/a11y#\$A11Y_COMMIT a11y ci /);
+    assert.match(out, /re-run `npx -y github:premium-minds\/a11y#\$A11Y_COMMIT a11y ci /);
   }
 });
 

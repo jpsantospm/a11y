@@ -81,7 +81,7 @@ test('bare references/ check flags a bare path on a line that also has a conditi
 test('config.md kit.commit row links the README "Bump the kit" section, which exists', () => {
   const read = (p) => readFileSync(new URL(p, import.meta.url), 'utf8');
   const row = read('./skills/a11y/references/config.md').split('\n').find((l) => l.startsWith('| `kit.commit`'));
-  assert.match(row, /\(https:\/\/github\.com\/jpsantospm\/a11y#bump-the-kit\)/);
+  assert.match(row, /\(https:\/\/github\.com\/premium-minds\/a11y#bump-the-kit\)/);
   assert.match(read('./README.md'), /^### Bump the kit$/m);
 });
 

@@ -1,6 +1,6 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
-  "$id": "https://github.com/jpsantospm/a11y/schema/a11y.config.schema.json",
+  "$id": "https://github.com/premium-minds/a11y/schema/a11y.config.schema.json",
   "title": "a11y.config.json",
   "description": "The one config file the a11y kit keeps at a project's root. It never holds secrets: only the names of environment variables. Required fields depend on triage.track: Full needs markets, flows and stack.app; Middle needs flows and stack.app; Light needs neither (lint-only gate).",
   "type": "object",
@@ -28,7 +28,7 @@
         "source": {
           "type": "string",
           "pattern": "^(?!.*\\.\\.)(?:github:[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+|git\\+ssh://(?!-)[A-Za-z0-9_.-]+@(?!-)[A-Za-z0-9.-]+(?::[0-9]+)?/[A-Za-z0-9_./-]+|git\\+https://(?!-)[A-Za-z0-9.-]+(?::[0-9]+)?/[A-Za-z0-9_./-]+)$",
-          "description": "Optional. Where the kit comes from when it is not the public mirror (github:jpsantospm/a11y), for example a team fork: github:owner/repo, git+ssh://user@host/path.git or git+https://host/path.git (the forms npm can pin with #<commit>). No # fragment: the commit is kit.commit. It decides whose code runs, so a change on a branch is shown before anything runs."
+          "description": "Optional. Where the kit comes from when it is not the public mirror (github:premium-minds/a11y), for example a team fork: github:owner/repo, git+ssh://user@host/path.git or git+https://host/path.git (the forms npm can pin with #<commit>). No # fragment: the commit is kit.commit. It decides whose code runs, so a change on a branch is shown before anything runs."
         },
         "commit": {
           "type": "string",

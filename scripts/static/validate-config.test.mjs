@@ -30,7 +30,7 @@ test('kit.commit must be a full sha, and is required', () => {
   const d = exampleConfig(); delete d.kit;
   has(validateConfig(d), 'kit.commit is missing: add it with');
   has(validateConfig(d), 'skills-lock.json');
-  has(validateConfig(d), 'git ls-remote https://github.com/jpsantospm/a11y HEAD');
+  has(validateConfig(d), 'git ls-remote https://github.com/premium-minds/a11y HEAD');
   assert.ok(!validateConfig(d).join('\n').includes('npx'), 'no unpinned npx command in the message');
 });
 

@@ -2,14 +2,14 @@
 
 One file at the project root. It never holds secrets, only the names of environment variables. Check a file with `<a11y> validate [path]` (or `validate --config <path>`).
 
-**The shape is owned elsewhere.** Fields, allowed values, defaults and what is optional by track: [`schema/a11y.config.schema.json`](https://github.com/jpsantospm/a11y/blob/main/schema/a11y.config.schema.json) and [`schema/a11y.config.example.json`](https://github.com/jpsantospm/a11y/blob/main/schema/a11y.config.example.json). Tracks and the setup questions: [triage.md](triage.md). This file says only, per field, how it gets filled: **detected** (setup reads it from the project and asks only if it can't), **asked** (in setup's one batch), **deferred** (a later mode asks), **derived** or **set by the kit**.
+**The shape is owned elsewhere.** Fields, allowed values, defaults and what is optional by track: [`schema/a11y.config.schema.json`](https://github.com/premium-minds/a11y/blob/main/schema/a11y.config.schema.json) and [`schema/a11y.config.example.json`](https://github.com/premium-minds/a11y/blob/main/schema/a11y.config.example.json). Tracks and the setup questions: [triage.md](triage.md). This file says only, per field, how it gets filled: **detected** (setup reads it from the project and asks only if it can't), **asked** (in setup's one batch), **deferred** (a later mode asks), **derived** or **set by the kit**.
 
 ## Kit
 
 | Field | How it gets filled |
 |---|---|
-| `kit.source` | Optional, never asked: only a person who runs the kit from their own fork sets it. One of `github:owner/repo`, `git+ssh://user@host/path.git`, `git+https://host/path.git` (the forms npm can pin with `#<commit>`; no `#` fragment, the commit is `kit.commit`). Example: `"source": "git+ssh://git@git.example.com/team/a11y.git"`. Default when missing: `github:jpsantospm/a11y`. `<a11y>`, the CI workflow, hints and `update-check` all use it. **It decides whose code runs**: a value that differs from the base branch's (or from the default) is shown, old and new, and confirmed before anything runs; the CLI itself does not ask. A `git+ssh` source in CI needs an SSH deploy key with read access |
-| `kit.commit` | Set by setup (full 40-character sha): the commit the skill was installed at, else the public repo's current commit. The only place the pin lives: `<a11y>`, the CI workflow (`env: A11Y_COMMIT`, filled by `<a11y> ci`) and `ACCESSIBILITY.md` all use it. To bump it, follow [Bump the kit](https://github.com/jpsantospm/a11y#bump-the-kit) (update the skill, then `kit.commit`, CI, `ACCESSIBILITY.md`). `<a11y> update-check` tells when it is behind. `stack.lint.command` may start with `<a11y>` (for example html-validate); `ci` expands it, so it needs no sha |
+| `kit.source` | Optional, never asked: only a person who runs the kit from their own fork sets it. One of `github:owner/repo`, `git+ssh://user@host/path.git`, `git+https://host/path.git` (the forms npm can pin with `#<commit>`; no `#` fragment, the commit is `kit.commit`). Example: `"source": "git+ssh://git@git.example.com/team/a11y.git"`. Default when missing: `github:premium-minds/a11y`. `<a11y>`, the CI workflow, hints and `update-check` all use it. **It decides whose code runs**: a value that differs from the base branch's (or from the default) is shown, old and new, and confirmed before anything runs; the CLI itself does not ask. A `git+ssh` source in CI needs an SSH deploy key with read access |
+| `kit.commit` | Set by setup (full 40-character sha): the commit the skill was installed at, else the public repo's current commit. The only place the pin lives: `<a11y>`, the CI workflow (`env: A11Y_COMMIT`, filled by `<a11y> ci`) and `ACCESSIBILITY.md` all use it. To bump it, follow [Bump the kit](https://github.com/premium-minds/a11y#bump-the-kit) (update the skill, then `kit.commit`, CI, `ACCESSIBILITY.md`). `<a11y> update-check` tells when it is behind. `stack.lint.command` may start with `<a11y>` (for example html-validate); `ci` expands it, so it needs no sha |
 
 ## Project
 
@@ -25,7 +25,7 @@ One file at the project root. It never holds secrets, only the names of environm
 |---|---|
 | `triage.audience`, `triage.operator` | Asked (skipped when already answered) |
 | `triage.resold` | Asked only when business customers are the sole audience |
-| `triage.track` | The track in use, the only one the modes read. Worked out from the answers ([`scripts/static/triage.mjs`](https://github.com/jpsantospm/a11y/blob/main/scripts/static/triage.mjs)) |
+| `triage.track` | The track in use, the only one the modes read. Worked out from the answers ([`scripts/static/triage.mjs`](https://github.com/premium-minds/a11y/blob/main/scripts/static/triage.mjs)) |
 | `triage.override` | `{by, reason, on}`: who chose a weaker track than the answers lead to, why, when. No track in it. Not allowed for a public body |
 | `triage.decidedOn` | Set by the kit |
 | `markets` | Asked when the track needs it (a hint: `<html lang>`, locale folders) |
@@ -65,7 +65,7 @@ Start each with the kit's CLI, not shell job control (`set -m` fails in an agent
 <a11y> stop <id> [--timeout-ms 5000]
 ```
 
-`start.mjs` runs the command in its own process group (so `npm`, `npx` and `make` children are stopped with it), appends its output to the log, prints the group id and returns at once. `stop.mjs` sends SIGTERM to that group, waits, then SIGKILL; it exits 0 if the group is already gone, and refuses a group `start.mjs` did not start. macOS and Linux only. Pass the command as one quoted argument. Stop only what you started, when done; never `pkill`. Keep the log: `walk` reads the mock's log to check the app really talks to it. The gate starts its own stack, see https://github.com/jpsantospm/a11y/blob/main/scripts/gate/README.md (section "The stack"); use `start`/`stop` yourself for `walk`.
+`start.mjs` runs the command in its own process group (so `npm`, `npx` and `make` children are stopped with it), appends its output to the log, prints the group id and returns at once. `stop.mjs` sends SIGTERM to that group, waits, then SIGKILL; it exits 0 if the group is already gone, and refuses a group `start.mjs` did not start. macOS and Linux only. Pass the command as one quoted argument. Stop only what you started, when done; never `pkill`. Keep the log: `walk` reads the mock's log to check the app really talks to it. The gate starts its own stack, see https://github.com/premium-minds/a11y/blob/main/scripts/gate/README.md (section "The stack"); use `start`/`stop` yourself for `walk`.
 
 ## mockBackend.states
 
@@ -86,7 +86,7 @@ How a flow's `data.state` is turned into a running mock. Defined here once; the 
   // ...start the mock on `data` (for Mockoon: spawn `npx @mockoon/cli start --data ${data}`)
   ```
 
-- The gate starts one stack per state (rule: https://github.com/jpsantospm/a11y/blob/main/scripts/gate/README.md, section "The stack").
+- The gate starts one stack per state (rule: https://github.com/premium-minds/a11y/blob/main/scripts/gate/README.md, section "The stack").
 - The mock starts once per data state and is not restarted between widths or between flows that share the state, with `walk --stack` or the gate. A step that changes data (book, switch plan, cancel) leaves the mock changed for its other widths and for later flows with that state. Put such a step on one width with the step's `widths`, or give the flow its own data state.
 - A flow whose `data.state` has no entry: `walk` says so and asks; it never walks with the wrong data. `<a11y> validate` warns when a flow has `data.state` but there is no `mockBackend` or no `states`, or the state is missing.
 

@@ -13,7 +13,7 @@ import { exampleConfig } from '../../config.test-helper.mjs';
 for (const k of ['GIT_DIR', 'GIT_INDEX_FILE', 'GIT_WORK_TREE', 'GIT_PREFIX']) delete process.env[k];
 
 const COMMIT = 'c'.repeat(40);
-const A11Y = 'npx -y github:jpsantospm/a11y#$A11Y_COMMIT a11y';
+const A11Y = 'npx -y github:premium-minds/a11y#$A11Y_COMMIT a11y';
 const fillTemplate = (t, c, o = {}) => fillWith(t, c, { commit: COMMIT, ...o });
 
 const template = readFileSync(join(import.meta.dirname, 'github-actions.yml'), 'utf8');
@@ -349,7 +349,7 @@ test('kit.source is used for <A11Y> and <a11y> in the lint command', () => {
   const config = { ...reactPw, kit: { source }, stack: { ...reactPw.stack, lint: { ...reactPw.stack.lint, command: '<a11y> html-validate -f json=r.json .' } } };
   const out = fillTemplate(template, { ...exampleConfig(), ...config });
   assert.ok(out.includes(`npx -y ${source}#$A11Y_COMMIT a11y`));
-  assert.ok(!out.includes('github:jpsantospm/a11y'));
+  assert.ok(!out.includes('github:premium-minds/a11y'));
 });
 
 test('nodeVersionWarning: warns for a major below 24, in the forms a version file uses', () => {

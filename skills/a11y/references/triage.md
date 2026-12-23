@@ -60,7 +60,7 @@ Show this whenever Light is chosen, and put it at the top of the audit:
 
 - The audience, the operator or the markets change.
 - A tool built for staff is opened to customers, or sold or white-labelled.
-- `triage.decidedOn` is over 12 months old (`isTriageStale` in [`scripts/static/triage.mjs`](https://github.com/jpsantospm/a11y/blob/main/scripts/static/triage.mjs)). Say so and ask for a one-line confirm of the answers ("still true?"); don't silently reuse them.
+- `triage.decidedOn` is over 12 months old (`isTriageStale` in [`scripts/static/triage.mjs`](https://github.com/premium-minds/a11y/blob/main/scripts/static/triage.mjs)). Say so and ask for a one-line confirm of the answers ("still true?"); don't silently reuse them.
 
 ## Changing the track
 
@@ -69,7 +69,7 @@ Show this whenever Light is chosen, and put it at the top of the audit:
 
 ## How it is stored
 
-`triage` in `a11y.config.json` (shape: [`schema/`](https://github.com/jpsantospm/a11y/blob/main/schema/a11y.config.schema.json)). `triage.track` is the track in use: the result of `decideTrack({ audience, operator, resold })`, or a weaker one recorded with `triage.override`. Modes read `triage.track` and nothing else; they never re-derive it.
+`triage` in `a11y.config.json` (shape: [`schema/`](https://github.com/premium-minds/a11y/blob/main/schema/a11y.config.schema.json)). `triage.track` is the track in use: the result of `decideTrack({ audience, operator, resold })`, or a weaker one recorded with `triage.override`. Modes read `triage.track` and nothing else; they never re-derive it.
 
 Sources: Directive 2000/78/EC Art. 5 and recital 20; Directive 2016/2102 Art. 1(4)(g) and recitals 34, 38 (checked on EUR-Lex 2026-11-25; recital 38, reasonable accommodation, re-read 2026-11-26).
 

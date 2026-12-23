@@ -15,7 +15,7 @@
 
 Lint does not read vendored or generated folders the gate-only config ignores (`stacks.md`), nor what a wrapper renders. `audit` reads that source by hand (`evidence: "code"`, a hand-read id per `findings.md`).
 
-Lint findings have `source: "lint"`, `evidence: "code"` and `flow: "static"`. Warning → `recommended`; error → `required` only when the rule's WCAG criteria in [`scripts/wcag-by-rule.mjs`](https://github.com/jpsantospm/a11y/blob/main/scripts/wcag-by-rule.mjs) include one within the project's target, else `recommended` (`findings.md`).
+Lint findings have `source: "lint"`, `evidence: "code"` and `flow: "static"`. Warning → `recommended`; error → `required` only when the rule's WCAG criteria in [`scripts/wcag-by-rule.mjs`](https://github.com/premium-minds/a11y/blob/main/scripts/wcag-by-rule.mjs) include one within the project's target, else `recommended` (`findings.md`).
 
 **Sorting the lint output:**
 
@@ -25,7 +25,7 @@ Lint findings have `source: "lint"`, `evidence: "code"` and `flow: "static"`. Wa
 
 ## Which linter, how it runs
 
-Per stack, with the gate-only config and the setup check: [stacks.md](stacks.md). The gate reads the report with `--lint` ([`scripts/gate/README.md`](https://github.com/jpsantospm/a11y/blob/main/scripts/gate/README.md)). Setup lists the files it would write, says which are committed, and writes only after the person's OK.
+Per stack, with the gate-only config and the setup check: [stacks.md](stacks.md). The gate reads the report with `--lint` ([`scripts/gate/README.md`](https://github.com/premium-minds/a11y/blob/main/scripts/gate/README.md)). Setup lists the files it would write, says which are committed, and writes only after the person's OK.
 
 Where no linter fits the stack, setup says "no lint gate for this stack" and the walk (including the rendered-HTML check) carries more of the load.
 
