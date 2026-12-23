@@ -44,11 +44,11 @@ export function envNames(dir, names) {
   return out;
 }
 
-/** Warnings for the stack start (`walk --stack`, the gate): one line per file that sets a name of `stack.mockBackend.env`, names only, never a value. Example files are not loaded by the app and are skipped; an entry that cannot be read gets its own line. Nothing when the config has no mock env. @returns {string[]} */
-export function mockEnvWarnings(config, dir = process.cwd()) {
+/** Warnings for the stack start (`walk --stack`, the gate): one line per file that sets a name of `stack.mockBackend.env`, then the lines of `startEnvWarnings` (names of `stack.app.env` and of the mock env); names only, never a value. Example files are not loaded by the app and are skipped; an entry that cannot be read gets its own line. The files are not scanned for `stack.app.env` names, and not at all without a mock env. @returns {string[]} */
+export function stackEnvWarnings(config, dir = process.cwd()) {
   const names = Object.keys(config.stack?.mockBackend?.env ?? {});
-  if (!names.length) return [];
   const start = startEnvWarnings(config, dir);
+  if (!names.length) return start;
   let files;
   try { files = envNames(dir, names); } catch { return ['could not look for .env files in the app folder', ...start]; }
   return [...files.filter((f) => !f.example).flatMap((f) => (f.unreadable ? [`could not read ${f.file}`]
@@ -56,35 +56,67 @@ export function mockEnvWarnings(config, dir = process.cwd()) {
   ...start];
 }
 
-const SOURCE = /^(?:\.|source)\s+("[^"]*"|'[^']*'|\S+)/;
-const DIR_CHANGE = /^(?:cd|pushd)\s/;
-const WORD = /^([A-Za-z_][A-Za-z0-9_]*)=(.*)$/;
-const unquote = (w) => w.replace(/^(["'])(.*)\1$/, '$2');
+// A comment (a `#` that starts a word), a separator, or one shell word: quoted runs and escapes stay inside it, so nothing quoted is read as a command of its own.
+const TOKEN = /(?:\\\r?\n)*#[^\n]*|&&|\|\||[;&|\n]|(?:\\(?:\r\n|[\s\S])|[^\s;&|"'\\]|"(?:\\[\s\S]|[^"\\])*"|'[^']*')+/g;
+const COMMENT = /^(?:\\\r?\n)*#/;
+// A source's argument up to its first unquoted redirect: what follows is not a path and may hold values.
+const PATH_PART = /^(?:\\[\s\S]|"(?:\\[\s\S]|[^"\\])*"|'[^']*'|[^<>"'\\])*/;
+const SEPARATOR = /^(?:&&|\|\||[;&|\n])$/;
+const WORD = /^([A-Za-z_][A-Za-z0-9_]*)=([\s\S]*)$/;
+const QUOTED_WORD = /^(["'])([A-Za-z_][A-Za-z0-9_]*=)([\s\S]*)\1$/;
+const SETTER = /^(?:export|env|cross-env|cross-env-shell)$/;
 
-/** Warnings for `stack.app.start` itself: it runs after the kit set the app's env, so a mock name it sets (a word `NAME=…`, as in `NAME=x cmd`, `export`, `env`, `cross-env`) or a file it sources (`. <path>`, `source <path>`, at the start or after `&&`, `||`, `;` or a newline) can override the mock. A word whose unquoted value is the mock's own value (compared on the command text only) or `$NAME` / `${NAME}` is not a change and is skipped. One line per source of names, names only, never a value; a sourced file's values are never compared. A sourced file is read even if it is an example (sourcing loads it); one that is not a readable regular file gets a line. Not followed: nested sources, a source after `|` (a subshell), any source after a `cd` or `pushd` part (the path would be relative to another folder), a path with `$`, `~` or a backtick. `names` defaults to the config's `stack.mockBackend.env`. @returns {string[]} */
-export function startEnvWarnings(config, dir = process.cwd(), names = Object.keys(config.stack?.mockBackend?.env ?? {})) {
+/** The command line's simple commands in order: their words as written, and the separator before each. */
+function commandsOf(line) {
+  const commands = [{ sep: '', words: /** @type {string[]} */ ([]) }];
+  for (const [token] of line.matchAll(TOKEN)) {
+    if (COMMENT.test(token)) continue;
+    if (SEPARATOR.test(token)) { commands.push({ sep: token, words: [] }); continue; }
+    const word = token.replace(/\\\r?\n/g, ''); // line continuations; not before the split, a comment does not continue
+    if (word) commands[commands.length - 1].words.push(word);
+  }
+  return commands;
+}
+
+/** A word as the command receives it, quotes and escapes removed; nothing is expanded. */
+const unquote = (word) => word.replace(/\\([\s\S])|"((?:\\[\s\S]|[^"\\])*)"|'([^']*)'/g, (_, escaped, double, single) => escaped ?? single ?? double.replace(/\\([$`"\\])/g, '$1'));
+
+/** The `[name, value as written]` pairs a command sets. A wholly quoted `"NAME=…"` counts after `export`, `env` or `cross-env` only: after `echo` it is just text. */
+function assignmentsOf(words) {
+  const setter = words.findIndex((w) => SETTER.test(w));
+  return words.flatMap((word, i) => {
+    const q = setter >= 0 && i > setter ? QUOTED_WORD.exec(word) : null;
+    const m = WORD.exec(q ? `${q[2]}${q[1]}${q[3]}${q[1]}` : word);
+    return m ? [[m[1], m[2]]] : [];
+  });
+}
+
+/** Warnings for `stack.app.start` itself: it runs after the kit set the app's env, so a name it sets (a word `NAME=…`, as in `NAME=x cmd`, `export`, `env`, `cross-env`) or a file it sources (`. <path>`, `source <path>`, at the start or after `&&`, `||`, `;`, `&` or a newline) can override the config. The command is read as shell words cut at those separators and `|`, quoted text kept together, so nothing inside a quoted string is followed, and comments are ignored; a wholly quoted `"NAME=…"` counts after `export`, `env` or `cross-env`. A name in both `stack.app.env` and `stack.mockBackend.env` is a mock name (the mock wins the merge). A word whose unquoted value is the config's own value for that name (compared on the command text only), or that is `$NAME` / `${NAME}` bare or in double quotes, is not a change and is skipped. One line per source of names and per origin (mock env, app env), names only, never a value; a sourced file's values are never compared. A sourced file is read even if it is an example (sourcing loads it); one that is not a readable regular file gets a line. Not followed: nested sources, a source after `|` (a subshell), any source after a `cd` or `pushd` part (the path would be relative to another folder), a path with `$`, `~` or a backtick, commands in parentheses, process substitution. `names` defaults to those of `stack.app.env` and `stack.mockBackend.env`; one in neither is reported as a mock name. @returns {string[]} */
+export function startEnvWarnings(config, dir = process.cwd(), names = Object.keys({ ...config.stack?.app?.env, ...config.stack?.mockBackend?.env })) {
   const start = config.stack?.app?.start;
   if (!names.length || typeof start !== 'string') return [];
+  const appEnv = config.stack?.app?.env ?? {};
   const mockEnv = config.stack?.mockBackend?.env ?? {};
-  const line = (who, hit) => { const many = hit.length > 1; return `${who} ${hit.join(', ')} after the kit sets ${many ? 'them' : 'it'} from stack.mockBackend.env: check that ${many ? 'they are' : 'it is'} the mock's ${many ? 'values' : 'value'}`; };
-  const changes = (n) => start.split(/\s+/).some((w) => {
-    const m = WORD.exec(w);
-    if (m?.[1] !== n) return false;
-    const value = unquote(m[2]);
-    return !(value === mockEnv[n] || value === `$${n}` || value === `\${${n}}`);
-  });
+  const env = { ...appEnv, ...mockEnv };
+  const fromApp = (n) => Object.hasOwn(appEnv, n) && !Object.hasOwn(mockEnv, n);
+  const lines = (who, hit) => [
+    { own: hit.filter((n) => !fromApp(n)), origin: 'stack.mockBackend.env', whose: "the mock's" },
+    { own: hit.filter(fromApp), origin: 'stack.app.env', whose: "stack.app.env's" },
+  ].filter(({ own }) => own.length).map(({ own, origin, whose }) => { const many = own.length > 1; return `${who} ${own.join(', ')} after the kit sets ${many ? 'them' : 'it'} from ${origin}: check that ${many ? 'they are' : 'it is'} ${whose} ${many ? 'values' : 'value'}`; });
+  const commands = commandsOf(start);
+  const assigned = commands.flatMap(({ words }) => assignmentsOf(words));
+  // `'$NAME'` is literal text, so only the bare and double-quoted references keep the value.
+  const keeps = (n, value) => [`$${n}`, `\${${n}}`, `"$${n}"`, `"\${${n}}"`].includes(value) || unquote(value) === env[n];
   const out = [];
-  const own = names.filter(changes);
-  if (own.length) out.push(line('stack.app.start sets', own));
+  const own = names.filter((n) => assigned.some(([name, value]) => name === n && !keeps(n, value)));
+  out.push(...lines('stack.app.start sets', own));
   const seen = new Set();
-  const parts = start.split(/(&&|\|\||;|\||\n)/); // parts at even indexes, the separator before a part at the odd index before it
   let moved = false;
-  for (let i = 0; i < parts.length; i += 2) {
-    const part = parts[i].trim();
-    if (DIR_CHANGE.test(part)) moved = true;
-    const m = moved || parts[i - 1] === '|' ? null : SOURCE.exec(part);
-    if (!m) continue;
-    const path = unquote(m[1]);
+  for (const { sep, words: [command, argument] } of commands) {
+    if ((command === 'cd' || command === 'pushd') && argument !== undefined) moved = true;
+    if (moved || sep === '|' || (command !== '.' && command !== 'source') || argument === undefined) continue;
+    const path = unquote(/** @type {RegExpExecArray} */ (PATH_PART.exec(argument))[0]);
+    if (!path) continue; // `<(…)`, `>(…)`, `<<<…`
     const full = resolve(dir, path);
     if (/[$~`]/.test(path) || seen.has(full)) continue;
     seen.add(full);
@@ -94,7 +126,7 @@ export function startEnvWarnings(config, dir = process.cwd(), names = Object.key
       keys = keysOf(readFileSync(full, 'utf8'));
     } catch { out.push(`stack.app.start sources ${path}, which could not be read`); continue; }
     const hit = names.filter((n) => keys.has(n));
-    if (hit.length) out.push(line(`stack.app.start sources ${path}, which sets`, hit));
+    out.push(...lines(`stack.app.start sources ${path}, which sets`, hit));
   }
   return out;
 }

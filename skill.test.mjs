@@ -64,7 +64,7 @@ test('skill: the .env check is the kit\'s env-names command in walk, setup and c
     assert.match(read(f), /`<a11y> env-names`/, f);
     assert.doesNotMatch(read(f), /find \. -maxdepth|grep -HoE/, f);
   }
-  assert.match(read('modes/walk.md'), /`walk --stack` and the gate do this themselves and print a warning line naming the file and the variables when one does: tell the person/);
+  assert.match(read('modes/walk.md'), /`walk --stack` and the gate print a `warning:` line when .*?`stack\.app\.env`: tell the person/);
   assert.match(readFileSync(new URL('./README.md', import.meta.url), 'utf8'), /^### Audits on skills\.sh$/m);
 });
 
