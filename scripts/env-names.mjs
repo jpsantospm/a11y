@@ -9,7 +9,8 @@ const USAGE = 'Usage: a11y env-names [--config <path>] [--dir <app folder>] [--n
 const NAME = /^[A-Za-z_][A-Za-z0-9_]*$/;
 // dotenv: `=` may have spaces around it; `:` needs whitespace after it.
 const KEY = /^\s*(?:export\s+)?([A-Za-z_][A-Za-z0-9_.-]*)(?:\s*=|:\s)(.*)$/;
-const EXAMPLES = new Set(['.env.example', '.env.sample']);
+// The last dot part of a template's name (`.env.local.example`): no framework loads it.
+const TEMPLATES = new Set(['example', 'sample', 'template']);
 
 /** Whether `text` holds the quote `q` not escaped by a backslash (dotenv lets `\\"` sit inside a value). */
 const closes = (text, q) => { for (let i = 0; i < text.length; i++) { if (text[i] === '\\') i++; else if (text[i] === q) return true; } return false; };
@@ -34,7 +35,7 @@ export function keysOf(text) {
 export function envNames(dir, names) {
   const out = [];
   for (const file of readdirSync(dir).filter((f) => f.startsWith('.env')).sort()) {
-    const example = EXAMPLES.has(file);
+    const example = TEMPLATES.has(file.slice(file.lastIndexOf('.') + 1));
     try {
       if (!statSync(join(dir, file)).isFile()) continue;
       const keys = keysOf(readFileSync(join(dir, file), 'utf8'));

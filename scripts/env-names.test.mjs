@@ -68,6 +68,20 @@ test('text output: names per file, examples marked, nothing else', () => {
   });
 });
 
+test('a .env* file whose last dot part is example, sample or template is a template', () => {
+  const templates = ['.env.local.example', '.env.remote.sample', '.env.template'];
+  const loaded = ['.env.dist', '.env.example.local', '.env.local'];
+  withDir(Object.fromEntries([...templates, ...loaded].map((f) => [f, 'A=secret\n'])), (d) => {
+    assert.deepEqual(Object.fromEntries(json(d).files.map((f) => [f.file, f.example])),
+      Object.fromEntries([...templates.map((f) => [f, true]), ...loaded.map((f) => [f, false])]));
+    const r = run('--dir', d, '--names', 'A');
+    for (const f of templates) assert.ok(r.stdout.includes(`${f} (example, not loaded by the app): A\n`), f);
+    for (const f of loaded) assert.ok(r.stdout.includes(`${f}: A\n`), f);
+    assert.deepEqual(stackEnvWarnings({ stack: { mockBackend: { start: 'x', env: { A: 'u' } } } }, d),
+      loaded.map((f) => `${f} sets A, also in stack.mockBackend.env: check that the app talks to the mock`));
+  });
+});
+
 test('no file sets the names: one line, exit 0', () => {
   withDir({ '.env': 'OTHER=secret\n' }, (d) => {
     const r = run('--dir', d, '--names', 'A,B_URL');
