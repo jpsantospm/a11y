@@ -6,6 +6,7 @@ import { tmpdir } from 'node:os';
 import { parseArgs } from 'node:util';
 import { runIfMain } from '../cli.mjs';
 import { newContext, anchored } from '../clock.mjs';
+import { scrollLines } from './scroll-notes.mjs';
 import { runChecks, stripOrigin, checkTitles, planChecks, GATE_CHECKS, CHECK_NAMES } from './checks.mjs';
 import { SEVERITIES, DEFAULT_TARGET, SUMMARY_MESSAGE_MAX, measuredText } from '../findings.mjs';
 import { needsHumanSection, fenced, plain, clip } from '../needs-human.mjs';
@@ -42,7 +43,7 @@ export async function walkFlow(page, flow, { baseUrl = '', width, target, eviden
   if (width) await page.setViewportSize(viewportFor(width));
   const w = page.viewportSize().width;
   const stepper = stepperFor(page, { baseUrl, env, errorText, log, ...(actionMs ? { actionMs } : {}) });
-  const findings = [], checkpoints = [], html = [], scanned = [], snapshots = [], ran = new Set(), skipped = new Set();
+  const findings = [], checkpoints = [], html = [], scanned = [], snapshots = [], notes = [], ran = new Set(), skipped = new Set();
   let current;
   try {
     for (const [index, step] of flow.steps.entries()) {
@@ -67,6 +68,7 @@ export async function walkFlow(page, flow, { baseUrl = '', width, target, eviden
       const r = await runChecks(page, ctx, { dialog: ev.dialog, opener: ev.opener, plan, only, moving: ev.running });
       findings.push(...r.findings);
       r.warnings.forEach((m) => log(`  ${m}`));
+      notes.push(...r.notes); // one line per kind for the whole run, at its end
       checkpoints.push(ev.checkpoint);
       if (r.html !== undefined) html.push({ name: `${slug(ev.checkpoint)}-${w}.html`, content: r.html });
       r.ran.forEach((x) => ran.add(x));
@@ -74,10 +76,10 @@ export async function walkFlow(page, flow, { baseUrl = '', width, target, eviden
     }
   } catch (e) {
     const named = current ? stepFailure(...current, e) : e; // every step failure names the step, whichever action it was
-    named.partial = { findings, checkpoints, scanned, snapshots, ran: [...ran], skipped: [...skipped], html };
+    named.partial = { findings, checkpoints, scanned, snapshots, notes, ran: [...ran], skipped: [...skipped], html };
     throw named;
   }
-  return { findings, checkpoints, scanned, snapshots, ran: [...ran], skipped: [...skipped], html };
+  return { findings, checkpoints, scanned, snapshots, notes, ran: [...ran], skipped: [...skipped], html };
 }
 
 /** The mock backend must answer before the walk, with a 2xx or 3xx (point `ready` at a health or readiness URL). A refusal, a timeout or any other status stops the walk. */
@@ -136,7 +138,8 @@ function topItems(findings) {
   return items.sort((a, b) => order(a) - order(b)).slice(0, 10);
 }
 
-export function summarize(findings, { flow, date, widths, checkpoints = [], skipped = [], evidence = 'browser', errors = [], ran = [], scanned = [], snapshots = [] }) {
+export function summarize(findings, { flow, date, widths, checkpoints = [], skipped = [], evidence = 'browser', errors = [], ran = [], scanned = [], snapshots = [], notes = [] }) {
+  const scrolling = scrollLines([{ flow, notes }]);
   const counts = countBySeverity(findings);
   const top = topItems(findings);
   const lines = [
@@ -150,6 +153,7 @@ export function summarize(findings, { flow, date, widths, checkpoints = [], skip
     '',
     ...(missingSnapshotsNote(snapshots) ? [missingSnapshotsNote(snapshots), ''] : []),
     ...(errors.length ? ['## Errors', '', 'The flow did not finish. What was found before the error is kept below.', '', ...errors.map((e) => `- ${failureText(e)}`), ''] : []),
+    ...(scrolling.length ? ['## Scrolling before the scans', '', ...scrolling.map((l) => `- ${l}`), ''] : []),
     '## Counts',
     '',
     ...SEVERITIES.map((s) => `- ${s}: ${counts[s]}`),
@@ -241,10 +245,10 @@ export async function walkFlows(config, flows, { widths, baseUrl, evidence = 'br
       if (!report) log(`Flow ${flow.id}`);
       const flowWidths = (flow.widths ?? defaults).slice().sort((a, b) => a - b);
       const plan = planChecks(flowWidths);
-      const all = [], html = [], snapshots = [], errors = [], checkpoints = new Set(), ran = new Set(), scanned = new Map();
+      const all = [], html = [], snapshots = [], notes = [], errors = [], checkpoints = new Set(), ran = new Set(), scanned = new Map();
       let skippedEverywhere = null;
       const merge = (r) => { // what one width found, whether it finished (r) or failed (e.partial)
-        all.push(...r.findings); snapshots.push(...r.snapshots); html.push(...r.html);
+        all.push(...r.findings); snapshots.push(...r.snapshots); html.push(...r.html); notes.push(...r.notes);
         r.checkpoints.forEach((c) => checkpoints.add(c)); r.ran.forEach((x) => ran.add(x)); r.scanned.forEach((p) => noteScanned(scanned, p));
       };
       for (const width of flowWidths) {
@@ -275,7 +279,7 @@ export async function walkFlows(config, flows, { widths, baseUrl, evidence = 'br
       if (pruneSnapshots && updateSnapshots) for (const file of orphans) { rmSync(file); snapshots.push({ file, status: SNAPSHOT_STATUS.PRUNED }); }
       const scannedAll = [...scanned.values()];
       all.push(...checkTitles(scannedAll, { flow: flow.id, evidence, target }));
-      results.push({ flow: flow.id, findings: dedupe(all), checkpoints: [...checkpoints], skipped: skippedEverywhere ?? [], widths: flowWidths, html, errors, ran: [...ran], scanned: scannedAll, snapshots, orphans: pruneSnapshots && updateSnapshots ? [] : orphans });
+      results.push({ flow: flow.id, findings: dedupe(all), checkpoints: [...checkpoints], skipped: skippedEverywhere ?? [], widths: flowWidths, html, errors, ran: [...ran], scanned: scannedAll, snapshots, notes, orphans: pruneSnapshots && updateSnapshots ? [] : orphans });
     }
     return results;
   } finally { await browser.close(); }
@@ -333,7 +337,7 @@ export async function main(argv = process.argv.slice(2), { stdout = process.stdo
     mkdirSync(dir, { recursive: true });
     writeFileSync(join(dir, 'findings.json'), JSON.stringify(r.findings, null, 2) + '\n');
     writeFlowKit(dir, config.kit?.commit);
-    writeFileSync(join(dir, 'summary.md'), summarize(r.findings, { flow: r.flow, date, widths: r.widths, checkpoints: r.checkpoints, skipped: r.skipped, evidence: values.evidence, errors: r.errors, ran: r.ran, scanned: r.scanned, snapshots: r.snapshots }));
+    writeFileSync(join(dir, 'summary.md'), summarize(r.findings, { flow: r.flow, date, widths: r.widths, checkpoints: r.checkpoints, skipped: r.skipped, evidence: values.evidence, errors: r.errors, ran: r.ran, scanned: r.scanned, snapshots: r.snapshots, notes: r.notes }));
     writeRenderedHtml(dir, r.html);
     for (const x of r.snapshots.filter((s) => LISTED_SNAPSHOT_STATUSES.includes(s.status))) out(resultLine(ROLES.DIM, ` snapshot ${x.status}: ${x.file}`));
     if (values['update-snapshots']) out(resultLine(ROLES.PLAIN, ` ${snapshotSummary(r.snapshots)}`));
@@ -342,6 +346,7 @@ export async function main(argv = process.argv.slice(2), { stdout = process.stdo
     out(resultLine(r.errors.length ? ROLES.FAIL : ROLES.PASS, ` wrote ${dir} (${findingsCountText(r.findings)}${r.errors.length ? `, ${plural(r.errors.length, 'error')}` : ''})`),
       ...r.errors.map((e) => resultLine(ROLES.FAIL, `   ✗ ${r.flow} @ ${failureText(e)}`)));
   }
+  for (const w of scrollLines(results)) out(resultLine(ROLES.WARN, `warning: ${w}`)); // also with --quiet
   for (const e of stackErrors) out(resultLine(ROLES.FAIL, ` ✗ stack: ${e}`));
   const noBaseline = missingSnapshotsNote(results.flatMap((r) => r.snapshots)); // one line per run, not per flow
   if (noBaseline) out(resultLine(ROLES.DIM, noBaseline));

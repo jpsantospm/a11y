@@ -6,6 +6,7 @@ import { liveAnnouncerPlacement, announcerNote, ANNOUNCER_REASON, GONE_NOTE } fr
 import AxeBuilder from '@axe-core/playwright';
 import { SEVERITY, SOURCE, DEFAULT_TARGET, UNSTABLE_ID, SUMMARY_MESSAGE_MAX, severityFor, makeFinding } from '../findings.mjs';
 import { PW_PREFIX } from './steps.mjs';
+import { revealByScrolling } from './reveal.mjs';
 import { DIALOG_SEL, evaluateWithDescribe, focusHistory, markFocusLog, readFocusLog, endFocusLog } from './focus-log.mjs';
 import { checkRenderedHtml } from './rendered-html.mjs';
 import { GATE_CHECKS, CHECK_NAMES } from './check-names.mjs';
@@ -706,7 +707,7 @@ export function checkMotion(running, ctx) {
  * Run the checks that apply at this width, in this order: dialog first (it presses Esc and re-opens, so it must run
  * before anything else looks at the page), then the rest. `only` (array of CHECK_NAMES) limits what runs. `plan` (from
  * planChecks over the widths of the flow) says where reflow and zoom/spacing run; without it the plan is made from
- * this one width. `moving` is what the settle left animating at a scan (see `checkMotion`). Focus and scroll are restored afterwards. Returns { findings, ran, skipped, html, warnings } (warnings: one line when a dev overlay is open at this checkpoint, one when rendered-html could not line up the shadow hosts).
+ * this one width. First the page is scrolled through and back, so that content shown only on scroll is scanned (reveal.mjs; not with `dialog`). `moving` is what the settle left animating at a scan (see `checkMotion`). Focus and scroll are restored afterwards, the focus not when the scroll opened a dialog. Returns { findings, ran, skipped, html, notes, warnings } (notes: what the scroll left out, see scroll-notes.mjs; warnings: one line when a dev overlay is open at this checkpoint, one when rendered-html could not line up the shadow hosts).
  */
 export async function runChecks(page, ctx, { dialog = false, opener, maxTabs = 70, plan, only, moving = [] } = {}) {
   const width = ctx.width ?? page.viewportSize()?.width;
@@ -715,7 +716,7 @@ export async function runChecks(page, ctx, { dialog = false, opener, maxTabs = 7
   const ran = [], skipped = [], findings = [];
   const overlays = new Set();
   const warnings = [];
-  let html;
+  let html, scroll = { notes: [], opened: false };
   // A check that crashes says which one, so a kit check is not mistaken for the page step: `check axe: <reason>`.
   const run = async (name, fn) => {
     try { findings.push(...await fn()); } catch (e) { throw new Error(`check ${name}: ${String(e?.message ?? e).replace(PW_PREFIX, '')}`, { cause: e }); }
@@ -727,6 +728,8 @@ export async function runChecks(page, ctx, { dialog = false, opener, maxTabs = 7
   const c = { ...rest, width, url: finalUrl };
   const before = await saveFocus(page);
   try {
+    // before every check, so all of them, in the gate and in the walk, see the same content
+    scroll = await revealByScrolling(page, { dialog }).catch((e) => { throw new Error(`scroll before the scan: ${String(e?.message ?? e).replace(PW_PREFIX, '')}`, { cause: e }); });
     await ensureVis(page);
     if (dialog && want('dialog')) await run('dialog', () => checkDialog(page, c, { opener }));
     if (want('axe')) await run('axe', () => checkAxe(page, c));
@@ -746,10 +749,10 @@ export async function runChecks(page, ctx, { dialog = false, opener, maxTabs = 7
     }
     if (want('motion')) await run('motion', async () => checkMotion(moving, c));
     (await overlaysWithOpenDialog(page)).forEach((sel) => overlays.add(sel));
-  } finally { await endFocusLog(page); await restoreFocus(page, before); } // a click's focus log ends with the scan, dialog check or not: a later scan must not read this one's Tab walk
+  } finally { await endFocusLog(page); await restoreFocus(page, scroll.opened ? { scroll: before.scroll } : before); } // a click's focus log ends with the scan, dialog check or not: a later scan must not read this one's Tab walk
   const warning = overlayWarning(c.checkpoint, [...overlays]);
   const requested = requestedUrl && requestedUrl !== finalUrl ? requestedUrl : undefined;
-  return { findings: requested ? findings.map((f) => ({ ...f, requestedUrl: requested })) : findings, ran, skipped, html, warnings: warning ? [warning, ...warnings] : warnings };
+  return { findings: requested ? findings.map((f) => ({ ...f, requestedUrl: requested })) : findings, ran, skipped, html, notes: scroll.notes.map((n) => ({ ...n, checkpoint: c.checkpoint, width })), warnings: warning ? [warning, ...warnings] : warnings };
 }
 
 async function saveFocus(page) {

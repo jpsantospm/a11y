@@ -342,11 +342,11 @@ export function stepperFor(page, { baseUrl = '', env = process.env, errorText = 
   };
 }
 
-/** Wait until the page has settled: loaded, network idle (best effort, 5 s), then every finite animation and transition finished (fade-ins, same 5 s bound), then the DOM unchanged for 300 ms (bounded at 2 s, silently: a ticker or carousel never stops), then one animation frame. Once an animation has finished, the wait keeps watching up to the same bound (a page with no finite animation still returns at once): the same element path + animation name starting again, at least `RESTART_MIN_MS` (1 s) after its previous start, counts as still moving; only an animation that played to its end (`finished`, not cancelled or interrupted) counts as finished. Returns what runs at the bound plus what restarted, deduped by path + name, as `{ target, path, name, duration, iterations }` (empty: settled; `target` the short form for the warning, `path` the element's own selector; animations inside a dev overlay are left out). */
-async function settle(page) {
+/** Wait until the page has settled: loaded, network idle (best effort, 5 s), then every finite animation and transition finished (fade-ins, same 5 s bound), then the DOM unchanged for 300 ms (bounded at 2 s, silently: a ticker or carousel never stops), then one animation frame. Once an animation has finished, the wait keeps watching up to the same bound (a page with no finite animation still returns at once): the same element path + animation name starting again, at least `RESTART_MIN_MS` (1 s) after its previous start, counts as still moving; only an animation that played to its end (`finished`, not cancelled or interrupted) counts as finished. Returns what runs at the bound plus what restarted, deduped by path + name, as `{ target, path, name, duration, iterations }` (empty: settled; `target` the short form for the warning, `path` the element's own selector; animations inside a dev overlay are left out). After the scroll before a scan (reveal.mjs, which waits for the requests itself), `watchRestarts: false` stops as soon as nothing finite runs and `networkIdle: false` skips that wait: a page that polls never gets there. */
+export async function settle(page, { watchRestarts = true, networkIdle = true } = {}) {
   await page.waitForLoadState('load');
-  await page.waitForLoadState('networkidle', { timeout: SETTLE_MS }).catch(() => {});
-  const running = await page.evaluate(async ({ limit, gap, overlay, restartMin, unstableId }) => {
+  if (networkIdle) await page.waitForLoadState('networkidle', { timeout: SETTLE_MS }).catch(() => {});
+  const running = await page.evaluate(async ({ limit, gap, overlay, restartMin, unstableId, watch }) => {
     // Re-read until nothing finite is left: a finished fade can start the next one. Endless animations (spinners) are left running.
     // Dev overlays are not the app (decisions, 2026-12-18): their animations neither hold the wait nor get listed. `closest` stops at a shadow root, so climb out through its host.
     const inOverlay = (el) => { for (let n = el; n; n = n.getRootNode().host) if (n.closest(overlay)) return true; return false; };
@@ -408,14 +408,14 @@ async function settle(page) {
     };
     for (let a = sample(); performance.now() < deadline; a = sample()) {
       if (a.length) await Promise.race([Promise.allSettled(a.map((x) => x.finished)), new Promise((r) => setTimeout(r, 250))]);
-      else if (finished.size) await new Promise((r) => setTimeout(r, gap));
-      else { await new Promise((r) => setTimeout(r, gap)); if (!sample().length && !finished.size) break; }
+      else if (watch && finished.size) await new Promise((r) => setTimeout(r, gap));
+      else { await new Promise((r) => setTimeout(r, gap)); if (!sample().length && !(watch && finished.size)) break; }
     }
     const out = new Map();
     for (const a of sample()) { const d = describe(a); if (!out.has(keyOf(d))) out.set(keyOf(d), restarted.get(keyOf(d)) ?? d); }
     for (const [k, d] of restarted) if (!out.has(k)) out.set(k, d);
     return [...out.values()];
-  }, { limit: SETTLE_MS, gap: GAP_MS, overlay: DEV_OVERLAY_SELECTOR, restartMin: RESTART_MIN_MS, unstableId: { source: UNSTABLE_ID.source, flags: UNSTABLE_ID.flags } }).catch(() => []);
+  }, { limit: SETTLE_MS, gap: GAP_MS, overlay: DEV_OVERLAY_SELECTOR, watch: watchRestarts, restartMin: RESTART_MIN_MS, unstableId: { source: UNSTABLE_ID.source, flags: UNSTABLE_ID.flags } }).catch(() => []);
   // A re-render after a server action can leave the page briefly without its <title> or text: wait until nothing in the document, <head> included, has changed for QUIET_MS.
   await page.evaluate(({ quiet, max }) => new Promise((resolve) => {
     let timer;

@@ -403,6 +403,22 @@ test('main: three missing baselines print one note and no per-file line; --stack
   assert.equal(stackRefusal({ stack: true }, { stack: { app: { start: 'x', baseUrl: base } }, flows: [] }, [], {}), undefined);
 });
 
+test('main: what the scroll left out is in summary.md and on stdout with --quiet, one line per kind, exit 0', async (t) => {
+  if (skip) return t.skip(skip);
+  PAGES['/mainmodal'] = '<html lang="en"><head><title>m</title></head><body><main><h1>M</h1><div style="height:3000px"></div></main><div role="dialog" aria-modal="true" aria-label="d" style="position:fixed;top:0"><button>ok</button></div></body></html>';
+  const root = mkdtempSync(join(tmpdir(), 'walk-scroll-'));
+  const file = join(root, 'a11y.config.json');
+  const example = JSON.parse(readFileSync('schema/a11y.config.light.example.json', 'utf8'));
+  const flow = { id: 'modal', story: 's', priority: 'main', steps: [{ goto: '/mainmodal' }, { scan: 'page' }] };
+  writeFileSync(file, JSON.stringify({ ...example, kit: { commit: 'a'.repeat(40) }, widths: [320, 1280], docs: { ...example.docs, rawOutput: join(root, 'raw') }, stack: { ...example.stack, app: { ...example.stack.app, start: 'x', baseUrl: base } }, flows: [flow] }));
+  const stdout = fakeStream();
+  assert.equal(await main(['--config', file, '--out', join(root, 'raw'), '--quiet'], { stdout, stderr: fakeStream(), env: {} }), 0);
+  const line = 'scroll: not scrolled, a modal dialog is open; content shown only on scroll is not scanned (2 scans): modal / page (320, 1280px)';
+  assert.deepEqual(stdout.out.split('\n').filter((l) => l.includes('scroll:')), [`warning: ${line}`]);
+  const summary = readFileSync(join(root, 'raw', new Date().toISOString().slice(0, 10), 'modal', 'summary.md'), 'utf8');
+  assert.ok(summary.includes(`## Scrolling before the scans\n\n- ${line}\n`), summary);
+});
+
 test('main: refused snapshot flags exit 1 before any config or browser is touched', async (t) => {
   const err = t.mock.method(console, 'error', () => {});
   const refuse = async (argv, env = {}) => main(argv, { stdout: fakeStream(), stderr: fakeStream(), env });

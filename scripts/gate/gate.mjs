@@ -16,6 +16,7 @@ import { managedStack, walkPerState } from './stack.mjs';
 import { anchored } from '../clock.mjs';
 import { LEVEL_OPTIONS, ROLES, openOutput, linesText, resultLine } from '../output.mjs';
 import { asWalk, walkProblems } from '../walk/result.mjs';
+import { scrollLines } from '../walk/scroll-notes.mjs';
 import { snapshotFlagsRefusal } from '../walk/snapshot.mjs';
 import { stackProgress } from './progress.mjs';
 import { loadConfig, selectFlows, lintEnabled, missingEnv, missingEnvMessage, walkedFlows } from '../config.mjs';
@@ -98,6 +99,7 @@ export async function runGate({ walk, confirm, lint, knownFailures = [], seed: s
       groups = w.groups;
       warnings = w.warnings;
       problems.push(...walkProblems(w));
+      warnings = [...warnings, ...scrollLines(flows)]; // what was not scrolled: a pass must say so
     } catch (e) { flows = []; problems.push(/** @type {Error} */ (e).message); }
   }
   if (lint) { // always runs: a failed walk must not hide a broken lint report

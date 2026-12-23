@@ -19,6 +19,15 @@ test('clean run exits 0', async () => {
   assert.equal(r.code, 0);
 });
 
+test('a scan the walk did not scroll is said above PASSED, one line per kind, at every level, with the same exit code', async () => {
+  const notes = [{ kind: 'modal', checkpoint: 'cp', width: 390 }, { kind: 'modal', checkpoint: 'cp', width: 1280 }];
+  const r = await runGate({ walk: async () => [{ flow: 'sign-in', findings: [], checkpoints: ['cp'], notes }], knownFailures: [] });
+  assert.equal(r.code, 0);
+  const line = 'warning: scroll: not scrolled, a modal dialog is open; content shown only on scroll is not scanned (2 scans): sign-in / cp (390, 1280px)';
+  assert.deepEqual(r.lines.filter((l) => l.text.includes('scroll:')).map((l) => [l.text, l.view]), [[line, undefined]]); // no view: --quiet prints it too
+  assert.ok(r.output.indexOf(line) < r.output.indexOf('PASSED'));
+});
+
 test('new required finding exits 1 and is named', async () => {
   const r = await runGate({ walk: walkOf([f('a')]), knownFailures: [] });
   assert.equal(r.code, 1);

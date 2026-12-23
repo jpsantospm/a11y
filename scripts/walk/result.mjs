@@ -3,7 +3,7 @@
 import { failureText } from './steps.mjs';
 
 /**
- * @typedef {{ flow: string, findings: import('../findings.mjs').Finding[], checkpoints: string[], errors?: string[], snapshots?: import('./snapshot.mjs').SnapshotResult[], orphans?: string[], html?: { name: string, content: string }[] }} FlowResult
+ * @typedef {{ flow: string, findings: import('../findings.mjs').Finding[], checkpoints: string[], errors?: string[], snapshots?: import('./snapshot.mjs').SnapshotResult[], orphans?: string[], html?: { name: string, content: string }[], notes?: import('./scroll-notes.mjs').ScrollNote[] }} FlowResult
  *   One flow's walk: its findings, the checkpoints scanned, the errors that stopped it, the snapshot files it matched or wrote, orphan snapshot files and the rendered HTML.
  * @typedef {{ state?: string | null, flows: string[], count?: number, error?: string, skipped?: boolean }} Group  One data state of a managed walk: the flow ids it walked and the error that stopped it.
  * @typedef {FlowResult[] | { results?: FlowResult[], groups?: Group[], warnings?: string[] }} WalkReturn  What a walk returns (see `asWalk`).

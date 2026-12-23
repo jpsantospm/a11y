@@ -79,6 +79,8 @@ To stop a gate run, signal the gate process (SIGINT, SIGTERM or SIGHUP): the CLI
 
 Per flow × width: axe (WCAG A/AA tags), the dialog keyboard check on scans marked `"dialog": true`, `rendered-html` (html-validate on the page as rendered, html-validate's `a11y` preset plus `heading-level`), and the lint findings. Nothing else runs in the gate (`runChecks(..., { only })`): the heuristic checks (focus visibility, contrast estimates, order, reflow, zoom, spacing, motion) are too noisy for a gate. Run them with the walk.
 
+Before the checks of each scan the gate, like the walk, scrolls through the page and back, so content that appears on scroll and stays (`IntersectionObserver` reveals, lazy sections) is checked. `scroll:` warning lines in the result say what was not scanned; limits and what is not covered are in [`scripts/walk/README.md`](../walk/README.md). After a kit bump, a project with a known-failures file may see new entries: findings that were on the page but never reached. ARIA snapshots can change too: one taken after a scan can hold content the scroll loaded.
+
 The result says so: every result (report, judged, seed; not exit 2) has a line `Checks run: axe, dialog, rendered-html, lint. Not run in the gate: … (run `a11y walk`).`, built from `GATE_CHECKS` and `CHECK_NAMES` in `scripts/walk/check-names.mjs`; `lint` appears only when a lint report was read. A clean gate is not a clean walk.
 
 ## In CI
