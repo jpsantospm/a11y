@@ -92,7 +92,7 @@ export const RULE_REASONS = Object.freeze({
   'text-spacing-clipped': 'is any text lost with WCAG text spacing',
   'dialog-not-found': 'is a dialog really open',
   'dialog-closed-itself': 'was the dialog meant to close by itself',
-  'dialog-focus-unsettled': 'does focus settle inside the dialog',
+  'dialog-focus-unsettled': 'does focus settle, in the dialog or after Esc',
   'dialog-focus-return-unknown': 'does focus return to the opener on close',
 });
 
