@@ -1,0 +1,21 @@
+# The sample projects under these folders are test fixtures: they list old versions on purpose and are never installed.
+# Skip updates for them, security updates included. The kit's own packages (the root package.json) are not listed, so they still get security updates.
+version: 2
+updates:
+  - package-ecosystem: npm
+    directories:
+      - /evals/fixtures/**
+      - /scripts/static/__fixtures__/**
+    schedule:
+      interval: yearly
+    open-pull-requests-limit: 0
+    ignore:
+      - dependency-name: "*"
+  - package-ecosystem: composer
+    directories:
+      - /scripts/static/__fixtures__/**
+    schedule:
+      interval: yearly
+    open-pull-requests-limit: 0
+    ignore:
+      - dependency-name: "*"
