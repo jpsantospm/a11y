@@ -49,10 +49,11 @@ The enforcement-procedure section follows the public-sector statement model; for
 4. Keep the text in the repo (locale files), reviewed like code.
 5. Definition of done asks "does this change the statement?". A release pass confirms it and bumps "last reviewed".
 6. Feedback: a `mailto:` link to the support address with an "Accessibility" subject. No form needed.
-7. Complaints paragraph: contact the company first, then the supervising authority.
+7. Complaints: "Write to us first" once, above any heading, then one paragraph per confirmed country in `markets` ("If our reply does not solve it, you can complain to …", naming the body the country file gives, usually the supervising authority). Country headings only when more than one paragraph is written. `EU` is not a country: ask which member states, one paragraph each, never an "EU" heading, then offer to replace `EU` in the config's `markets` with their codes (on the person's OK). No file in `law/` for a country: say so and ask. A country is confirmed when its file leaves no open question about whether the duty applies, or the person has confirmed it; an unconfirmed one (such as Brazil while the art. 63 question in [law/br.md](law/br.md) is open) gets no paragraph; with no confirmed country, keep only the first sentence. Open questions go to the person in the `walk` or `release` summary, never into the public statement.
 8. A "Help and accessibility" entry in one consistent place on every page, plus a footer link on sign-in pages. It leads to the contact channel and the statement.
 9. Features section: only what works today.
 10. Build it even if a microenterprise exemption might apply: it is cheap, and WCAG 3.2.6 (Consistent Help) asks for help in a consistent place. Only the legal-basis sentence depends on the legal answer.
+11. Languages: `project.languages.statement` is one value. When the markets need different languages (also pt-PT vs pt-BR), write the main text in that language and ask the person whether a version per language is needed, listing which. The kit maintains one statement file; other language versions belong to the team, and `release` reminds them to update them when the statement changes.
 
 ## Questions for the owner (not for the accessibility expert)
 

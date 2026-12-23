@@ -21,6 +21,27 @@ test('euConsumers is derived from markets and audience', () => {
   assert.equal(deriveEuConsumers([], ['public']), false);
   assert.ok(t({}).reasons.some((x) => /European Accessibility Act/.test(x)));
 });
+const brLine = 'Offered in Brazil: LBI art. 63 may apply if the company has a seat or commercial representation there.';
+const euLine = 'Offered to EU consumers: the European Accessibility Act may apply.';
+const baseLine = 'Used by the general public: the strongest track applies.';
+test('public audience, Brazil only: the Brazil reason, track unchanged', () => {
+  assert.deepEqual(t({ markets: ['BR'] }), { track: 'full', reasons: [baseLine, brLine] });
+});
+test('public audience, PT and BR: EU reason, then the Brazil reason', () => {
+  assert.deepEqual(t({ markets: ['BR', 'PT'] }).reasons, [baseLine, euLine, brLine]);
+});
+test('public audience, PT only: no Brazil reason', () => {
+  assert.deepEqual(t({ markets: ['PT'] }).reasons, [baseLine, euLine]);
+});
+test('business only, Brazil: no Brazil reason', () => {
+  assert.ok(!t({ audience: ['business'], markets: ['BR'] }).reasons.includes(brLine));
+});
+test('public body, Brazil: no Brazil reason', () => {
+  assert.ok(!t({ operator: 'public-body', markets: ['BR'] }).reasons.includes(brLine));
+});
+test('resold business audience, Brazil: no Brazil reason', () => {
+  assert.ok(!t({ audience: ['business'], resold: true, markets: ['BR'] }).reasons.includes(brLine));
+});
 test('business only -> middle', () => {
   assert.equal(t({ audience: ['business'] }).track, 'middle');
 });
