@@ -6,7 +6,7 @@
 
 ## Severity (the order every report uses)
 
-The rule lives in one place, `severityFor` in [`scripts/findings.mjs`](https://github.com/jpsantospm/a11y/blob/main/scripts/findings.mjs). The walk checks go through it. Lint and rendered-HTML findings go through it too: a warning is `recommended`; an error is `required` only when a criterion the kit lists for the rule is within the target. The list is [`scripts/wcag-by-rule.mjs`](https://github.com/jpsantospm/a11y/blob/main/scripts/wcag-by-rule.mjs): every rule of the linters the kit sets up (jsx-a11y, vuejs-accessibility, angular-eslint template, Svelte compiler warnings by code, html-validate) has an entry, either its criteria or `[]` for a best practice; a test fails when a rule has none. A rule outside the list cites no criterion, so its errors are `recommended`. This table explains the levels.
+The rule lives in one place, `severityFor` in [`scripts/findings.mjs`](https://github.com/premium-minds/a11y/blob/main/scripts/findings.mjs). The walk checks go through it. Lint and rendered-HTML findings go through it too: a warning is `recommended`; an error is `required` only when a criterion the kit lists for the rule is within the target. The list is [`scripts/wcag-by-rule.mjs`](https://github.com/premium-minds/a11y/blob/main/scripts/wcag-by-rule.mjs): every rule of the linters the kit sets up (jsx-a11y, vuejs-accessibility, angular-eslint template, Svelte compiler warnings by code, html-validate) has an entry, either its criteria or `[]` for a best practice; a test fails when a rule has none. A rule outside the list cites no criterion, so its errors are `recommended`. This table explains the levels.
 
 | Level | Meaning |
 |---|---|

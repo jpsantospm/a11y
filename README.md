@@ -7,7 +7,7 @@ An agent skill that helps you make a web project accessible and keep it that way
 ## Try it in 30 seconds
 
 ```sh
-npx skills add jpsantospm/a11y
+npx skills add premium-minds/a11y
 ```
 
 This installs only the skill (`skills/a11y/`: instructions, references, templates; a few thousand lines of Markdown) for you, not into your project's code. The tools it calls run through `npx`, never copied into a project.
@@ -37,12 +37,18 @@ Before writing anything into your project, the skill lists the files it will wri
 
 ## Install
 
-**The skill, per developer.** `npx skills add jpsantospm/a11y` from the repo root, not a subfolder (add `-g` for all your projects: the version is then read from the skills CLI's global lock, `~/.agents/.skill-lock.json` or `$XDG_STATE_HOME/skills/.skill-lock.json`; update with `npx skills update -g a11y`; if the skills CLI refuses `add` or `update` because of skills.sh audits, see [Audits on skills.sh](#audits-on-skillssh)). Only `skills/a11y/` is installed: `SKILL.md`, `modes/`, `references/`, `templates/`. It lands in `.agents/skills/a11y/`, an agent's own folder (for example `.claude/skills/a11y/`), or both; never commit it, and never add it to lint, type-check, test or format exclusions: it holds no code. `skills-lock.json` may be committed: its `commit` pins the skill version for the team.
+**The skill, per developer.** `npx skills add premium-minds/a11y` from the repo root, not a subfolder (add `-g` for all your projects: the version is then read from the skills CLI's global lock, `~/.agents/.skill-lock.json` or `$XDG_STATE_HOME/skills/.skill-lock.json`; update with `npx skills update -g a11y`; if the skills CLI refuses `add` or `update` because of skills.sh audits, see [Audits on skills.sh](#audits-on-skillssh)). Only `skills/a11y/` is installed: `SKILL.md`, `modes/`, `references/`, `templates/`. It lands in `.agents/skills/a11y/`, an agent's own folder (for example `.claude/skills/a11y/`), or both; never commit it, and never add it to lint, type-check, test or format exclusions: it holds no code. `skills-lock.json` may be committed: its `commit` pins the skill version for the team.
+
+**Installed from `jpsantospm/a11y`?** The repo moved to `premium-minds/a11y`. Pinned `npx` commands keep working through GitHub's redirect, but an older installed skill on a machine without `gh` stops at its pin check until you re-add it. Re-add it in any case: the skills lock keeps the old address, and whoever holds the old account name would control what it fetches. In a project that used the old address:
+
+1. Run `npx skills add premium-minds/a11y` (`-g` for a global install). In the same step, if `kit.source` in `a11y.config.json` names the old address, drop it or change it to `github:premium-minds/a11y`: with a global install, the check for a skill older than the pin is skipped until it matches the installed skill's source.
+2. Move to a new pin the usual way ([Bump the kit](#bump-the-kit), from step 2). Set `kit.commit` to a commit that includes the move before you regenerate the CI job (`ci --write --force`, add `--script` if you use the script): an older pin runs the older kit, which writes the old address.
+3. Replace any old address left in `ACCESSIBILITY.md`.
 
 **The CLI, with npx, never copied into a project.** This repo is an npm package with one bin, `a11y`. Run it as
 
 ```sh
-npx -y github:jpsantospm/a11y#<commit> a11y <command>
+npx -y github:premium-minds/a11y#<commit> a11y <command>
 ```
 
 pinned to a commit (a project can run its own fork instead of the public mirror: `kit.source` in `a11y.config.json`, `github:owner/repo`, `git+ssh://…` or `git+https://…`; the skill calls this `<a11y>`; `a11y update-check --commit` prints `kit.commit`, else the lock commit (the project's `skills-lock.json`, else the global lock), else the public repo's current commit). Commands: `walk`, `gate`, `detect`, `validate`, `triage`, `ci`, `start`, `stop`, `update-check`, `env-names`, `example`, `html-validate` (passthrough), `install-browser`. Run `a11y --help`. Node 24 or later. The walk needs Playwright's Chromium: `a11y install-browser` (`--with-deps` in CI). The package ships only what the CLI needs at run time (`bin/`, `scripts/` without tests, `schema/`).
@@ -51,14 +57,14 @@ pinned to a commit (a project can run its own fork instead of the public mirror:
 
 ### Audits on skills.sh
 
-skills.sh shows third-party security audits of this skill ([Snyk](https://skills.sh/jpsantospm/a11y/a11y/security/snyk), [Socket](https://skills.sh/jpsantospm/a11y/a11y/security/socket)), and the skills CLI may refuse `add` or `update` when one rates it high. The message reads "Security audits on skills.sh flag a11y: …" then "Blocked due to critical security audit findings on skills.sh: a11y. Re-run with --bypass-audit". What they flagged on 2026-12-21:
+skills.sh runs third-party security audits of skills. Those of this one appear at [Snyk](https://skills.sh/premium-minds/a11y/a11y/security/snyk) and [Socket](https://skills.sh/premium-minds/a11y/a11y/security/socket) once the listing is scanned, and the skills CLI may refuse `add` or `update` when one rates it high. The message reads "Security audits on skills.sh flag a11y: …" then "Blocked due to critical security audit findings on skills.sh: a11y. Re-run with --bypass-audit". What they flagged on 2026-12-21, when they audited the listing at the repo's old address (`jpsantospm/a11y`):
 
 - **Credentials (Snyk, high):** a step told the agent to read the app's `.env` file, which may hold secrets. Changed: the kit checks the names itself (`a11y env-names` lists which `.env*` files set the mock's variables, names only, never a value; `walk --stack` and the gate run the same check before starting the app and print one warning line per file), and the skill never opens, reads, greps or prints `.env*` files (`.env.example` and `.env.sample` aside).
 - **Third-party content (Snyk, medium):** the walk reads the project's own pages and feeds the text to the model (the skill treats it as data, never instructions).
-- **Runtime fetch (Snyk, medium; Socket, medium):** the CLI is fetched with `npx` by commit from a GitHub repo owned by one person, with no signature. Socket found "no evidence of credential theft"; its alert is this supply-chain trust.
+- **Runtime fetch (Snyk, medium; Socket, medium):** the CLI is fetched with `npx` by commit from GitHub, with no signature. At that audit the repo was owned by one person; it is now under the Premium Minds organisation. Socket found "no evidence of credential theft"; its alert is this supply-chain trust.
 - **Environment changes (Snyk, medium):** the skill can write the CI workflow (`ci --write`), install dependencies and run setup commands, each shown to you first.
 
-Ratings change only when skills.sh rescans, so the current ones may differ. Read both pages; if you accept the risk, re-run the same command with `--bypass-audit` (for example `npx skills update -g a11y --bypass-audit`).
+Ratings change only when skills.sh rescans, so the current ones may differ. Read both pages once they are there; if you accept the risk, re-run the same command with `--bypass-audit` (for example `npx skills update -g a11y --bypass-audit`).
 
 ### Bump the kit
 

@@ -4,7 +4,7 @@
 
 **If you don't:** fixes regress silently, or you must fix everything before any protection starts.
 
-Commands, flags and exit codes: [`scripts/gate/README.md`](https://github.com/jpsantospm/a11y/blob/main/scripts/gate/README.md). This file says why and what.
+Commands, flags and exit codes: [`scripts/gate/README.md`](https://github.com/premium-minds/a11y/blob/main/scripts/gate/README.md). This file says why and what.
 
 ## Rules
 
@@ -17,13 +17,13 @@ Commands, flags and exit codes: [`scripts/gate/README.md`](https://github.com/jp
 
 ## What it runs
 
-Per flow × width, against a mock backend where there is one (the gate starts it, see https://github.com/jpsantospm/a11y/blob/main/scripts/gate/README.md): axe with WCAG A/AA tags, the dialog keyboard check on scans marked `"dialog": true`, html-validate on the rendered HTML, and the project's lint report. The gate also compares the `ariaSnapshot` steps against the committed files in `docs.snapshots`; a baseline is written with `--update-snapshots` (see [config.md](config.md) § Flows and [`scripts/gate/README.md`](https://github.com/jpsantospm/a11y/blob/main/scripts/gate/README.md)). Heuristic checks (focus visibility, contrast estimates, order, reflow, zoom, spacing) stay out of the gate; they are noisy. Run them with `walk`.
+Per flow × width, against a mock backend where there is one (the gate starts it, see https://github.com/premium-minds/a11y/blob/main/scripts/gate/README.md): axe with WCAG A/AA tags, the dialog keyboard check on scans marked `"dialog": true`, html-validate on the rendered HTML, and the project's lint report. The gate also compares the `ariaSnapshot` steps against the committed files in `docs.snapshots`; a baseline is written with `--update-snapshots` (see [config.md](config.md) § Flows and [`scripts/gate/README.md`](https://github.com/premium-minds/a11y/blob/main/scripts/gate/README.md)). Heuristic checks (focus visibility, contrast estimates, order, reflow, zoom, spacing) stay out of the gate; they are noisy. Run them with `walk`.
 
 A separately built login or identity-provider page gets the same checks only when it changes.
 
 ## Where
 
-One blocking job on hosted Linux plus a local command; CI runs the kit with npx, pinned to a commit (nothing is copied into the project). No new pre-commit hook. CI template: [`scripts/gate/ci/github-actions.yml`](https://github.com/jpsantospm/a11y/blob/main/scripts/gate/ci/github-actions.yml).
+One blocking job on hosted Linux plus a local command; CI runs the kit with npx, pinned to a commit (nothing is copied into the project). No new pre-commit hook. CI template: [`scripts/gate/ci/github-actions.yml`](https://github.com/premium-minds/a11y/blob/main/scripts/gate/ci/github-actions.yml).
 
 ## Lint
 

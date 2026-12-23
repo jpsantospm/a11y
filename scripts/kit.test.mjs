@@ -15,14 +15,14 @@ test('FULL_SHA accepts only a full lower-case sha', () => {
 });
 
 test('expandKit replaces every <a11y> with the pinned command', () => {
-  assert.equal(kitCommand(sha), `npx -y github:jpsantospm/a11y#${sha} a11y`);
+  assert.equal(kitCommand(sha), `npx -y github:premium-minds/a11y#${sha} a11y`);
   assert.equal(expandKit('<a11y> html-validate x && <a11y> y', sha), `${kitCommand(sha)} html-validate x && ${kitCommand(sha)} y`);
   assert.equal(expandKit('npx eslint .', sha), 'npx eslint .');
   assert.equal(expandKit(undefined, sha), '');
 });
 
 test('the source defaults to the mirror and is a parameter', () => {
-  assert.equal(kitSource({ kit: { commit: sha } }), 'github:jpsantospm/a11y');
+  assert.equal(kitSource({ kit: { commit: sha } }), 'github:premium-minds/a11y');
   assert.equal(kitSource(undefined), KIT_REPO);
   const src = 'git+ssh://git@git.example.com/team/a11y.git';
   assert.equal(kitSource({ kit: { source: src } }), src);
@@ -40,9 +40,9 @@ test('the schema pattern for kit.source is KIT_SOURCE', () => {
 });
 
 test('repoFromSource handles owner/repo, github:, git+ and full URLs; other hosts have no compare slug', () => {
-  assert.deepEqual(repoFromSource('jpsantospm/a11y'), { url: 'https://github.com/jpsantospm/a11y.git', slug: 'jpsantospm/a11y' });
+  assert.deepEqual(repoFromSource('premium-minds/a11y'), { url: 'https://github.com/premium-minds/a11y.git', slug: 'premium-minds/a11y' });
   assert.deepEqual(repoFromSource('https://github.com/o/r.git'), { url: 'https://github.com/o/r.git', slug: 'o/r' });
-  assert.deepEqual(repoFromSource(undefined), { url: DEFAULT_SOURCE, slug: 'jpsantospm/a11y' });
+  assert.deepEqual(repoFromSource(undefined), { url: DEFAULT_SOURCE, slug: 'premium-minds/a11y' });
   assert.deepEqual(repoFromSource('github:someone/a11y'), { url: 'https://github.com/someone/a11y.git', slug: 'someone/a11y' });
   assert.deepEqual(repoFromSource('git+ssh://git@git.example.com/team/a11y.git'), { url: 'ssh://git@git.example.com/team/a11y.git', slug: null });
   assert.deepEqual(repoFromSource('git+https://git.example.com/team/a11y.git'), { url: 'https://git.example.com/team/a11y.git', slug: null });
@@ -69,7 +69,7 @@ test('repoFromSource refuses malformed scp forms', () => {
 
 test('resolveSource: a valid source is kept; empty or invalid falls back to the mirror with a note per origin', () => {
   assert.deepEqual(resolveSource('someone/a11y', 'lock'), { url: 'https://github.com/someone/a11y.git', slug: 'someone/a11y', source: 'someone/a11y', note: '' });
-  const mirror = { url: DEFAULT_SOURCE, slug: 'jpsantospm/a11y', source: null };
+  const mirror = { url: DEFAULT_SOURCE, slug: 'premium-minds/a11y', source: null };
   assert.deepEqual(resolveSource(null, 'config'), { ...mirror, note: '' });
   assert.deepEqual(resolveSource('', 'lock'), { ...mirror, note: '' });
   assert.deepEqual(resolveSource('ext::sh -c id', 'config'), { ...mirror, note: ' kit.source is not a valid source; using the default.' });
@@ -79,7 +79,7 @@ test('resolveSource: a valid source is kept; empty or invalid falls back to the 
 });
 
 test('resolveSource: a config accepts only the kit.source forms; lock-only forms are valid for the lock alone', () => {
-  const mirror = { url: DEFAULT_SOURCE, slug: 'jpsantospm/a11y', source: null };
+  const mirror = { url: DEFAULT_SOURCE, slug: 'premium-minds/a11y', source: null };
   for (const lockOnly of ['someone/a11y', 'https://git.example.com/team/a11y.git', 'u@git.example.com:team/a11y.git']) {
     assert.deepEqual(resolveSource(lockOnly, 'config'), { ...mirror, note: SOURCE_FROM.config }, lockOnly);
     assert.equal(resolveSource(lockOnly, 'lock').note, '', lockOnly);
@@ -119,16 +119,25 @@ test('the mirror slug is written only in kit.mjs', () => {
   const walk = (d) => readdirSync(d, { withFileTypes: true }).flatMap((e) => (e.isDirectory() ? (['__fixtures__', 'node_modules'].includes(e.name) ? [] : walk(join(d, e.name))) : [join(d, e.name)]));
   const files = ['scripts', 'bin'].flatMap((d) => walk(join(root, d))).filter((f) => f.endsWith('.mjs') && !f.endsWith('.test.mjs'));
   assert.ok(files.length > 10);
-  assert.deepEqual(files.filter((f) => readFileSync(f, 'utf8').includes('jpsantospm/a11y')).map((f) => relative(root, f)), ['scripts/kit.mjs']);
+  const naming = (/** @type {string} */ slug) => files.filter((f) => readFileSync(f, 'utf8').includes(slug)).map((f) => relative(root, f));
+  assert.deepEqual(naming('premium-minds/a11y'), ['scripts/kit.mjs']);
+});
+
+test('no file the kit ships or runs names the address from before the move', () => {
+  const root = fileURLToPath(new URL('..', import.meta.url));
+  const walk = (d) => readdirSync(d, { withFileTypes: true }).flatMap((e) => (e.isDirectory() ? (e.name === 'node_modules' ? [] : walk(join(d, e.name))) : [join(d, e.name)]));
+  const files = ['skills', 'schema', 'scripts', 'bin'].flatMap((d) => walk(join(root, d))).filter((f) => !f.endsWith('.test.mjs'));
+  assert.ok(files.some((f) => f.endsWith('SKILL.md')) && files.some((f) => f.endsWith('.schema.json')));
+  assert.deepEqual(files.filter((f) => readFileSync(f, 'utf8').includes('jpsantospm/a11y')).map((f) => relative(root, f)), []);
 });
 
 test('sameRepo: one repo in any accepted form; invalid or empty is never the same', () => {
-  assert.equal(sameRepo('jpsantospm/a11y', 'https://github.com/jpsantospm/a11y.git'), true);
-  assert.equal(sameRepo('github:jpsantospm/a11y', 'https://github.com/jpsantospm/a11y/'), true);
-  assert.equal(sameRepo('someone/a11y', 'jpsantospm/a11y'), false);
+  assert.equal(sameRepo('premium-minds/a11y', 'https://github.com/premium-minds/a11y.git'), true);
+  assert.equal(sameRepo('github:premium-minds/a11y', 'https://github.com/premium-minds/a11y/'), true);
+  assert.equal(sameRepo('someone/a11y', 'premium-minds/a11y'), false);
   assert.equal(sameRepo('ext::sh -c id', 'ext::sh -c id'), false);
   assert.equal(sameRepo('/local/folder', '/local/folder'), false);
-  assert.equal(sameRepo(null, 'jpsantospm/a11y'), false);
+  assert.equal(sameRepo(null, 'premium-minds/a11y'), false);
 });
 
 test('flow kit record: written as { commit }, read back; a missing record is "commit not recorded", a null one "commit not pinned"', async () => {

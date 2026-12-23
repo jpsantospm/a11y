@@ -8,7 +8,7 @@ import { readJson } from './json.mjs';
 export const FULL_SHA = /^[0-9a-f]{40}$/;
 
 /** The public mirror: the kit's source when a project's `kit.source` is not set. */
-export const KIT_REPO = 'github:jpsantospm/a11y';
+export const KIT_REPO = 'github:premium-minds/a11y';
 /** `owner/repo` of the mirror. */
 export const KIT_SLUG = KIT_REPO.replace(/^github:/, '');
 /** The mirror as a URL `git ls-remote` takes. */

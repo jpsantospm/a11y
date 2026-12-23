@@ -8,7 +8,7 @@ import { lsRemoteArgs, treePath, updateCheck, localVersion, kitLock, commitToPin
 import { DEFAULT_SOURCE } from './kit.mjs';
 
 // The mirror as a skills lock names it. Written out here, not imported from kit.mjs: these tests pin the user-facing text.
-const MIRROR = 'jpsantospm/a11y';
+const MIRROR = 'premium-minds/a11y';
 
 // The global skills lock is read from HOME / XDG_STATE_HOME: point them at an empty folder so the developer's own lock never leaks into a test.
 const HOME = mkdtempSync(join(tmpdir(), 'a11y-uc-home-'));
@@ -173,8 +173,8 @@ test('compares the project\'s kit.commit too: a differing pin says to re-pin, an
   writeFileSync(join(projectDir, 'skills-lock.json'), lock({ source: MIRROR, commit: B }));
   writeFileSync(join(projectDir, 'a11y.config.json'), JSON.stringify({ kit: { commit: A } }));
   const out = await updateCheck(base({ projectDir, lsRemote: async () => B }));
-  assert.match(out, /The pin \(`kit.commit`\) differs from the latest: change it to b{40}, then run `npx -y github:jpsantospm\/a11y#b{40} a11y ci --write --force` \(add `--script`/);
-  assert.match(out, /update the pinned commit in `ACCESSIBILITY\.md` \(commands and kit links\)\. Steps: "Bump the kit" in the kit's README: https:\/\/github\.com\/jpsantospm\/a11y#bump-the-kit/);
+  assert.match(out, /The pin \(`kit.commit`\) differs from the latest: change it to b{40}, then run `npx -y github:premium-minds\/a11y#b{40} a11y ci --write --force` \(add `--script`/);
+  assert.match(out, /update the pinned commit in `ACCESSIBILITY\.md` \(commands and kit links\)\. Steps: "Bump the kit" in the kit's README: https:\/\/github\.com\/premium-minds\/a11y#bump-the-kit/);
   assert.doesNotMatch(out, /skill differs|npx skills update|<a11y>/);
   writeFileSync(join(projectDir, 'a11y.config.json'), JSON.stringify({ kit: { commit: B } }));
   assert.match(await updateCheck(base({ projectDir, lsRemote: async () => B })), /up to date/i);
@@ -467,7 +467,7 @@ test('advice per part: only the pin is current, only the global skill differs: n
   const projectDir = dir();
   writeFileSync(join(projectDir, 'a11y.config.json'), JSON.stringify({ kit: { commit: B } }));
   const out = await updateCheck(base({ projectDir, ...where, lsRemote: async () => B }));
-  assert.match(out, /^The kit's latest commit is b{7}\. The installed skill differs from the latest: run `npx skills update -g a11y`\. Refused by the skills\.sh audits\? See "Audits on skills\.sh" in the kit's README \(https:\/\/github\.com\/jpsantospm\/a11y#audits-on-skillssh\)\. See what changed: .*\/compare\/a{40}\.\.\.b{40}$/);
+  assert.match(out, /^The kit's latest commit is b{7}\. The installed skill differs from the latest: run `npx skills update -g a11y`\. Refused by the skills\.sh audits\? See "Audits on skills\.sh" in the kit's README \(https:\/\/github\.com\/premium-minds\/a11y#audits-on-skillssh\)\. See what changed: .*\/compare\/a{40}\.\.\.b{40}$/);
   assert.doesNotMatch(out, /pin|re-pin|ci --write|<a11y>/);
 });
 
@@ -510,7 +510,7 @@ const pinned = ({ global = false } = {}) => {
 test('skill older than the pin: a STOP line, mentioning the update command and the OK', async () => {
   const seen = [];
   const out = await updateCheck(base({ projectDir: pinned(), compare: async (...a) => { seen.push(a); return 'ahead'; } }));
-  assert.match(out, /^STOP: the installed skill \(aaaaaaa\) is older than the pin \(bbbbbbb\): run `npx skills update a11y`\. Refused by the skills\.sh audits\? See "Audits on skills\.sh" in the kit's README \(https:\/\/github\.com\/jpsantospm\/a11y#audits-on-skillssh\)\. Continue only once the person OKs/);
+  assert.match(out, /^STOP: the installed skill \(aaaaaaa\) is older than the pin \(bbbbbbb\): run `npx skills update a11y`\. Refused by the skills\.sh audits\? See "Audits on skills\.sh" in the kit's README \(https:\/\/github\.com\/premium-minds\/a11y#audits-on-skillssh\)\. Continue only once the person OKs/);
   assert.match(out, /no person in the loop: stop and report/);
   assert.equal(out.split('\n').length, 1);
   assert.deepEqual(seen, [[MIRROR, A, B]]);
@@ -640,7 +640,7 @@ test('the pin advice for a GitHub source links the README section', async () => 
 
 test('every advice to run skills update or add points to the README section on skills.sh audits', async () => {
   const stop = await updateCheck(base({ projectDir: pinned(), compare: async () => 'ahead' }));
-  assert.match(stop, /Refused by the skills\.sh audits\? See "Audits on skills\.sh" in the kit's README \(https:\/\/github\.com\/jpsantospm\/a11y#audits-on-skillssh\)\. Continue only/);
+  assert.match(stop, /Refused by the skills\.sh audits\? See "Audits on skills\.sh" in the kit's README \(https:\/\/github\.com\/premium-minds\/a11y#audits-on-skillssh\)\. Continue only/);
   const cant = await updateCheck(base({ projectDir: pinned(), compare: async () => null }));
   assert.match(cant, /to be safe\. Refused by the skills\.sh audits\? See "Audits on skills\.sh" in the kit's README/);
 });
