@@ -34,6 +34,7 @@ export function decideTrack({ audience, operator, markets = [], resold = false }
   if (audience.includes('public')) {
     reasons.push('Used by the general public: the strongest track applies.');
     if (deriveEuConsumers(markets, audience)) reasons.push('Offered to EU consumers: the European Accessibility Act may apply.');
+    if (markets.includes('BR')) reasons.push('Offered in Brazil: LBI art. 63 may apply if the company has a seat or commercial representation there.');
     return { track: 'full', reasons };
   }
   if (resold) {

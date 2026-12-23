@@ -35,6 +35,7 @@ Evaluate top to bottom; the first row that matches wins.
 | Private | staff only | n/a | **Light** |
 
 - `euConsumers` (derived) does not change the track. It adds a reason (the European Accessibility Act may apply).
+- A private operator with a public audience and `BR` in `markets` also gets a reason: LBI art. 63 may apply ([law/br.md](law/br.md)). The track does not change.
 - An internal tool of a public body is **Full**, not Light. Directive 2016/2102 Art. 1(4)(g) leaves out only intranet and extranet content published before 23 Sep 2019 and not substantially revised since.
 
 ## What each track switches on
