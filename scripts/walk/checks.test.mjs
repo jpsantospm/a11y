@@ -429,7 +429,7 @@ test('dialog check: a navigation during the poll is named, with its cause', asyn
     await o.click();
     let n = 0;
     const flaky = new Proxy(p, { get(tg, k) { if (k === 'evaluate') return (...a) => (++n > 4 ? Promise.reject(new Error('Execution context was destroyed')) : tg.evaluate(...a)); const v = tg[k]; return typeof v === 'function' ? v.bind(tg) : v; } });
-    await assert.rejects(checkDialog(flaky, ctx, { opener: o }), (e) => /page navigated during the dialog check/.test(e.message) && /Execution context was destroyed/.test(String(e.cause?.message)));
+    await assert.rejects(checkDialog(flaky, ctx, { opener: o }), (e) => e.message === 'the page navigated during the dialog check: Execution context was destroyed' && /Execution context was destroyed/.test(String(e.cause?.message)));
   });
 });
 
@@ -440,14 +440,14 @@ test('dialog check: focus that returns to the opener late still counts as return
 });
 
 // The kit's clock is driven (Date.now and page.waitForTimeout), so a busy machine changes nothing. `moves` = [[ms after Esc, script run in the page]].
-// `beforeEsc`: script run at every kit wait before Esc. `slowRead`: kit time the first page read after Esc takes. `openerError`: thrown by every opener read.
-// `decided`: kit time from Esc to the verdict (the re-open click, or the end when there is no re-open). `clicked`: the re-open was tried.
-const drivenEsc = (t, html, moves = [], { opener: withOpener = true, selector = '#o', beforeEsc, slowRead = 0, openerError } = {}) => withPage(html, async (p) => {
+// `opening` = the same, before Esc, from the start of the check; `beforeEsc`: script run at every kit wait before Esc. `slowRead`: kit time the first page read after Esc takes; `slowFirst`: the same for the first dialog read before Esc. `openerError`: thrown by every opener read.
+// `decided`: kit time from Esc to the verdict (the re-open click, or the end when there is no re-open). `clicked`: the re-open was tried. `escAt`: kit time from the start to Esc.
+const drivenEsc = (t, html, moves = [], { opener: withOpener = true, selector = '#o', opening = [], beforeEsc, slowRead = 0, slowFirst = 0, openerError } = {}) => withPage(html, async (p) => {
   p.setDefaultTimeout(2000); // an opener that is gone must not hold the re-open for 30 s
   const o = p.locator(selector);
   await o.click();
-  let now = Date.now(), esc = null, decided = null, slow = slowRead;
-  const due = [...moves];
+  let now = Date.now(), esc = null, decided = null, slow = slowRead, slowStart = slowFirst;
+  const due = [...moves], first = [...opening], began = now;
   const clock = t.mock.method(Date, 'now', () => now);
   const driven = { press: async (k) => { await p.keyboard.press(k); esc = now; } };
   const page = new Proxy(p, { get(target, key) {
@@ -455,16 +455,21 @@ const drivenEsc = (t, html, moves = [], { opener: withOpener = true, selector = 
     if (key === 'waitForTimeout') return async (ms) => {
       now += ms;
       if (esc === null && beforeEsc) await target.evaluate(beforeEsc);
+      while (esc === null && first.length && now - began >= first[0][0]) await target.evaluate(first.shift()[1]);
       while (esc !== null && due.length && now - esc >= due[0][0]) await target.evaluate(due.shift()[1]);
     };
-    if (key === 'evaluate') return async (...a) => { const r = await target.evaluate(...a); if (esc !== null) { now += slow; slow = 0; } return r; };
+    if (key === 'evaluate') return async (...a) => {
+      const r = await target.evaluate(...a);
+      if (esc !== null) { now += slow; slow = 0; } else if (String(a[0]).startsWith('(')) { now += slowStart; slowStart = 0; } // the dialog read is sent as source
+      return r;
+    };
     const v = target[key]; return typeof v === 'function' ? v.bind(target) : v;
   } });
   const read = (method) => async (...a) => { if (openerError) throw openerError; return o[method](...a); };
   const opener = withOpener ? { count: read('count'), evaluate: read('evaluate'), evaluateAll: read('evaluateAll'), click: () => { decided = now - esc; return o.click(); } } : undefined;
   try {
     const r = await checkDialog(page, ctx, { opener });
-    return { r, decided: decided ?? now - esc, clicked: decided !== null };
+    return { r, decided: decided ?? now - esc, clicked: decided !== null, escAt: esc === null ? null : esc - began };
   } finally { clock.mock.restore(); }
 });
 const closing = scriptedDialog('d.hidden=false;x.focus()', 'd.hidden=true');
@@ -490,7 +495,7 @@ test('dialog check: focus still moving when the budget ends after Esc is needs-h
   const flips = [1, 2, 3, 4, 5, 6, 7, 8].map((i) => [i * 300, i % 2 ? toOpener : toBody]); // at 2 s: on body since 1.8 s
   const { r } = await drivenEsc(t, closing, flips);
   assert.deepEqual(r.map((f) => [f.rule, f.severity]), [['dialog-focus-unsettled', 'needs-human']]);
-  assert.match(r[0].message, /^Focus kept moving after Esc and had not settled after 2\.0 s: .*\(focus on: body\)$/);
+  assert.match(r[0].message, /^The dialog or focus had not settled 2\.0 s after Esc: .*\(focus on: body\)$/);
   const late = await drivenEsc(t, closing, [[1800, toOpener]]); // on the opener, but not for the steady window yet
   assert.deepEqual(late.r.map((f) => f.rule), ['dialog-focus-unsettled']);
   assert.match(late.r[0].message, /focus on: <button #o "Open">/);
@@ -505,15 +510,13 @@ test('dialog check: focus unsettled before and after Esc is two findings with th
   assert.notEqual(r[0].id, r[1].id);
 });
 
-test('dialog check: focus back at once, Esc not closing or no opener wait no longer than the steady window', async (t) => {
+test('dialog check: focus back at once or no opener wait no longer than the steady window', async (t) => {
   if (skip) return t.skip(skip);
   const atOnce = await drivenEsc(t, scriptedDialog('d.hidden=false;x.focus()'));
   assert.deepEqual(atOnce.r, []);
-  const open = await drivenEsc(t, scriptedDialog('d.hidden=false;x.focus()', ''));
-  assert.deepEqual(open.r.map((f) => f.rule), ['dialog-esc-does-not-close']);
   const unknown = await drivenEsc(t, closing, [], { opener: false });
   assert.deepEqual(unknown.r.map((f) => f.rule), ['dialog-focus-return-unknown']);
-  for (const x of [atOnce, open, unknown]) assert.ok(x.decided < 2000, `decided at ${x.decided} ms`);
+  for (const x of [atOnce, unknown]) assert.ok(x.decided < 1000 && x.escAt < 1000, `Esc at ${x.escAt} ms, decided ${x.decided} ms later`);
 });
 
 test('dialog check: an opener removed or hidden on close is not returned, without crashing or waiting on it', async (t) => {
@@ -535,6 +538,9 @@ test('dialog check: an opener removed or hidden on close is not returned, withou
   });
 });
 
+const unfocused = scriptedDialog('d.hidden=false', 'd.hidden=true;o.focus()'); // opens without taking focus
+const inside = "document.getElementById('x').focus()";
+const hide = "document.getElementById('d').hidden=true";
 const idOf = (rule) => makeFinding(ctx, { source: 'dialog', rule, severity: 'required', target: 'dialog', message: '' }).id;
 
 test('dialog check: a dialog that closes on Esc and opens again is not "Esc does not close"', async (t) => {
@@ -554,27 +560,89 @@ test('dialog check: a re-open does not restart the 2 s after Esc', async (t) => 
   assert.ok(decided >= 2000 && decided <= 2100, `decided at ${decided} ms`);
 });
 
-test('dialog check: an opener locator matching several elements is needs-human, never required', async (t) => {
+test('dialog check: an opener locator matching several elements is needs-human only when one of them has focus', async (t) => {
   if (skip) return t.skip(skip);
   const html = closing.replace('<button id="o">', '<button id="o" class="op">');
   const twin = "document.body.insertAdjacentHTML('beforeend','<button class=op>Open</button>')";
-  for (const moves of [[[0, twin]], [[0, twin], [50, toOpener]]]) {
-    const { r } = await drivenEsc(t, html, moves, { selector: '.op' });
-    assert.deepEqual(r.map((f) => [f.rule, f.severity]), [['dialog-focus-return-unknown', 'needs-human']]);
-    assert.match(r[0].message, /matches several elements/);
-  }
+  const one = await drivenEsc(t, html, [[0, twin], [50, toOpener]], { selector: '.op' });
+  assert.deepEqual(one.r.map((f) => [f.rule, f.severity]), [['dialog-focus-return-unknown', 'needs-human']]);
+  assert.match(one.r[0].message, /matches several elements/);
+  const none = await drivenEsc(t, html, [[0, twin]], { selector: '.op' });
+  assert.deepEqual(none.r.map((f) => [f.rule, f.severity, f.id]), [['dialog-focus-not-returned', 'required', idOf('dialog-focus-not-returned')]]);
 });
 
 test('dialog check: one slow read after Esc does not count as a steady state', async (t) => {
   if (skip) return t.skip(skip);
-  const { r } = await drivenEsc(t, scriptedDialog('d.hidden=false;x.focus()', ''), [[100, `document.getElementById('d').hidden=true;${toOpener}`]], { slowRead: 600 });
-  assert.deepEqual(r.map((f) => f.rule), []);
+  const { r } = await drivenEsc(t, scriptedDialog('d.hidden=false;x.focus()'), [[100, toBody]], { slowRead: 600 });
+  assert.deepEqual(r.map((f) => f.rule), ['dialog-focus-not-returned']);
 });
 
-test('dialog check: an error reading the opener is not swallowed', async (t) => {
+test('dialog check: one slow read before Esc is not a required "not inside", however long it takes', async (t) => {
   if (skip) return t.skip(skip);
-  const cause = new Error('boom');
-  await assert.rejects(drivenEsc(t, closing, [], { openerError: cause }), (e) => /the page navigated during the dialog check/.test(e.message) && e.cause === cause);
+  const { r } = await drivenEsc(t, unfocused, [], { slowFirst: 2100 });
+  assert.deepEqual(r.map((f) => [f.rule, f.severity]), [['dialog-focus-unsettled', 'needs-human']]);
+});
+
+test('dialog check: a dialog that never took focus and then closes by itself says both', async (t) => {
+  if (skip) return t.skip(skip);
+  const never = await drivenEsc(t, unfocused, [], { opening: [[1200, hide]] });
+  assert.deepEqual(never.r.map((f) => [f.rule, f.severity]), [['dialog-closed-itself', 'needs-human']]);
+  assert.match(never.r[0].message, /^Dialog was open, then closed by itself \d+ ms later with no key pressed, and focus was never seen inside it: confirm/);
+  const had = await drivenEsc(t, scriptedDialog('d.hidden=false;x.focus()'), [], { opening: [[300, hide]] });
+  assert.match(had.r[0].message, /with no key pressed: confirm/);
+});
+
+test('dialog check: a read error names its real cause; "navigated" is said only of a navigation', async (t) => {
+  if (skip) return t.skip(skip);
+  const cause = new Error('locator.evaluateAll: Error: boom\n<p>more</p>');
+  await assert.rejects(drivenEsc(t, closing, [], { openerError: cause }), (e) => e.message === 'the dialog check could not read the page: boom' && e.cause === cause);
+  const opener = { evaluateAll: async () => { throw cause; }, click: async () => {} };
+  await assert.rejects(withPage(closing, async (p) => { await p.locator('#o').click(); return runChecks(p, ctx, { dialog: true, opener, only: ['dialog'] }); }),
+    { message: 'check dialog: the dialog check could not read the page: boom' });
+});
+
+
+test('dialog check: focus that enters the dialog late is inside it', async (t) => {
+  if (skip) return t.skip(skip);
+  for (const ms of [800, 1200]) {
+    const { r } = await drivenEsc(t, unfocused, [], { opening: [[ms, inside]] });
+    assert.deepEqual(r.map((f) => f.rule), [], `focus at ${ms} ms`);
+  }
+});
+
+test('dialog check: focus that never enters the dialog is required once the budget ends; arriving at its end is needs-human', async (t) => {
+  if (skip) return t.skip(skip);
+  const never = await drivenEsc(t, unfocused);
+  assert.deepEqual(never.r.map((f) => [f.rule, f.severity, f.id]), [['dialog-focus-not-inside', 'required', idOf('dialog-focus-not-inside')]]);
+  assert.match(never.r[0].message, /^Dialog is open but keyboard focus is outside it \(checked: /);
+  assert.ok(never.escAt >= 2000 && never.escAt <= 2100, `Esc at ${never.escAt} ms`);
+  const late = await drivenEsc(t, unfocused, [], { opening: [[1800, inside]] });
+  assert.deepEqual(late.r.map((f) => [f.rule, f.severity]), [['dialog-focus-unsettled', 'needs-human']]);
+  assert.match(late.r[0].message, /^Dialog focus had not settled after 2\.0 s: confirm by hand where focus is/);
+});
+
+test('dialog check: a dialog that closes late after Esc did close; focus is then judged within the same 2 s', async (t) => {
+  if (skip) return t.skip(skip);
+  const slow = scriptedDialog('d.hidden=false;x.focus()', '');
+  for (const [close, focus] of [[800, 800], [1200, 1200], [1200, 1300]]) {
+    const { r, clicked } = await drivenEsc(t, slow, [[close, hide], [focus, toOpener]]);
+    assert.deepEqual(r.map((f) => f.rule), [], `closed at ${close}, focus at ${focus} ms`);
+    assert.equal(clicked, true);
+  }
+  const lost = await drivenEsc(t, slow, [[800, hide]]);
+  assert.deepEqual(lost.r.map((f) => f.rule), ['dialog-focus-not-returned']);
+  const unknown = await drivenEsc(t, slow, [[1200, hide]], { opener: false });
+  assert.deepEqual(unknown.r.map((f) => f.rule), ['dialog-focus-return-unknown']);
+  const atEnd = await drivenEsc(t, slow, [[1900, `${hide};${toOpener}`]]);
+  assert.deepEqual(atEnd.r.map((f) => [f.rule, f.severity]), [['dialog-focus-unsettled', 'needs-human']]);
+  assert.ok(atEnd.decided >= 2000 && atEnd.decided <= 2100, `decided at ${atEnd.decided} ms`);
+});
+
+test('dialog check: a dialog Esc never closes is reported when the budget ends', async (t) => {
+  if (skip) return t.skip(skip);
+  const { r, decided } = await drivenEsc(t, scriptedDialog('d.hidden=false;x.focus()', ''));
+  assert.deepEqual(r.map((f) => [f.rule, f.severity, f.id]), [['dialog-esc-does-not-close', 'recommended', idOf('dialog-esc-does-not-close')]]);
+  assert.ok(decided >= 2000 && decided <= 2100, `decided at ${decided} ms`);
 });
 
 test('dialog check: the re-open waits for a slow dialog to be open again', async (t) => {
