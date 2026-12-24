@@ -98,13 +98,15 @@ async function openContext(browser, { width, storageState, locale, baseUrl, cloc
   return context;
 }
 
-/** One finding per id; the first seen wins (widths run narrowest first) and `widths` lists every width it occurs at. */
+/** One finding per id: the most severe one seen (the first of those; widths run narrowest first), where the first was; `widths` lists every width the id occurs at. */
 export function dedupe(findings) {
+  const rank = (f) => SEVERITIES.indexOf(f.severity);
   const seen = new Map();
   for (const f of findings) {
     const have = seen.get(f.id);
-    if (!have) seen.set(f.id, { ...f, widths: f.width == null ? [] : [f.width] });
-    else if (f.width != null && !have.widths.includes(f.width)) have.widths.push(f.width);
+    const widths = have?.widths ?? [];
+    if (f.width != null && !widths.includes(f.width)) widths.push(f.width);
+    seen.set(f.id, { ...(have && rank(have) <= rank(f) ? have : f), widths });
   }
   return [...seen.values()].map((f) => ({ ...f, widths: f.widths.sort((a, b) => a - b) }));
 }

@@ -1,5 +1,5 @@
 // html-validate on the rendered DOM of a scan (page.content()): its a11y preset plus heading-level.
-import { SOURCE, SEVERITY, severityFor, makeFinding } from '../findings.mjs';
+import { SOURCE, SEVERITY, severityFor, makeFinding, withoutGenerated } from '../findings.mjs';
 import { htmlValidateVerdict, htmlValidateCriteria, H32_RULE } from '../html-validate-verdict.mjs';
 import { wcagFor } from '../wcag-by-rule.mjs';
 import { stableSelector } from './checks.mjs';
@@ -148,7 +148,7 @@ export async function checkRenderedHtml(html, ctx, shadow, warnings = []) {
     if (m.offset !== undefined && ranges.some(([from, to]) => m.offset >= from && m.offset < to)) { hidden.push(m); continue; }
     if (m.ruleId === H32_RULE && m.offset !== undefined && fieldless.has(m.offset)) continue;
     const target = m.selector ?? `line ${m.line}:${m.column}`;
-    const stable = m.selector ? stableSelector(m.selector) : 'document';
+    const stable = m.selector ? withoutGenerated(stableSelector(m.selector)) : 'document';
     const key = `${m.ruleId}|${stable}`;
     const n = seen.get(key) ?? 0;
     seen.set(key, n + 1);

@@ -268,6 +268,18 @@ test('a lint title keeps the whole file path', () => {
   assert.ok(card.title.includes(` in ${path}`));
 });
 
+test('a generated id is no part of the card key; elements that then read the same share a card that counts and lists each', () => {
+  const at = (n, m) => buildCards([f({ id: 'a', target: `p#_r_${n}_` }), f({ id: 'b', target: `p#_r_${m}_` })]);
+  const [first, second] = [at(1, 2), at(8, 9)];
+  assert.equal(first.length, 1);
+  assert.equal(first[0].key, second[0].key);
+  assert.match(first[0].body, /2 findings/);
+  assert.match(first[0].body, /- Targets: `p#_r_1_`, `p#_r_2_`/);
+  assert.match(first[0].title, / in p#\u200b_r_1_/);
+  const [lint] = buildCards([f({ source: 'lint', target: 'src/radix-1/A.tsx:1:1' })]);
+  assert.ok(lint.title.includes('src/radix-1/A.tsx'));
+});
+
 const A = 'a'.repeat(40), B = 'b'.repeat(40);
 const walked = (flows, kits) => { const dir = run(flows); for (const [name, commit] of Object.entries(kits)) writeFlowKit(join(dir, name), commit); return dir; };
 const kitLine = (out) => [...out.matchAll(/^\*\*Kit:\*\* (.*) · run of/gm)].map((m) => m[1]);

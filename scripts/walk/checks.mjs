@@ -4,7 +4,7 @@
 import { DEV_OVERLAY_SELECTORS, DEV_OVERLAY_SELECTOR, pageForHtmlCheck, overlaysWithOpenDialog, overlayWarning } from './dev-overlays.mjs';
 import { liveAnnouncerPlacement, announcerNote, ANNOUNCER_REASON, GONE_NOTE } from './live-announcers.mjs';
 import AxeBuilder from '@axe-core/playwright';
-import { SEVERITY, SOURCE, DEFAULT_TARGET, UNSTABLE_ID, SUMMARY_MESSAGE_MAX, severityFor, makeFinding } from '../findings.mjs';
+import { SEVERITY, SOURCE, DEFAULT_TARGET, UNSTABLE_ID, SUMMARY_MESSAGE_MAX, severityFor, makeFinding, withoutGenerated } from '../findings.mjs';
 import { PW_PREFIX } from './steps.mjs';
 import { revealByScrolling } from './reveal.mjs';
 import { DIALOG_SEL, evaluateWithDescribe, focusHistory, markFocusLog, readFocusLog, endFocusLog } from './focus-log.mjs';
@@ -311,7 +311,7 @@ export function stableAxeTarget(node) {
     const attrs = Object.fromEntries([...open[2].matchAll(/([\w:-]+)="([^"]*)"/g)].map((m) => [m[1].toLowerCase(), m[2]]));
     if (attrs['data-testid']) return `${tag}[data-testid=${attrs['data-testid']}]`;
     if (attrs.id && !UNSTABLE_ID.test(attrs.id)) return `${tag}#${attrs.id}`;
-    if (attrs.name) return `${tag}[name=${attrs.name}]`;
+    if (attrs.name && withoutGenerated(attrs.name) === attrs.name) return `${tag}[name=${attrs.name}]`;
     const text = (attrs['aria-label'] ?? (node.html ?? '').replace(/<[^>]*>/g, '').trim()).replace(/\s+/g, ' ');
     const role = attrs.role ?? IMPLICIT_ROLE[tag];
     if (role && text && text.length <= 80) return `${role} "${text}"`;
@@ -342,18 +342,25 @@ export async function checkAxe(page, ctx) {
   const placement = new Map(all.map((n, i) => [n, placed[i]]));
   const out = [];
   const seen = new Map();
+  const used = new Map(); // `rule|idTarget` → was a generated id involved
   const add = (v, n, { needsHuman }) => {
-    const stable = stableAxeTarget(n);
+    const stable = withoutGenerated(stableAxeTarget(n)); // before counting: two elements that differ only in a generated id get #1, #2
     const where = placement.get(n);
     const inAnnouncer = where && where !== 'gone' ? where : null;
     const note = inAnnouncer ? announcerNote(inAnnouncer.library) : where === 'gone' ? GONE_NOTE : '';
     const measured = contrastMeasured(v.id, n, { needsHuman });
     const key = `${v.id}|${needsHuman ? 'h' : 'v'}|${stable}`;
-    const idx = seen.get(key) ?? 0;
+    let idx = seen.get(key) ?? 0;
+    // Violations and undecided items are counted apart, so their ids can meet. Where a generated id is involved they are two elements: number them on.
+    const generated = [n.target.join(' '), /^<[^>]*>/.exec(n.html ?? '')?.[0] ?? ''].some((t) => withoutGenerated(t) !== t);
+    const idTarget = () => (idx ? `${stable}#${idx}` : stable);
+    const claim = () => `${v.id}|${idTarget()}`;
+    while (used.has(claim()) && (generated || used.get(claim()))) idx++;
+    used.set(claim(), generated || !!used.get(claim()));
     seen.set(key, idx + 1);
     out.push(makeFinding(ctx, {
       source: SOURCE.AXE, rule: v.id, wcag: wcagFromTags(v.tags), impact: v.impact, target: n.target.join(' '),
-      idTarget: idx ? `${stable}#${idx}` : stable,
+      idTarget: idTarget(),
       severity: needsHuman || inAnnouncer ? SEVERITY.NEEDS_HUMAN : severityFromAxe(v, { target: ctx.target }),
       message: `${needsHuman ? `axe could not decide: ${v.help}` : v.help}${note ? ` (${note})` : ''}`,
       measured: inAnnouncer ? { ...measured, reason: ANNOUNCER_REASON } : measured,
@@ -415,14 +422,38 @@ export function visualOrderJumps(stops, tolerance = 50) {
 }
 
 const where = (s) => `${s.el}${s.name ? ` "${s.name}"` : ''}`;
+/** As `where`, for the target people read: a named element drops a generated id, which will not be there next time. */
+const shown = (s) => where(s.name && withoutGenerated(s.el) !== s.el ? { ...s, el: s.el.replace(/#.*$/, '') } : s);
+
+/**
+ * `idTarget`s for targets the kit chose. Without a generated id: the target itself. With one: the id replaced, and the 2nd, 3rd… element
+ * of a rule that then reads the same gets `#1`, `#2`. `element` tells a repeat of one element from another.
+ */
+function idNumbering() {
+  const seen = new Map();
+  return (rule, target, element = target) => {
+    const plain = withoutGenerated(target);
+    if (plain === target) return target;
+    const key = `${rule}|${plain}`;
+    const elements = seen.get(key) ?? [];
+    seen.set(key, elements);
+    if (!elements.includes(element)) elements.push(element);
+    const n = elements.indexOf(element);
+    return n ? `${plain}#${n}` : plain;
+  };
+}
 
 export async function checkKeyboard(page, ctx, { maxTabs = 70, stops } = {}) {
   stops = stops ?? await tabWalk(page, maxTabs);
   const out = [];
-  const f = (rule, wcag, severity, target, message, source = SOURCE.KEYBOARD) => out.push(makeFinding(ctx, { source, rule, wcag, severity, target, message }));
+  const number = idNumbering();
+  const f = (rule, wcag, severity, stop, message, source = SOURCE.KEYBOARD) => {
+    const [target, idTarget] = typeof stop === 'string' ? [stop, stop] : [shown(stop), number(rule, where(stop), stop.id)];
+    out.push(makeFinding(ctx, { source, rule, wcag, severity, target, idTarget, message }));
+  };
   for (const s of stops) {
-    if (s.el && s.indicator === false) f('no-focus-indicator', ['2.4.7'], SEVERITY.NEEDS_HUMAN, where(s), 'Focus moves here but nothing visible changes (a heuristic: confirm by hand)');
-    if (s.offscreen) f('focus-offscreen', ['2.4.7', '2.4.11'], SEVERITY.NEEDS_HUMAN, where(s), 'Focus lands outside the viewport or hidden: confirm it scrolls into view and is not covered');
+    if (s.el && s.indicator === false) f('no-focus-indicator', ['2.4.7'], SEVERITY.NEEDS_HUMAN, s, 'Focus moves here but nothing visible changes (a heuristic: confirm by hand)');
+    if (s.offscreen) f('focus-offscreen', ['2.4.7', '2.4.11'], SEVERITY.NEEDS_HUMAN, s, 'Focus lands outside the viewport or hidden: confirm it scrolls into view and is not covered');
   }
   // Tab cycles among some stops while others stay unreachable (a full wrap is normal), and not inside a dialog (the dialog check covers those).
   // When the cycle goes through the browser, focus escaped: not a trap, but the unreached stops are for a person to confirm.
@@ -436,12 +467,12 @@ export async function checkKeyboard(page, ctx, { maxTabs = 70, stops } = {}) {
     if (throughBrowser) {
       f('tab-unreachable', ['2.1.1'], SEVERITY.NEEDS_HUMAN, 'page', `Tab reaches ${distinct} stops and wraps through the browser, but ${missed} focusable element${missed === 1 ? ' was' : 's were'} never reached: confirm they can be reached by keyboard`);
     } else {
-      f('keyboard-trap', ['2.1.2'], severityFor(['2.1.2'], ctx.target), where(end), `Tab cycles through ${distinct} stops and never reaches the other ${missed}`);
+      f('keyboard-trap', ['2.1.2'], severityFor(['2.1.2'], ctx.target), end, `Tab cycles through ${distinct} stops and never reaches the other ${missed}`);
     }
   }
   // DOM order vs visual order
   const jumps = visualOrderJumps(stops);
-  if (jumps.length) f('dom-visual-order', ['1.3.2', '2.4.3'], SEVERITY.NEEDS_HUMAN, where(jumps[0].to), `Tab order jumps back up the page ${jumps.length} time(s), first from ${where(jumps[0].from)} to ${where(jumps[0].to)}: DOM order may not match visual order`, 'order');
+  if (jumps.length) f('dom-visual-order', ['1.3.2', '2.4.3'], SEVERITY.NEEDS_HUMAN, jumps[0].to, `Tab order jumps back up the page ${jumps.length} time(s), first from ${where(jumps[0].from)} to ${where(jumps[0].to)}: DOM order may not match visual order`, 'order');
   out.push(...await checkCssOrder(page, ctx));
   return out;
 }
@@ -459,7 +490,8 @@ async function checkCssOrder(page, ctx) {
     }
     return res;
   }, DEV_OVERLAY_SELECTOR);
-  return hits.map((t) => makeFinding(ctx, { source: SOURCE.ORDER, rule: 'css-reorders-focusables', wcag: ['1.3.2', '2.4.3'], severity: SEVERITY.NEEDS_HUMAN, target: t, message: 'CSS changes the visual order of focusable content: check reading and tab order still match' }));
+  const number = idNumbering();
+  return hits.map((t, i) => makeFinding(ctx, { source: SOURCE.ORDER, rule: 'css-reorders-focusables', wcag: ['1.3.2', '2.4.3'], severity: SEVERITY.NEEDS_HUMAN, target: t, idTarget: number('order', t, i), message: 'CSS changes the visual order of focusable content: check reading and tab order still match' }));
 }
 
 export async function checkLabels(page, ctx) {
@@ -481,21 +513,23 @@ export async function checkLabels(page, ctx) {
     return { out, orphans };
   }, DEV_OVERLAY_SELECTOR);
   const f = [];
-  for (const h of hits.out) {
-    if (h.kind === 'placeholder-only') f.push(makeFinding(ctx, { source: SOURCE.LABEL, rule: 'placeholder-only-label', wcag: [], severity: severityFor([], ctx.target), target: h.id, message: 'Field is named only by its placeholder, which disappears when typing' }));
-    else f.push(makeFinding(ctx, { source: SOURCE.LABEL, rule: 'input-no-name', wcag: ['1.3.1', '4.1.2'], severity: severityFor(['1.3.1', '4.1.2'], ctx.target), target: h.id, message: h.brokenLabelledby ? 'Field has no accessible name: aria-labelledby points to an id that does not exist' : 'Field has no accessible name' }));
+  const number = idNumbering();
+  for (const [i, h] of hits.out.entries()) {
+    if (h.kind === 'placeholder-only') f.push(makeFinding(ctx, { source: SOURCE.LABEL, rule: 'placeholder-only-label', wcag: [], severity: severityFor([], ctx.target), target: h.id, idTarget: number('placeholder', h.id, i), message: 'Field is named only by its placeholder, which disappears when typing' }));
+    else f.push(makeFinding(ctx, { source: SOURCE.LABEL, rule: 'input-no-name', wcag: ['1.3.1', '4.1.2'], severity: severityFor(['1.3.1', '4.1.2'], ctx.target), target: h.id, idTarget: number('name', h.id, i), message: h.brokenLabelledby ? 'Field has no accessible name: aria-labelledby points to an id that does not exist' : 'Field has no accessible name' }));
   }
-  for (const o of hits.orphans) f.push(makeFinding(ctx, { source: SOURCE.LABEL, rule: 'orphan-label', wcag: [], severity: severityFor([], ctx.target), target: o, message: 'Label points to a field id that does not exist' }));
+  for (const [i, o] of hits.orphans.entries()) f.push(makeFinding(ctx, { source: SOURCE.LABEL, rule: 'orphan-label', wcag: [], severity: severityFor([], ctx.target), target: o, idTarget: number('orphan', o, i), message: 'Label points to a field id that does not exist' }));
   return f;
 }
 
 export async function checkContrastNonText(page, ctx) {
   const rows = await nonTextContrast(page);
   const out = [];
-  for (const r of rows) {
-    const target = `${r.el}${r.name ? ` "${r.name}"` : ''}`;
-    if (r.ratio === null) out.push(makeFinding(ctx, { source: SOURCE.CONTRAST, rule: 'non-text-contrast-unknown', wcag: ['1.4.11'], severity: SEVERITY.NEEDS_HUMAN, target, message: 'No border or ring found to measure (fill-only control or unknown): check the control against its background by hand' }));
-    else if (r.fail) out.push(makeFinding(ctx, { source: SOURCE.CONTRAST, rule: 'non-text-contrast', wcag: ['1.4.11'], severity: SEVERITY.NEEDS_HUMAN, target, message: `Control edge contrast ${r.ratio}:1 against its background (needs 3:1), from rendered colours: a heuristic, confirm by hand` }));
+  const number = idNumbering();
+  for (const [i, r] of rows.entries()) {
+    const target = shown(r), idTarget = number(r.ratio === null ? 'unknown' : 'low', where(r), i);
+    if (r.ratio === null) out.push(makeFinding(ctx, { source: SOURCE.CONTRAST, rule: 'non-text-contrast-unknown', wcag: ['1.4.11'], severity: SEVERITY.NEEDS_HUMAN, target, idTarget, message: 'No border or ring found to measure (fill-only control or unknown): check the control against its background by hand' }));
+    else if (r.fail) out.push(makeFinding(ctx, { source: SOURCE.CONTRAST, rule: 'non-text-contrast', wcag: ['1.4.11'], severity: SEVERITY.NEEDS_HUMAN, target, idTarget, message: `Control edge contrast ${r.ratio}:1 against its background (needs 3:1), from rendered colours: a heuristic, confirm by hand` }));
   }
   return out;
 }

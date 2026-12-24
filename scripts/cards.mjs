@@ -6,7 +6,7 @@ import { basename, join, resolve } from 'node:path';
 import { parseArgs } from 'node:util';
 import { runIfMain } from './cli.mjs';
 import { lintEnabled, loadConfig } from './config.mjs';
-import { SEVERITY, SOURCE } from './findings.mjs';
+import { SEVERITY, SOURCE, withoutGenerated } from './findings.mjs';
 import { normaliseTarget } from './gate/ratchet.mjs';
 import { lintReportPath } from './gate/ci/fill.mjs';
 import { readLintReportFiles } from './gate/lint-readers.mjs';
@@ -26,8 +26,8 @@ const CARDED = [SEVERITY.REQUIRED, SEVERITY.RECOMMENDED];
 /** @typedef {import('./findings.mjs').Finding} Finding */
 /** @typedef {{ severity: string, key: string, title: string, body: string }} Card */
 
-/** The component a finding belongs to: the source file for lint (the `:line:col` goes), else the ratchet's normalised target. */
-export const componentOf = (/** @type {Finding} */ f) => (f.source === SOURCE.LINT ? f.target.replace(/(?::\d+){1,2}$/, '') : normaliseTarget(f.target));
+/** The component a finding belongs to: the source file for lint (the `:line:col` goes), else the ratchet's normalised target without generated ids, so the card key holds between runs. */
+export const componentOf = (/** @type {Finding} */ f) => (f.source === SOURCE.LINT ? f.target.replace(/(?::\d+){1,2}$/, '') : withoutGenerated(normaliseTarget(f.target)));
 const hash = (/** @type {string} */ s) => createHash('sha1').update(s).digest('hex').slice(0, 10);
 /** The stable key: `<rule>/<severity>/<hash of the component>` (a card is one rule + severity + component, so the key is too). */
 export const keyOf = (/** @type {string} */ rule, /** @type {string} */ severity, /** @type {string} */ component) => `${rule}/${severity}/${hash(component)}`;
@@ -68,8 +68,8 @@ function draft(fs, { commit, date, template, flowCommits, pinUnknown = false }) 
   const wcag = list(fs.flatMap((f) => f.wcag));
   const targets = list(fs.map((f) => (f.source === SOURCE.LINT ? f.target : normaliseTarget(f.target))));
   const widths = list(fs.flatMap((f) => (f.width === null ? [] : [String(f.width)]))).sort((a, b) => Number(a) - Number(b));
-  // The title only: the selector shortener of the summary table. A lint component is a file path it would mangle (`Button.test.tsx`), so that stays whole; the key, grouping and Targets keep the full component.
-  const title = `Accessibility: ${title_(clip(squash(first.message || first.rule)))} in ${title_(first.source === SOURCE.LINT ? component : shortTarget(component))}${wcag.length ? ` (WCAG ${wcag.join(', ')})` : ''}`;
+  // The title only: the selector shortener of the summary table. A lint component is a file path it would mangle (`Button.test.tsx`), so that stays whole; the key and grouping keep the full component; title and Targets name the real target.
+  const title = `Accessibility: ${title_(clip(squash(first.message || first.rule)))} in ${title_(first.source === SOURCE.LINT ? component : shortTarget(normaliseTarget(first.target)))}${wcag.length ? ` (WCAG ${wcag.join(', ')})` : ''}`;
   const where = [
     `- Flows: ${list(fs.map((f) => f.flow)).map(code).join(', ')}`,
     `- Checkpoints: ${list(fs.map((f) => f.checkpoint)).map(code).join(', ')}`,

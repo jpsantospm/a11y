@@ -146,6 +146,14 @@ test('dedupe keeps one entry per id but lists every width; the summary shows the
   assert.match(md, /at "c" \(1280px\)/);
 });
 
+test('dedupe keeps the most severe finding of an id, with every width, in the order the ids were first seen', () => {
+  const base = { id: 'x', flow: 'f', checkpoint: 'c', width: 390, source: 'axe', rule: 'r', wcag: [], severity: 'needs-human', target: '#a', message: 'undecided' };
+  const other = { ...base, id: 'y', severity: 'recommended' };
+  const fails = { ...base, width: 1280, severity: 'required', target: '#b', message: 'fails' };
+  const out = dedupe([base, other, fails, { ...base, width: 1440 }]);
+  assert.deepEqual(out, [{ ...fails, widths: [390, 1280, 1440] }, { ...other, widths: [390] }]);
+});
+
 test('stripOrigin strips the origin and keeps path, search and hash', () => {
   assert.equal(stripOrigin('http://example.com/a/b'), '/a/b');
   assert.equal(stripOrigin('https://example.com:8443/a?x=1#top'), '/a?x=1#top');

@@ -15,8 +15,19 @@ export const SOURCE = Object.freeze({
   ZOOM: 'zoom', SPACING: 'spacing', MOTION: 'motion', ORDER: 'order', LABEL: 'label', LINT: 'lint', RENDERED_HTML: 'rendered-html', MANUAL: 'manual',
 });
 
-/** Ids that change between renders or builds (React `:r1:`, Radix, generated hashes, long digit runs): not worth anchoring a selector on. */
-export const UNSTABLE_ID = /^(?::r|radix-|headlessui-|react-|ember|\d)|[0-9a-f]{8,}|\d{3,}/i;
+/**
+ * An id (or part of one) a framework makes up on each load, so it differs from one walk to the next: React useId (`:r1:`, 19.0 `«r1»`, 19.1+ `_r_1_`;
+ * server-rendered ones start with `R`), and the counters of React Aria, Radix, Headless UI, Ember and MUI.
+ * `:r…:` also turns up in CSS and names (`md\:rtl\:pl-4`, `form:role:x`, `:ring:`): it counts only where no name, escaped bracket or the like leads into it,
+ * and a counter of 3 or more characters needs a digit. A `useId` with an `identifierPrefix` (`:appr1:`, `_appr_1_`) is not told apart from a word.
+ */
+const GENERATED_ID = /(?<![a-zA-Z0-9_\])*&%/.]\\?)\\?:(?:R[0-9a-vH]+|r(?:[0-9a-v]{1,2}|(?=[a-v]*[0-9])[0-9a-v]{3,4}))\\?:|(?<![a-zA-Z0-9_])_[rR]_[0-9a-vH]+_|«[rR][0-9a-vH]+»|(?<![a-zA-Z])(?:react-aria\d*-\d+|react-aria\d{3,}|radix-\d+|headlessui-(?:[a-z]+-)*\d+|ember\d+|mui-\d+)/g;
+
+/** Text with every generated id in it, wherever it sits (`#id`, `[for=id]`, `[href="#id"]`, `id-suffix`…), replaced by `*`. Text with none comes back as it is. */
+export const withoutGenerated = (/** @type {string} */ text) => text.replace(GENERATED_ID, '*');
+
+/** Ids not worth anchoring a selector on, as they change between renders or builds: the generated ones, and by shape (any case) Radix, Headless UI, `react-`, hashes and long digit runs. */
+export const UNSTABLE_ID = new RegExp(`(?i:^(?::r|radix-|headlessui-|react-|ember|\\d)|[0-9a-f]{8,}|\\d{3,})|${GENERATED_ID.source}`);
 
 export const DEFAULT_TARGET = Object.freeze({ wcag: '2.2', level: 'AA' });
 
@@ -81,7 +92,8 @@ export function fingerprint({ flow, checkpoint, rule, target }) {
 
 /**
  * Build a finding. `ctx` = { flow, checkpoint, width, evidence, url }. `idTarget` (optional) is a more stable
- * form of `target` used only for the id (see stableAxeTarget; lint uses an occurrence index).
+ * form of `target` used only for the id (see stableAxeTarget; lint uses an occurrence index). A generated id never takes part in the id
+ * (`withoutGenerated`); a caller with two elements that then read the same numbers them in `idTarget`.
  * @param {{ flow: string, checkpoint: string, width?: number | null, evidence?: string, url?: string | null }} ctx
  * @param {{ source: string, rule: string, wcag?: string[], severity: string, impact?: string | null, target?: string, message: string, idTarget?: string, measured?: Measured }} f
  * @returns {Finding}
@@ -94,7 +106,7 @@ export function makeFinding(ctx, f) {
   };
   // Not part of the id: adding it never changes pairing with known failures.
   const measured = f.measured && Object.keys(f.measured).length ? { measured: f.measured } : {};
-  return { id: fingerprint({ ...finding, target: f.idTarget ?? finding.target }), ...finding, ...measured };
+  return { id: fingerprint({ ...finding, target: withoutGenerated(f.idTarget ?? finding.target) }), ...finding, ...measured };
 }
 
 /**
