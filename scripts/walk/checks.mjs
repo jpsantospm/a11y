@@ -73,11 +73,12 @@ const setScrollBehavior = (page, off) => page.evaluate(([off, key]) => {
   for (const el of [document.documentElement, document.body]) {
     if (!el) continue;
     if (off) {
-      el[key] = [el.style.getPropertyValue('scroll-behavior'), el.style.getPropertyPriority('scroll-behavior')];
+      el[key] = [el.style.getPropertyValue('scroll-behavior'), el.style.getPropertyPriority('scroll-behavior'), el.hasAttribute('style')];
       el.style.setProperty('scroll-behavior', 'auto', 'important');
     } else if (el[key]) {
-      const [v, pr] = el[key];
+      const [v, pr, styled] = el[key];
       if (v) el.style.setProperty('scroll-behavior', v, pr); else el.style.removeProperty('scroll-behavior');
+      if (!styled && !el.getAttribute('style')) el.removeAttribute('style'); // not left behind as `style=""`
       delete el[key];
     }
   }
@@ -85,8 +86,15 @@ const setScrollBehavior = (page, off) => page.evaluate(([off, key]) => {
 
 export async function tabWalk(page, max = 70) {
   await setScrollBehavior(page, true);
-  try { return await tabWalkInner(page, max); } finally { await setScrollBehavior(page, false).catch(() => {}); } // a page that navigated or closed must not mask the real error
+  // A page that navigated or closed must not mask the real error.
+  try { return await tabWalkInner(page, max); } finally {
+    await removeMarkers(page).catch(() => {});
+    await setScrollBehavior(page, false).catch(() => {});
+  }
 }
+
+// The walk's marker on each stop. Left on the page, a later scan's axe target would be `a[data-a11y-i="3"]` and the saved HTML would hold it.
+const removeMarkers = (page) => page.evaluate(() => { for (const e of document.querySelectorAll('[data-a11y-i]')) e.removeAttribute('data-a11y-i'); });
 
 // Tab stops the page offers: a native radio group (same name, same form owner or none) is one stop, the browser tabs to its checked radio or else the first or last
 function countReachable(page) {
@@ -110,7 +118,6 @@ function countReachable(page) {
 async function tabWalkInner(page, max) {
   await page.evaluate(([sel, ov]) => {
     let i = 0;
-    for (const e of document.querySelectorAll('[data-a11y-i^=t]')) e.removeAttribute('data-a11y-i'); // ids from an earlier walk of this page
     for (const e of document.querySelectorAll(sel)) {
       if (e.closest(ov)) continue;
       const s = getComputedStyle(e);
@@ -120,7 +127,12 @@ async function tabWalkInner(page, max) {
     document.activeElement?.blur?.();
     window.scrollTo(0, 0);
   }, [FOCUSABLE, DEV_OVERLAY_SELECTOR]);
-  await page.evaluate(() => { document.body.setAttribute('tabindex', '-1'); document.body.focus(); document.body.removeAttribute('tabindex'); });
+  await page.evaluate(() => {
+    const own = document.body.getAttribute('tabindex');
+    document.body.setAttribute('tabindex', '-1');
+    document.body.focus();
+    if (own === null) document.body.removeAttribute('tabindex'); else document.body.setAttribute('tabindex', own);
+  });
   const stops = [];
   const seen = new Set();
   const adhocSeen = new Set();
@@ -265,10 +277,11 @@ export async function zoom200(page, vp) {
 export async function textSpacing(page) {
   const before = await page.evaluate(CLIP, DEV_OVERLAY_SELECTOR);
   const h = await page.addStyleTag({ content: '*{line-height:1.5!important;letter-spacing:.12em!important;word-spacing:.16em!important} p{margin-bottom:2em!important}' });
-  await page.waitForTimeout(300);
-  const after = await page.evaluate(CLIP, DEV_OVERLAY_SELECTOR);
-  await h.evaluate((n) => n.remove());
-  return { newlyClipped: after.filter((x) => !before.includes(x)).slice(0, 8) };
+  try {
+    await page.waitForTimeout(300);
+    const after = await page.evaluate(CLIP, DEV_OVERLAY_SELECTOR);
+    return { newlyClipped: after.filter((x) => !before.includes(x)).slice(0, 8) };
+  } finally { await h.evaluate((n) => n.remove()).catch(() => {}); }
 }
 
 // ---------- findings ----------
@@ -730,6 +743,7 @@ export async function runChecks(page, ctx, { dialog = false, opener, maxTabs = 7
   try {
     // before every check, so all of them, in the gate and in the walk, see the same content
     scroll = await revealByScrolling(page, { dialog }).catch((e) => { throw new Error(`scroll before the scan: ${String(e?.message ?? e).replace(PW_PREFIX, '')}`, { cause: e }); });
+    await removeMarkers(page); // an element that was off the page when a tab walk cleaned up still has its marker: no target may name it
     await ensureVis(page);
     if (dialog && want('dialog')) await run('dialog', () => checkDialog(page, c, { opener }));
     if (want('axe')) await run('axe', () => checkAxe(page, c));
