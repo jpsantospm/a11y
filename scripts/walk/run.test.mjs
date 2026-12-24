@@ -6,6 +6,7 @@ import { mkdtempSync, readFileSync, existsSync, writeFileSync, mkdirSync } from 
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { walkFlow, walkFlows, main, spotConfig, resolveRun, probeReady, noteScanned, stackRefusal } from './run.mjs';
+import { runningKit } from '../kit.mjs';
 import { withSetups, localizedFlows } from '../flows.mjs';
 import { GATE_CHECKS } from './checks.mjs';
 import { walkProblems } from './result.mjs';
@@ -335,6 +336,26 @@ test('walkFlows with a reporter writes one step per flow x width, plain when not
   assert.equal(await lines('quiet'), '');
 });
 
+test('main reads the running commit before the walk, not after it', async (t) => {
+  if (skip) return t.skip(skip);
+  PAGES['/early'] = '<html lang="en"><head><title>m</title></head><body><main><h1>M</h1></main></body></html>';
+  const root = mkdtempSync(join(tmpdir(), 'walk-kit-'));
+  const file = join(root, 'a11y.config.json');
+  const example = JSON.parse(readFileSync('schema/a11y.config.light.example.json', 'utf8'));
+  const flow = { id: 'early', story: 's', priority: 'main', steps: [{ goto: '/early' }, { scan: 'page' }] };
+  writeFileSync(file, JSON.stringify({ ...example, kit: { commit: 'a'.repeat(40) }, widths: [320], docs: { ...example.docs, rawOutput: join(root, 'raw') }, stack: { ...example.stack, app: { ...example.stack.app, start: 'x', baseUrl: base } }, flows: [flow] }));
+  let requests = 0;
+  const count = () => { requests++; };
+  server.on('request', count);
+  const seen = [];
+  try {
+    const code = await main(['--config', file, '--out', join(root, 'raw')], { stdout: fakeStream(), stderr: fakeStream(), env: {}, runningKit: () => { seen.push(requests); return null; } });
+    assert.equal(code, 0);
+  } finally { server.off('request', count); }
+  assert.ok(requests > 0);
+  assert.deepEqual(seen, [0]);
+});
+
 test('main: progress on stderr, result on stdout, levels and flags', async (t) => {
   if (skip) return t.skip(skip);
   PAGES['/mainp'] = '<html lang="en"><head><title>m</title></head><body><main><h1>M</h1></main></body></html>';
@@ -371,9 +392,11 @@ test('main: progress on stderr, result on stdout, levels and flags', async (t) =
   const d = await run([]);
   assert.equal(d.code, 0, d.stderr);
   assert.equal(d.stderr, '✓ mainp @ 320px\n');
-  assert.match(d.stdout, /^ wrote .+ \(\d+ findings?(: \d+ [\w-]+(, \d+ [\w-]+)*)?\)\n$/);
+  assert.match(d.stdout, /^(warning: this walk ran kit .+\n)? wrote .+ \(\d+ findings?(: \d+ [\w-]+(, \d+ [\w-]+)*)?\)\n$/);
   const kitFile = join(root, 'raw', new Date().toISOString().slice(0, 10), 'mainp', 'kit.json'); // the kit commit this walk ran with, next to the findings
-  assert.deepEqual(JSON.parse(readFileSync(kitFile, 'utf8')), { commit: 'a'.repeat(40) });
+  const ran = runningKit(); // the test runs a checkout: its HEAD, not the config's pin
+  assert.deepEqual(JSON.parse(readFileSync(kitFile, 'utf8')), ran ? { commit: ran.commit, from: 'running', ...(ran.dirty === false ? {} : { dirty: ran.dirty }) } : { commit: 'a'.repeat(40), from: 'config' });
+  assert.equal(d.stdout.includes(`not the ${'a'.repeat(40)} that kit.commit pins`), !!ran);
   const q = await run(['--quiet']);
   assert.equal(q.stderr, '');
   assert.match(q.stdout, /wrote/);

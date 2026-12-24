@@ -14,7 +14,7 @@ import { withSetups, localeContext, localizedFlows } from '../flows.mjs';
 import { stepperFor, stepFailure, failureReason, failureText } from './steps.mjs';
 import { compareSnapshot, snapshotFinding, snapshotPath, orphanSnapshots, snapshotFlagsRefusal, snapshotSummary, hasSnapshotFiles, missingSnapshotsNote, LISTED_SNAPSHOT_STATUSES, SNAPSHOT_STATUS } from './snapshot.mjs';
 import { plural, LEVEL_OPTIONS, openOutput, ROLES, resultLine } from '../output.mjs';
-import { writeFlowKit } from '../kit.mjs';
+import { writeFlowKit, runningKit, kitMismatch } from '../kit.mjs';
 import { loadConfig, selectFlows, withDefaults, missingEnv, missingEnvMessage, walkedFlows } from '../config.mjs';
 import { walkPerState, managedStack } from '../gate/stack.mjs';
 import { stackProgress } from '../gate/progress.mjs';
@@ -311,8 +311,9 @@ export function resolveRun(values) {
   return { config, flows, only: undefined, raw: resolve(values.out ?? config.docs.rawOutput), widths: values.widths ? values.widths.split(',').map(Number) : undefined };
 }
 
-/** `io` is for tests: { stdout, stderr, env }. Progress goes to stderr (a spinner on a TTY), the result to stdout, each coloured by its own stream. */
-export async function main(argv = process.argv.slice(2), { stdout = process.stdout, stderr = process.stderr, env = process.env } = {}) {
+/** `io` is for tests: { stdout, stderr, env, runningKit }. Progress goes to stderr (a spinner on a TTY), the result to stdout, each coloured by its own stream. */
+export async function main(argv = process.argv.slice(2), { stdout = process.stdout, stderr = process.stderr, env = process.env, runningKit: readRunningKit = runningKit } = {}) {
+  const running = readRunningKit(); // before the walk: what is on disk when it ends may be another commit
   const { values } = parseArgs({ args: argv, options: { config: { type: 'string' }, url: { type: 'string' }, out: { type: 'string' }, flow: { type: 'string' }, widths: { type: 'string' }, evidence: { type: 'string', default: 'browser' }, 'update-snapshots': { type: 'boolean', default: false }, 'prune-snapshots': { type: 'boolean', default: false }, stack: { type: 'boolean', default: false }, ...LEVEL_OPTIONS } });
   const { refusal: outputRefusal, report, print } = openOutput(values, { stdout, stderr, env });
   const refusal = outputRefusal ?? snapshotFlagsRefusal(values, env);
@@ -334,11 +335,13 @@ export async function main(argv = process.argv.slice(2), { stdout = process.stdo
     stackErrors = walked.groups.filter((g) => g.error).map((g) => g.error);
     for (const w of walked.warnings) out(resultLine(ROLES.WARN, `warning: ${w}`)); // always shown, also with --quiet
   } else results = await walkFlows(config, flows, walkOptions);
+  const mismatch = kitMismatch(config.kit?.commit, running);
+  if (mismatch) out(resultLine(ROLES.WARN, mismatch));
   for (const r of results) {
     const dir = join(raw, date, r.flow);
     mkdirSync(dir, { recursive: true });
     writeFileSync(join(dir, 'findings.json'), JSON.stringify(r.findings, null, 2) + '\n');
-    writeFlowKit(dir, config.kit?.commit);
+    writeFlowKit(dir, config.kit?.commit, running);
     writeFileSync(join(dir, 'summary.md'), summarize(r.findings, { flow: r.flow, date, widths: r.widths, checkpoints: r.checkpoints, skipped: r.skipped, evidence: values.evidence, errors: r.errors, ran: r.ran, scanned: r.scanned, snapshots: r.snapshots, notes: r.notes }));
     writeRenderedHtml(dir, r.html);
     for (const x of r.snapshots.filter((s) => LISTED_SNAPSHOT_STATUSES.includes(s.status))) out(resultLine(ROLES.DIM, ` snapshot ${x.status}: ${x.file}`));

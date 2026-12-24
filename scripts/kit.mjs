@@ -1,7 +1,8 @@
 // @ts-check
 // The kit's source, its pin and how a command names the CLI. One place for all three.
-import { mkdirSync, writeFileSync } from 'node:fs';
-import { join } from 'node:path';
+import { spawnSync } from 'node:child_process';
+import { existsSync, mkdirSync, writeFileSync } from 'node:fs';
+import { basename, dirname, join } from 'node:path';
 import { readJson } from './json.mjs';
 
 /** A full, lower-case git commit sha: the only form `kit.commit` accepts. */
@@ -82,18 +83,55 @@ export function kitPin(dir = process.cwd()) {
   return { commit: FULL_SHA.test(kit?.commit ?? '') ? kit.commit : null, source: kit?.source === undefined ? null : String(kit.source) };
 }
 
-/** The record a walk leaves in each flow folder: the kit commit it ran with. A sidecar, because `findings.json` is a bare array that gate, ratchet, cards and summary read. */
+/** The record a walk leaves in each flow folder: the kit commit it ran with (see `writeFlowKit`). A sidecar, because `findings.json` is a bare array that gate, ratchet, cards and summary read. */
 export const FLOW_KIT_FILE = 'kit.json';
 
-/** @param {string} dir a flow folder @param {string | null | undefined} commit `kit.commit` of the config the walk ran with (anything but a full sha is recorded as null) */
-export function writeFlowKit(dir, commit) {
-  mkdirSync(dir, { recursive: true });
-  writeFileSync(join(dir, FLOW_KIT_FILE), JSON.stringify({ commit: FULL_SHA.test(commit ?? '') ? commit : null }, null, 2) + '\n');
+/** The commit of the kit that is running: `{ commit, dirty }` (`dirty` null: git could not say), or null when nothing on disk says it. `root` is the kit's own folder. Git is asked only when that folder is a
+ * checkout (never one above it, which would be a project's repo); an npm or npx install is read from npm's `node_modules/.package-lock.json`. Never throws.
+ * @param {string} [root] @returns {{ commit: string, dirty: boolean | null } | null} */
+export function runningKit(root = join(import.meta.dirname, '..')) {
+  if (existsSync(join(root, '.git'))) {
+    // Without GIT_DIR and friends (set in a git hook), which would answer for another repo than `root`.
+    const env = Object.fromEntries(Object.entries(process.env).filter(([name]) => !name.startsWith('GIT_')));
+    const git = (/** @type {string[]} */ ...args) => spawnSync('git', ['--no-optional-locks', '-C', root, ...args], { encoding: 'utf8', env, timeout: 10_000 });
+    const head = git('rev-parse', 'HEAD');
+    const status = git('status', '--porcelain', '--untracked-files=no');
+    const commit = head.stdout?.trim() ?? '';
+    return head.status === 0 && FULL_SHA.test(commit) ? { commit, dirty: status.status === 0 ? status.stdout.trim() !== '' : null } : null;
+  }
+  const modules = dirname(root);
+  if (basename(modules) !== 'node_modules') return null;
+  // The key is `node_modules/<name>`, or, when the folder is reached through a symlink, a long relative path that ends in the folder's own.
+  const own = `node_modules/${basename(root)}`;
+  const installed = Object.entries(readJson(join(modules, '.package-lock.json'))?.packages ?? {}).find(([key]) => key === own || key.endsWith(`/${basename(dirname(modules))}/${own}`));
+  const resolved = /** @type {{ resolved?: unknown } | undefined} */ (installed?.[1])?.resolved;
+  const commit = /^git(?:\+[a-z]+)?:[^#]*#([0-9a-f]{40})$/.exec(typeof resolved === 'string' ? resolved : '')?.[1];
+  return commit ? { commit, dirty: false } : null;
 }
 
-/** What a card says about the kit a flow folder was walked with: its sha, "commit not pinned" (the walk's config had none), or "commit not recorded" (no record: an older walk). Never the current pin. */
+/** The line for a walk that ran another commit than `kit.commit`; null when they agree, or either is not known.
+ * @param {string | null | undefined} pinned @param {ReturnType<typeof runningKit>} running */
+export const kitMismatch = (pinned, running) => (running && FULL_SHA.test(pinned ?? '') && running.commit !== pinned ? `warning: this walk ran kit ${running.commit}, not the ${pinned} that kit.commit pins` : null);
+
+/** `from` in the record: whose commit it holds. */
+const KIT_FROM = Object.freeze(/** @type {const} */ ({ RUNNING: 'running', CONFIG: 'config' }));
+
+/** @param {string} dir a flow folder @param {string | null | undefined} pinned `kit.commit` of the config the walk ran with, recorded only when `running` is null (anything but a full sha is recorded as null) @param {ReturnType<typeof runningKit>} [running] */
+export function writeFlowKit(dir, pinned, running = null) {
+  mkdirSync(dir, { recursive: true });
+  const record = running
+    ? { commit: running.commit, from: KIT_FROM.RUNNING, ...(running.dirty === false ? {} : { dirty: running.dirty }) }
+    : { commit: FULL_SHA.test(pinned ?? '') ? pinned : null, from: KIT_FROM.CONFIG };
+  writeFileSync(join(dir, FLOW_KIT_FILE), JSON.stringify(record, null, 2) + '\n');
+}
+
+/** What a card says about the kit a flow folder was walked with: its sha (saying when it is only the config's, or had local changes), "commit not pinned" (not known, and the walk's config had none), or "commit not recorded" (no record: an older walk). Never the current pin. */
 export function flowKitText(/** @type {string} */ dir) {
   const rec = readJson(join(dir, FLOW_KIT_FILE));
   if (!rec || typeof rec !== 'object' || !('commit' in rec)) return 'commit not recorded';
-  return typeof rec.commit === 'string' && rec.commit ? rec.commit : 'commit not pinned';
+  if (typeof rec.commit !== 'string' || !rec.commit) return 'commit not pinned';
+  // No `from`: an older walk, which copied the config.
+  if (!('from' in rec) || rec.from !== KIT_FROM.RUNNING) return `${rec.commit} (the config's kit.commit: the commit that ran is not known)`;
+  if (!('dirty' in rec)) return rec.commit;
+  return rec.dirty === null ? `${rec.commit} (whether it had local changes is not known)` : `${rec.commit} with local changes`;
 }

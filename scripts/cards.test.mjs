@@ -281,7 +281,7 @@ test('a generated id is no part of the card key; elements that then read the sam
 });
 
 const A = 'a'.repeat(40), B = 'b'.repeat(40);
-const walked = (flows, kits) => { const dir = run(flows); for (const [name, commit] of Object.entries(kits)) writeFlowKit(join(dir, name), commit); return dir; };
+const walked = (flows, kits) => { const dir = run(flows); for (const [name, commit] of Object.entries(kits)) writeFlowKit(join(dir, name), commit, commit ? { commit, dirty: false } : null); return dir; };
 const kitLine = (out) => [...out.matchAll(/^\*\*Kit:\*\* (.*) · run of/gm)].map((m) => m[1]);
 
 test('cli: flows walked with one commit: the Kit line is that sha, not the pin', async () => {

@@ -1,9 +1,10 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { readFileSync, readdirSync, mkdtempSync, writeFileSync } from 'node:fs';
+import { readFileSync, readdirSync, mkdtempSync, writeFileSync, mkdirSync, copyFileSync, rmSync, utimesSync } from 'node:fs';
+import { execFileSync } from 'node:child_process';
 import { tmpdir } from 'node:os';
 import { join, relative } from 'node:path';
-import { fileURLToPath } from 'node:url';
+import { fileURLToPath, pathToFileURL } from 'node:url';
 import { FULL_SHA, KIT_SOURCE, KIT_REPO, DEFAULT_SOURCE, repoFromSource, resolveSource, resolveKitSource, sameRepo, SOURCE_FROM, kitPin, kitSource, kitCommand, expandKit } from './kit.mjs';
 
 const sha = 'a'.repeat(40);
@@ -140,16 +141,93 @@ test('sameRepo: one repo in any accepted form; invalid or empty is never the sam
   assert.equal(sameRepo(null, 'premium-minds/a11y'), false);
 });
 
-test('flow kit record: written as { commit }, read back; a missing record is "commit not recorded", a null one "commit not pinned"', async () => {
-  const { mkdtempSync } = await import('node:fs');
-  const { tmpdir } = await import('node:os');
+test('flow kit record: the running commit; without it the config\'s, said to be the config\'s; a missing record is "commit not recorded", a null one "commit not pinned"', async () => {
   const { writeFlowKit, flowKitText } = await import('./kit.mjs');
   const dir = mkdtempSync(join(tmpdir(), 'a11y-kit-'));
+  const record = () => JSON.parse(readFileSync(join(dir, 'kit.json'), 'utf8'));
+  const ran = 'b'.repeat(40);
   assert.equal(flowKitText(dir), 'commit not recorded');
-  writeFlowKit(dir, 'a'.repeat(40));
-  assert.equal(flowKitText(dir), 'a'.repeat(40));
+  writeFlowKit(dir, sha, { commit: ran, dirty: false });
+  assert.deepEqual(record(), { commit: ran, from: 'running' });
+  assert.equal(flowKitText(dir), ran);
+  writeFlowKit(dir, sha, { commit: ran, dirty: true });
+  assert.equal(flowKitText(dir), `${ran} with local changes`);
+  writeFlowKit(dir, sha, null);
+  assert.deepEqual(record(), { commit: sha, from: 'config' });
+  assert.equal(flowKitText(dir), `${sha} (the config's kit.commit: the commit that ran is not known)`);
   writeFlowKit(dir, null);
   assert.equal(flowKitText(dir), 'commit not pinned');
+  writeFileSync(join(dir, 'kit.json'), JSON.stringify({ commit: sha })); // a record of an older kit, which copied the config
+  assert.equal(flowKitText(dir), `${sha} (the config's kit.commit: the commit that ran is not known)`);
+  writeFlowKit(dir, sha, { commit: ran, dirty: null });
+  assert.deepEqual(record(), { commit: ran, from: 'running', dirty: null });
+  assert.equal(flowKitText(dir), `${ran} (whether it had local changes is not known)`);
+});
+
+test('the line about a walk that ran another commit than the pin', async () => {
+  const { kitMismatch } = await import('./kit.mjs');
+  const ran = 'b'.repeat(40);
+  assert.equal(kitMismatch(sha, { commit: ran, dirty: false }), `warning: this walk ran kit ${ran}, not the ${sha} that kit.commit pins`);
+  assert.equal(kitMismatch(sha, { commit: sha, dirty: false }), null);
+  assert.equal(kitMismatch(sha, null), null);
+  assert.equal(kitMismatch(undefined, { commit: ran, dirty: false }), null);
+});
+
+// A local git repo that is a kit with no dependencies, so npm installs it with no network.
+const cleanEnv = () => Object.fromEntries(Object.entries(process.env).filter(([k]) => !/^(git_|npm_)/i.test(k))); // a git hook and `npm test` set both
+function kitRepo() {
+  const work = mkdtempSync(join(tmpdir(), 'a11y-running-'));
+  const repo = join(work, 'repo');
+  mkdirSync(join(repo, 'scripts'), { recursive: true });
+  for (const f of ['kit.mjs', 'json.mjs']) copyFileSync(new URL(f, import.meta.url), join(repo, 'scripts', f));
+  writeFileSync(join(repo, 'package.json'), JSON.stringify({ name: 'a11y', version: '0.0.1', type: 'module', bin: { a11y: 'bin.mjs' } }));
+  writeFileSync(join(repo, 'bin.mjs'), "#!/usr/bin/env node\nimport { runningKit } from './scripts/kit.mjs';\nconsole.log(JSON.stringify(runningKit()));\n");
+  const env = { ...cleanEnv(), npm_config_cache: join(work, 'cache'), npm_config_offline: 'true', npm_config_update_notifier: 'false', npm_config_audit: 'false', npm_config_fund: 'false' };
+  const run = (cmd, args, cwd) => execFileSync(cmd, args, { cwd, env, encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'] });
+  const git = (cwd, ...args) => run('git', ['-c', 'user.name=t', '-c', 'user.email=t@example.com', '-c', 'commit.gpgsign=false', '-c', 'core.hooksPath=/dev/null', ...args], cwd).trim();
+  const commit = (cwd, message) => { git(cwd, 'add', '.'); git(cwd, 'commit', '-qm', message); return git(cwd, 'rev-parse', 'HEAD'); };
+  git(repo, 'init', '-q');
+  const first = commit(repo, 'first');
+  writeFileSync(join(repo, 'later.txt'), 'later');
+  const head = commit(repo, 'later');
+  /** A project that is its own git repo, so a kit that asked git from there would get the project's commit. */
+  const project = join(work, 'project');
+  mkdirSync(project);
+  writeFileSync(join(project, 'package.json'), '{}');
+  git(project, 'init', '-q');
+  commit(project, 'project');
+  return { work, repo, project, first, head, run, git, spec: (c) => `git+${pathToFileURL(repo).href}#${c}` };
+}
+
+test('the running commit: a checkout says its HEAD, and that it has local changes', () => {
+  const { repo, project, head, run } = kitRepo();
+  const running = () => JSON.parse(run(process.execPath, [join(repo, 'bin.mjs')], project));
+  assert.deepEqual(running(), { commit: head, dirty: false });
+  writeFileSync(join(repo, 'later.txt'), 'changed');
+  assert.deepEqual(running(), { commit: head, dirty: true });
+});
+
+test('the running commit: a checkout is read without writing its index, and keeps its HEAD when only git status fails', () => {
+  const { repo, project, head, run } = kitRepo();
+  const running = () => JSON.parse(run(process.execPath, [join(repo, 'bin.mjs')], project));
+  const index = join(repo, '.git', 'index');
+  const before = readFileSync(index);
+  utimesSync(join(repo, 'later.txt'), new Date(0), new Date(0)); // same content, other time: a plain `git status` rewrites the index
+  assert.deepEqual(running(), { commit: head, dirty: false });
+  assert.deepEqual(readFileSync(index), before);
+  writeFileSync(index, 'not an index');
+  assert.deepEqual(running(), { commit: head, dirty: null });
+});
+
+test('the running commit: npx and npm install say the commit they fetched, not the newest one or the project\'s', () => {
+  const { work, project, first, run, spec } = kitRepo();
+  const npx = run('npx', ['-y', spec(first), 'a11y'], project); // `npx -y <source>#<commit> a11y`, as the kit is run
+  assert.deepEqual(JSON.parse(npx), { commit: first, dirty: false });
+  run('npm', ['install', '--ignore-scripts', spec(first)], project);
+  assert.deepEqual(JSON.parse(run(process.execPath, [join(project, 'node_modules', 'a11y', 'bin.mjs')], project)), { commit: first, dirty: false });
+  rmSync(join(project, 'node_modules', '.package-lock.json')); // nothing says what was installed: not known, never the project's HEAD
+  assert.equal(JSON.parse(run(process.execPath, [join(project, 'node_modules', 'a11y', 'bin.mjs')], project)), null);
+  rmSync(work, { recursive: true, force: true });
 });
 
 test('flow kit record: only a full sha is recorded, anything else is null', async () => {
